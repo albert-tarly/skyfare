@@ -30,6 +30,11 @@ Read this file first; open only the scripts the task needs (see the map below) t
 - New games open a trait picker that pauses the game; any test flag (or `--auto-traits`) skips it.
 - Lag: `& $g --path . --quit-after 900 -- --new-game --autopilot --perf --spawn-y=1300` (16.7 ms = 60 fps; first 2 s is startup)
 - Screenshots: `& $g --path . --write-movie <scratchpad>\x\f.png --fixed-fps 30 --quit-after 100 -- <flags>`, then Read a few frames
+- Build the shareable exe: `& $g --headless --path . --export-release "Windows Desktop" export/Skyfare.exe`
+  (preset in export_presets.cfg: one exe with the game data embedded, ~110 MB; `export/` is git-ignored;
+  Windows templates 4.7.2 are installed in `%APPDATA%\Godot\export_templates\4.7.2.stable`).
+  Bump `application/file_version` in the preset for each build you hand out.
+- Language: a new game starts in the Windows display language if it's en/uk/ru, else English; saves keep F2's choice.
 - Other flags: `--spawn-y=<m>` (smog <1050, Lanes 1050-1925, Crown above), `--lang=en|uk|ru`
 - Quick one-off checks: write a temporary `extends SceneTree` script in the project, run `--script res://x.gd`, delete it.
 - Save file: `%APPDATA%\Godot\app_userdata\Skyfare\save.json` (delete after tests so the owner starts fresh).

@@ -29,6 +29,8 @@ func _ready() -> void:
 	var loaded := false
 	if not "--new-game" in args:
 		loaded = load_game()
+	if not loaded:
+		locale = system_locale()   # a saved game keeps the language the player chose (F2)
 	for a in args:
 		if a.begins_with("--fast-clock="):
 			time_scale = a.get_slice("=", 1).to_float()
@@ -109,6 +111,12 @@ func add_rating(stars: float) -> void:
 func say(text: String) -> void:
 	print("[game] ", text)
 	message.emit(text)
+
+
+## The computer's language if the game has it (e.g. "uk_UA" -> "uk"), otherwise English.
+static func system_locale() -> String:
+	var lang := OS.get_locale_language()
+	return lang if lang in LOCALES else "en"
 
 
 func cycle_language() -> void:
