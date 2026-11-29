@@ -1,0 +1,34 @@
+class_name World
+extends RefCounted
+## World scale and layer heights, shared by every system.
+
+const FLOOR_HEIGHT := 3.5                    # metres per floor
+const BLOCK := 70.0                          # metres between tower centres; streets run between them
+
+const SMOG_TOP := 300 * FLOOR_HEIGHT         # 1050 m: floors 1-300 are smog
+const CROWN_BOTTOM := 550 * FLOOR_HEIGHT     # 1925 m: floors 550-600 are the rich Crown
+const CITY_TOP := 600 * FLOOR_HEIGHT         # 2100 m
+
+const TRAFFIC_MIN := SMOG_TOP + 50.0         # lowest traffic lane level
+const TRAFFIC_MAX := CROWN_BOTTOM - 45.0     # highest traffic lane level
+
+const HOME_FLOOR := 203
+const HOME_PAD_Y := HOME_FLOOR * FLOOR_HEIGHT
+const HOME_PAD_Z := BLOCK / 2.0              # garage pad reaches into the street south of the home tower
+
+
+static func floor_at(y: float) -> int:
+	return int(y / FLOOR_HEIGHT)
+
+
+static func layer_name(y: float) -> String:
+	if y < SMOG_TOP:
+		return "Smog"
+	if y < CROWN_BOTTOM:
+		return "Lanes"
+	return "Crown"
+
+
+## Centre coordinate of the street nearest to `v` (streets lie halfway between tower centres).
+static func street_centre(v: float) -> float:
+	return (floorf(v / BLOCK) + 0.5) * BLOCK
