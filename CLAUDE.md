@@ -54,6 +54,8 @@ Read this file first; open only the scripts the task needs (see the map below) t
 | sonar.gd + shaders/sonar_pass.gdshader | `Sonar`: red ring via global shader params + next_pass overlay |
 | shaders/tower_wall.gdshader | Tower wall material with procedural night windows (global `city_night`, set in atmosphere.gd) |
 | rear_view.gd, chase_camera.gd, input_setup.gd | Mirror (M), chase cam with wall collision, all key/pad bindings |
+| models.gd | `Models` (vice-look experiment, switch `Models.ENABLED`): Quaternius cars/buses/trucks on hover pads, animated people, paints |
+| taxi_interior.gd + shaders/cab_inner.gdshader | `TaxiInterior`: mirror-view back cabin; walls = shrunk inside-out copy of the taxi body (measured cab: roof 0.66, sills 0.23) |
 
 Text: `i18n/strings.csv` (keys, en, uk, ru). Assets licence log: `LICENSES.md`. Player docs: `README.md`.
 

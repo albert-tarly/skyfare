@@ -6,13 +6,19 @@ class_name Models
 
 const ENABLED := true   # vice-look experiment switch: false = the old box cars and capsule people
 
+## Vehicle models. "yaw" turns the model's nose to -Z. "paint": surfaces that take the traffic paint
+## colour (null = every surface except FIXED_SURFACES, [] = keep the model's own colours).
 const CARS := {
-	"taxi": "res://assets/models/cars/Taxi.fbx",
-	"car1": "res://assets/models/cars/NormalCar1.fbx",
-	"car2": "res://assets/models/cars/NormalCar2.fbx",
-	"suv": "res://assets/models/cars/SUV.fbx",
-	"sports": "res://assets/models/cars/SportsCar.fbx",
-	"sports2": "res://assets/models/cars/SportsCar2.fbx",
+	"taxi": {"path": "res://assets/models/cars/Taxi.fbx", "yaw": PI, "paint": null},
+	"car1": {"path": "res://assets/models/cars/NormalCar1.fbx", "yaw": PI, "paint": null},
+	"car2": {"path": "res://assets/models/cars/NormalCar2.fbx", "yaw": PI, "paint": null},
+	"suv": {"path": "res://assets/models/cars/SUV.fbx", "yaw": PI, "paint": null},
+	"sports": {"path": "res://assets/models/cars/SportsCar.fbx", "yaw": PI, "paint": null},
+	"sports2": {"path": "res://assets/models/cars/SportsCar2.fbx", "yaw": PI, "paint": null},
+	"bus": {"path": "res://assets/models/cars/Bus.fbx", "yaw": -PI / 2.0, "paint": ["Bottom"]},
+	"schoolbus": {"path": "res://assets/models/cars/SchoolBus.fbx", "yaw": -PI / 2.0, "paint": []},
+	"ambulance": {"path": "res://assets/models/cars/Ambulance.fbx", "yaw": PI, "paint": []},
+	"truck": {"path": "res://assets/models/cars/Truck.glb", "yaw": PI, "paint": []},
 }
 const PEOPLE := [
 	"res://assets/models/people/M_Casual_2.gltf", "res://assets/models/people/M_Casual_Hoodie.gltf",
@@ -49,64 +55,92 @@ static func _glow(key: String, color: Color, energy: float) -> StandardMaterial3
 ## Car body fitted into `size` (width, height, length), centred on the origin, nose towards -Z.
 ## `paint` (optional) recolours the body. Shadow casting is off for cheap traffic (`shadows` false).
 static func car(kind: String, size: Vector3, paint: Material = null, shadows := true) -> Node3D:
-	var model: Node3D = _scene(CARS[kind]).instantiate()
+	var info: Dictionary = CARS[kind]
+	var model: Node3D = _scene(info.path).instantiate()
+	for mi in model.find_children("*", "MeshInstance3D", true, false):
+		if "Wheel" in str(mi.name):
+			mi.get_parent().remove_child(mi)
+			mi.free()
 	var box := AABB()
 	var first := true
-	for c in model.get_children():
-		if c is MeshInstance3D and "Wheel" in str(c.name):
-			model.remove_child(c)
-			c.free()
 	var slots := []
-	for c in model.get_children():
-		if c is MeshInstance3D:
-			var mi := c as MeshInstance3D
-			var b: AABB = mi.transform * mi.get_aabb()
-			box = b if first else box.merge(b)
-			first = false
-			slots.append_array(_style_car_mesh(mi, paint))
-			if not shadows:
-				mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	# Uniform scale so the longest side fits, then centre. The models' nose points to +Z: turn around.
-	var k := minf(size.z / box.size.z, minf(size.x / box.size.x, size.y / box.size.y) * 1.15)
+	for mi: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
+		var b: AABB = _local_xform(mi, model) * mi.get_aabb()
+		box = b if first else box.merge(b)
+		first = false
+		slots.append_array(_style_car_mesh(mi, paint, info.paint))
+		if not shadows:
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+	# holder -> fit (scale, stretch along -Z) -> turn (nose to -Z) -> model (centred on the origin).
+	var turn := Node3D.new()
+	turn.rotation.y = info.yaw
+	turn.add_child(model)
+	model.position = -box.get_center()
+	var dims := (Basis(Vector3.UP, info.yaw) * box.size).abs()   # model size after turning
+	# Uniform scale so it fits the box (a little bulge allowed), then stretch long vehicles to length.
+	var k := minf(size.z / dims.z, minf(size.x / dims.x, size.y / dims.y) * 1.15)
+	var stretch := clampf(size.z / (dims.z * k), 1.0, 1.35)
 	var holder := Node3D.new()
 	holder.name = "Model"
 	holder.set_meta("paint_slots", slots)
-	holder.add_child(model)
-	model.scale = Vector3.ONE * k
-	model.position = -box.get_center() * k
-	holder.rotation.y = PI
+	var fit := Node3D.new()
+	fit.scale = Vector3(k, k, k * stretch)   # unrotated, so z is the vehicle's length
+	fit.add_child(turn)
+	holder.add_child(fit)
 
-	# Hover pads where the wheels were.
-	var half := box.size * k * 0.5
-	var pad := CylinderMesh.new()
-	pad.top_radius = 0.32 * k
-	pad.bottom_radius = 0.38 * k
-	pad.height = 0.08
-	pad.radial_segments = 12
-	pad.material = _glow("pad", Color(0.35, 0.95, 1.0), 5.0)
-	for x in [-1.0, 1.0]:
-		for z in [-1.0, 1.0]:
-			var p := MeshInstance3D.new()
-			p.mesh = pad
-			p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			p.position = Vector3(x * half.x * 0.72, -half.y + 0.02, z * half.z * 0.62)
-			holder.add_child(p)
+	# Hover pads where the wheels were (more pairs on long vehicles).
+	var half := dims * Vector3(k, k, k * stretch) * 0.5
+	var pairs := 2 if half.z < 4.0 else 3
+	for i in pairs:
+		var z := lerpf(-half.z * 0.62, half.z * 0.62, float(i) / float(pairs - 1))
+		for x in [-1.0, 1.0]:
+			hover_pad(holder, Vector3(x * half.x * 0.72, -half.y + 0.02, z), 0.35 * minf(k, 1.6))
 	return holder
 
 
+## A glowing hover thruster disc (used under cars and trailers).
+static func hover_pad(parent: Node3D, pos: Vector3, radius: float) -> void:
+	var key := "padmesh%.2f" % radius
+	if not _mats.has(key):
+		var pad := CylinderMesh.new()
+		pad.top_radius = radius * 0.9
+		pad.bottom_radius = radius
+		pad.height = 0.08
+		pad.radial_segments = 12
+		pad.material = _glow("pad", Color(0.35, 0.95, 1.0), 5.0)
+		_mats[key] = pad
+	var p := MeshInstance3D.new()
+	p.mesh = _mats[key]
+	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	p.position = pos
+	parent.add_child(p)
+
+
+## Transform of `node` relative to `root` (works before the nodes are in the scene tree).
+static func _local_xform(node: Node3D, root: Node3D) -> Transform3D:
+	var t := Transform3D.IDENTITY
+	var n: Node = node
+	while n and n != root:
+		if n is Node3D:
+			t = (n as Node3D).transform * t
+		n = n.get_parent()
+	return t
+
+
 ## Swaps lights/windows for game materials; returns the paint surfaces as [mesh, surface] pairs.
-static func _style_car_mesh(mi: MeshInstance3D, paint: Material) -> Array:
+static func _style_car_mesh(mi: MeshInstance3D, paint: Material, paintable: Variant) -> Array:
 	var slots := []
 	for s in mi.mesh.get_surface_count():
 		var m := mi.mesh.surface_get_material(s)
 		var nm := m.resource_name if m else ""
-		if nm == "Headlights":
+		if nm in ["Headlights", "Lights"]:
 			mi.set_surface_override_material(s, _glow("head", Color(1.0, 0.93, 0.75), 4.0))
-		elif nm == "TailLights":
+		elif nm in ["TailLights", "BrakeLight"]:
 			mi.set_surface_override_material(s, _glow("tail", Color(1.0, 0.12, 0.2), 4.0))
 		elif nm == "Windows":
 			mi.set_surface_override_material(s, _window_mat())
-		elif not nm in FIXED_SURFACES:
+		elif (paintable == null and not nm in FIXED_SURFACES) or (paintable is Array and nm in paintable):
 			slots.append([mi, s])
 			if paint:
 				mi.set_surface_override_material(s, paint)

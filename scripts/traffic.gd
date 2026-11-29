@@ -27,7 +27,12 @@ const TYPES := [
 const MODEL_KINDS := {
 	"compact": ["car1", "car2", "sports", "sports2", "suv"],
 	"cab": ["taxi"],
+	"van": ["ambulance", "truck"],
+	"bus": ["bus", "bus", "schoolbus"],
+	"hauler": ["truck"],
 }
+const HAULER_CAB := 6.0   # length of the truck at the front of a hauler; the rest is the container
+const HAULER_GAP := 0.4   # gap between truck and container
 ## 80s pastel and neon car paints for the model cars.
 const PAINTS := [
 	Color(1.0, 0.45, 0.65), Color(0.3, 0.85, 0.85), Color(0.95, 0.95, 0.92), Color(0.55, 0.4, 0.9),
@@ -42,6 +47,7 @@ var _glass: StandardMaterial3D
 var _head_mat: StandardMaterial3D
 var _tail_mat: StandardMaterial3D
 var _container_mats: Array[StandardMaterial3D] = []
+var _ribs := {}
 
 
 func _ready() -> void:
@@ -175,8 +181,14 @@ func _make_car(t: Dictionary) -> Dictionary:
 	var kind: String = t.name
 	if Models.ENABLED and MODEL_KINDS.has(kind):
 		var options: Array = MODEL_KINDS[kind]
-		var model := Models.car(options[_rng.randi() % options.size()], size, null, false)
+		var model_size := size
+		if kind == "hauler":
+			model_size = Vector3(size.x * 0.95, size.y, HAULER_CAB)   # truck in front, container behind
+		var model := Models.car(options[_rng.randi() % options.size()], model_size, null, false)
+		model.position.z = -(size.z - model_size.z) / 2.0
 		node.add_child(model)
+		if kind == "hauler":
+			_container(node, size)
 		add_child(node)
 		return {"node": node, "model": model, "type": t, "dir": Vector3.FORWARD, "speed": 30.0, "lane": 5.0, "climb": 0.0}
 	var hull_size := size
@@ -193,6 +205,36 @@ func _make_car(t: Dictionary) -> Dictionary:
 	_box(node, Vector3(size.x * 0.9, 0.18, 0.1), Vector3(0, 0, size.z / 2.0 + 0.02), _tail_mat)
 	add_child(node)
 	return {"node": node, "hull": hull, "type": t, "dir": Vector3.FORWARD, "speed": 30.0, "lane": 5.0, "climb": 0.0}
+
+
+## Shipping container trailer behind a model truck: ribbed sides, door bars, hover pads, tail lights.
+func _container(node: Node3D, size: Vector3) -> void:
+	var length := size.z - HAULER_CAB - HAULER_GAP
+	var centre_z := size.z / 2.0 - length / 2.0
+	var h := size.y * 0.92
+	var mat: StandardMaterial3D = _container_mats[_rng.randi() % _container_mats.size()]
+	var rib_mat := _rib_mat(mat)
+	_box(node, Vector3(size.x * 0.96, h, length), Vector3(0, 0.05, centre_z), mat)
+	var ribs := int(length / 0.9)
+	for i in ribs:   # corrugation ribs on both sides and the roof
+		var z := centre_z - length / 2.0 + (i + 0.5) * length / ribs
+		_box(node, Vector3(size.x * 0.96 + 0.08, h - 0.15, 0.14), Vector3(0, 0.05, z), rib_mat)
+	for x in [-0.3, -0.1, 0.1, 0.3]:   # door locking bars at the back
+		_box(node, Vector3(0.05, h - 0.3, 0.06), Vector3(x * size.x, 0.05, size.z / 2.0 + 0.02), _glass)
+	_box(node, Vector3(size.x * 0.9, 0.16, 0.08), Vector3(0, -h / 2.0 + 0.25, size.z / 2.0 + 0.04), _tail_mat)
+	for z in [centre_z - length * 0.3, centre_z + length * 0.3]:
+		for x in [-1.0, 1.0]:
+			Models.hover_pad(node, Vector3(x * size.x * 0.33, -h / 2.0 + 0.04, z), 0.5)
+
+
+func _rib_mat(base: StandardMaterial3D) -> StandardMaterial3D:
+	var key := "rib_" + base.albedo_color.to_html()
+	if not _ribs.has(key):
+		var m := StandardMaterial3D.new()
+		m.albedo_color = base.albedo_color.darkened(0.25)
+		m.roughness = 0.9
+		_ribs[key] = m
+	return _ribs[key]
 
 
 func _box(parent: Node3D, size: Vector3, pos: Vector3, mat: Material) -> MeshInstance3D:

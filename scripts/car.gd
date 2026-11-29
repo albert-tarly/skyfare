@@ -213,7 +213,7 @@ func _build_visual() -> void:
 		_body.add_child(model)
 		for mi in model.find_children("*", "MeshInstance3D", true, false):
 			(mi as MeshInstance3D).layers = 2   # hidden from the rear-view mirror (it sits inside)
-		mirror_y = 0.5   # the model's roof is lower than the old glass box
+		mirror_y = 0.4  # the model's roof (0.66) is lower than the old glass box
 	else:
 		_add_part(Vector3(2.4, 0.8, 4.8), Vector3(0, 0, 0), yellow)          # hull
 		_add_part(Vector3(2.0, 0.7, 2.4), Vector3(0, 0.75, 0.3), glass)      # cabin
@@ -245,10 +245,8 @@ func _build_passenger() -> void:
 	for m in [seat, _shirt_mat, _skin_mat]:
 		(m as BaseMaterial3D).shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED   # readable in the dark cab
 	if USE_MODELS:
-		# Lower seat so it fits under the model's roof; the person model is made in set_passenger.
-		_add_part(Vector3(1.6, 0.2, 0.6), Vector3(0, -0.05, 1.05), seat)    # seat cushion
-		_add_part(Vector3(1.6, 0.6, 0.9), Vector3(0, -0.42, 1.05), seat)    # seat base (hides the legs)
-		_add_part(Vector3(1.6, 0.6, 0.12), Vector3(0, 0.25, 1.36), seat)    # backrest
+		# Back cabin for the mirror (taxi_interior.gd); the person model is made in set_passenger.
+		TaxiInterior.build(_body, _body.get_node("Model"))
 		set_passenger(false)
 		return
 	_add_part(Vector3(1.8, 0.25, 0.6), Vector3(0, 0.45, 1.15), seat)       # seat cushion
@@ -274,8 +272,8 @@ func set_passenger(on: bool, shirt := Color.WHITE, skin := Color(0.85, 0.65, 0.5
 		if on:
 			# Same character as the one who waited at the pickup (picked from the fare's shirt colour).
 			var p := Models.person(Models.pick_for(shirt), "Idle")
-			p.scale = Vector3.ONE * 0.62
-			p.position = Vector3(0.35, -0.62, 1.0)   # hips on the seat, legs hidden in the hull
+			p.scale = Vector3.ONE * 0.6
+			p.position = Vector3(0.37, -0.56, 1.04)   # hips on the seat, legs hidden in the bench
 			_body.add_child(p)
 			_passenger_parts = [p]
 		return
