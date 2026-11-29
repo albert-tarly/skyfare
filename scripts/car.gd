@@ -25,6 +25,9 @@ var _target_yaw := 0.0
 var _last_hit_msec := -1000
 var _body: Node3D
 var _spawn: Transform3D
+var _shirt_mat: StandardMaterial3D
+var _skin_mat: StandardMaterial3D
+var _passenger_parts: Array = []
 
 
 func _ready() -> void:
@@ -187,27 +190,38 @@ func _build_visual() -> void:
 	_body.add_child(lamp)
 
 
-## Placeholder passenger on the back seat, seen in the rear-view mirror (real passengers come in M2).
+## Back seat and passenger (seen in the rear-view mirror). Hidden until someone boards.
 func _build_passenger() -> void:
 	var seat := StandardMaterial3D.new()
 	seat.albedo_color = Color(0.25, 0.12, 0.1)
-	var shirt := StandardMaterial3D.new()
-	shirt.albedo_color = Color.from_hsv(randf(), 0.6, 0.8)
-	var skin := StandardMaterial3D.new()
-	skin.albedo_color = Color(0.85, 0.65, 0.5)
-	for m in [seat, shirt, skin]:
+	_shirt_mat = StandardMaterial3D.new()
+	_skin_mat = StandardMaterial3D.new()
+	for m in [seat, _shirt_mat, _skin_mat]:
 		(m as BaseMaterial3D).shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED   # readable in the dark cab
 	_add_part(Vector3(1.8, 0.25, 0.6), Vector3(0, 0.45, 1.15), seat)       # seat cushion
 	_add_part(Vector3(1.8, 0.6, 0.15), Vector3(0, 0.75, 1.45), seat)       # backrest
-	_add_part(Vector3(0.55, 0.45, 0.3), Vector3(0.3, 0.78, 1.2), shirt)    # torso
+	var torso := _add_part(Vector3(0.55, 0.45, 0.3), Vector3(0.3, 0.78, 1.2), _shirt_mat)
 	var head := SphereMesh.new()
 	head.radius = 0.15
 	head.height = 0.3
-	head.material = skin
+	head.material = _skin_mat
 	var mi := MeshInstance3D.new()
 	mi.mesh = head
 	mi.position = Vector3(0.3, 1.0, 1.18)
 	_body.add_child(mi)
+	_passenger_parts = [torso, mi]
+	set_passenger(false)
+
+
+func set_passenger(on: bool, shirt := Color.WHITE, skin := Color(0.85, 0.65, 0.5)) -> void:
+	_shirt_mat.albedo_color = shirt
+	_skin_mat.albedo_color = skin
+	for part in _passenger_parts:
+		(part as Node3D).visible = on
+
+
+func repair() -> void:
+	damage = 0.0
 
 
 func _add_part(size: Vector3, pos: Vector3, mat: Material) -> MeshInstance3D:

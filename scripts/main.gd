@@ -1,6 +1,7 @@
 extends Node3D
-## Grey-box prototype: wires together the car, endless city, traffic, smog/sky, camera and HUD.
+## Wires together the car, game state, endless city, traffic, smog/sky, fares, phone, camera and HUD.
 ## The player starts in their garage on floor 203, inside the smog.
+## Test flags: --autopilot, --perf, --spawn-y=<m>, plus GameState / Fares flags.
 
 const CarScript := preload("res://scripts/car.gd")
 const ChaseCameraScript := preload("res://scripts/chase_camera.gd")
@@ -10,6 +11,13 @@ const TrafficScript := preload("res://scripts/traffic.gd")
 const AtmosphereScript := preload("res://scripts/atmosphere.gd")
 const SonarScript := preload("res://scripts/sonar.gd")
 const RearViewScript := preload("res://scripts/rear_view.gd")
+const FaresScript := preload("res://scripts/fares.gd")
+const NavigatorScript := preload("res://scripts/navigator.gd")
+const PhoneScript := preload("res://scripts/phone.gd")
+
+var _car: CharacterBody3D
+var _state: GameState
+var _hud: CanvasLayer
 
 var _autopilot := false
 var _autopilot_time := 0.0
@@ -37,9 +45,16 @@ func _ready() -> void:
 	car.position = Vector3(0, spawn_y, World.HOME_PAD_Z)
 	car.rotation.y = -PI / 2.0   # facing east, straight along the street
 	add_child(car)
+	_car = car
+
+	_state = GameState.new()
+	_state.name = "GameState"
+	_state.car = car
+	add_child(_state)
 
 	var atmosphere: Node3D = AtmosphereScript.new()
 	atmosphere.set("target", car)
+	atmosphere.set("state", _state)
 	add_child(atmosphere)
 
 	var city: Node3D = CityStreamerScript.new()
@@ -66,13 +81,33 @@ func _ready() -> void:
 	sonar.set("car", car)
 	add_child(sonar)
 
-	var hud: CanvasLayer = HudScript.new()
-	hud.set("car", car)
-	add_child(hud)
+	var fares: Node3D = FaresScript.new()
+	fares.name = "Fares"
+	fares.set("car", car)
+	fares.set("state", _state)
+	fares.set("city", city)
+	add_child(fares)
+
+	var navigator: Node3D = NavigatorScript.new()
+	navigator.set("car", car)
+	navigator.set("fares", fares)
+	add_child(navigator)
+
+	_hud = HudScript.new()
+	_hud.set("car", car)
+	_hud.set("state", _state)
+	_hud.set("fares", fares)
+	_hud.set("navigator", navigator)
+	add_child(_hud)
 
 	var mirror: CanvasLayer = RearViewScript.new()
 	mirror.set("car", car)
 	add_child(mirror)
+
+	var phone: CanvasLayer = PhoneScript.new()
+	phone.set("fares", fares)
+	phone.set("car", car)
+	add_child(phone)
 
 
 func _physics_process(delta: float) -> void:
@@ -93,8 +128,35 @@ func _physics_process(delta: float) -> void:
 		(get_node("Sonar") as Node).call("ping")
 
 
-## Test helper: `-- --perf` prints the worst and average frame time every 2 seconds.
 func _process(delta: float) -> void:
+	if Input.is_action_just_pressed("language"):
+		_state.cycle_language()
+	_garage(delta)
+	_perf_log(delta)
+
+
+## At the garage pad: G repairs the car for money.
+func _garage(_delta: float) -> void:
+	var p := _car.global_position
+	var at_garage := absf(p.x) < 15.0 and p.z > 13.0 and p.z < World.HOME_PAD_Z + 8.0 \
+		and absf(p.y - World.HOME_PAD_Y) < 6.0 and float(_car.call("speed_kmh")) < 15.0
+	var dmg: float = _car.get("damage")
+	if not at_garage or dmg < 1.0:
+		_hud.set("garage_hint", "")
+		return
+	var cost := ceilf(dmg) * Economy.REPAIR_PER_PERCENT
+	if _state.money >= cost:
+		_hud.set("garage_hint", tr("HUD_REPAIR") % Economy.money(cost))
+		if Input.is_action_just_pressed("repair") and _state.spend(cost):
+			_car.call("repair")
+			_state.say(tr("MSG_REPAIRED") % Economy.money(cost))
+			_state.save_game()
+	else:
+		_hud.set("garage_hint", tr("HUD_REPAIR_NO_MONEY") % Economy.money(cost))
+
+
+## Test helper: `-- --perf` prints the worst and average frame time every 2 seconds.
+func _perf_log(delta: float) -> void:
 	if not _perf:
 		return
 	_perf_time += delta
@@ -112,6 +174,7 @@ func _process(delta: float) -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("ui_cancel"):
+		_state.save_game()
 		get_tree().quit()
 
 

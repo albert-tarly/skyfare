@@ -35,6 +35,7 @@ class CellData:
 	var kind: int
 	var surfaces := {}                      # material key -> Accum
 	var faces := PackedVector3Array()       # collision triangles
+	var labels: Array = []                  # [Transform3D, text, pixel_size] for sign text
 	var keep_clear: Array[AABB] = []
 	var rng := RandomNumberGenerator.new()
 
@@ -182,9 +183,16 @@ static func _face_obstacle(data: CellData, t: Dictionary, y: float, smog: bool) 
 			data.box(Transform3D(rot, fp + n * (out + 0.25)), size, _neon(rng))
 			for s in [-0.4, 0.4]:
 				data.box(Transform3D(rot, fp + n * (out / 2.0) + tng * size.x * s), Vector3(0.4, 0.4, out), "metal")
+			# Text on the outward face (local +Z of `rot` points away from the wall).
+			_label(data, Transform3D(rot, fp + n * (out + 0.6)), size.x, size.y, smog)
 		1:  # blade sign, perpendicular to the face
 			var depth := minf(rng.randf_range(6.0, 16.0), max_reach)
-			data.box(Transform3D(rot, fp + n * depth / 2.0), Vector3(0.8, rng.randf_range(10.0, 26.0), depth), _neon(rng))
+			var tall := rng.randf_range(10.0, 26.0)
+			data.box(Transform3D(rot, fp + n * depth / 2.0), Vector3(0.8, tall, depth), _neon(rng))
+			# Text on both sides of the blade, running along its depth.
+			for side in [1.0, -1.0]:
+				var side_basis := Basis.looking_at(-tng * side)
+				_label(data, Transform3D(side_basis, fp + n * depth / 2.0 + tng * side * 0.55), depth, tall, smog)
 		2:  # ledge / balcony slab
 			var depth2 := minf(rng.randf_range(4.0, 12.0), max_reach)
 			data.box(Transform3D(rot, fp + n * depth2 / 2.0), Vector3(rng.randf_range(10.0, 30.0), 1.0, depth2), t.wall)
@@ -213,6 +221,45 @@ static func _face_obstacle(data: CellData, t: Dictionary, y: float, smog: bool) 
 			var arm := rng.randf_range(5.0, 14.0)
 			data.box(Transform3D(rot, fp + n * arm / 2.0), Vector3(0.6, 0.6, arm), "metal")
 			data.box(Transform3D(rot, fp + n * arm - Vector3(0, 3.0, 0)), Vector3(4.0, 5.0, 4.0), "rust")
+
+
+## Sign text that fits a `width` x `height` panel. Most signs above the smog get text; few in the
+## smog (you can't see them there anyway, and it keeps the label count low).
+static func _label(data: CellData, xform: Transform3D, width: float, height: float, smog: bool) -> void:
+	var rng := data.rng
+	if rng.randf() > (0.12 if smog else 0.9):
+		return
+	var text := brand(rng)
+	# Label3D at font size 64: a character is ~0.62 x 1.25 (line height) of the font size in pixels.
+	# Try one line and one word per line; use whichever gives bigger letters.
+	var one_line := minf(height * 0.6 / 64.0, width * 0.9 / (text.length() * 0.62 * 64.0))
+	var words := text.split(" ")
+	var longest := 0
+	for w in words:
+		longest = maxi(longest, w.length())
+	var stacked := minf(height * 0.8 / (words.size() * 1.25 * 64.0), width * 0.9 / (longest * 0.62 * 64.0))
+	if words.size() > 1 and stacked > one_line:
+		data.labels.append([xform, "\n".join(words), stacked])
+	else:
+		data.labels.append([xform, text, one_line])
+
+
+const BRAND_FIRST := ["NEO", "ULTRA", "HYPER", "LUCKY", "GOLDEN", "RED", "ZEN", "OMNI", "SKY", "CLOUD",
+	"NEON", "ATOM", "PIXEL", "NOVA", "ORBIT", "QUANTA", "VELVET", "MIDNIGHT", "IRON", "CHROME",
+	"JADE", "TIGER", "PHOENIX", "SPARK", "VOLT", "ECHO", "MOON", "STAR", "DRAGON", "TURBO"]
+const BRAND_SECOND := ["NOODLES", "DUMPLINGS", "PHARMA", "LOANS", "SUSHI", "KARAOKE", "CLINIC", "MOTEL",
+	"PAWN", "REPAIR", "IMPLANTS", "TEA", "FILTERS", "AIR", "SYNTHS", "PARTS", "RAMEN", "BURGERS",
+	"PODS", "DATA", "OPTICS", "TATTOO", "BAR", "ARCADE", "DINER", "CREDIT", "TOWING", "FITNESS"]
+const BRAND_FIXED := ["MAMA LINH'S NOODLES", "OLD WU'S DUMPLINGS", "BIOLATTICE", "HAILR",
+	"FIVE STARS ONLY", "SMOGBUSTER", "OPEN 25 HOURS", "SYNTH-O-MATIC", "CAPSULE HOTEL", "BREATHE+",
+	"FLOOR 600 CLUB", "NO PARKING", "VACANCY", "HOT RAMEN", "KARAOKE", "PAWN", "LUCKY 7", "24/7"]
+
+
+## A made-up shop or company name for a sign.
+static func brand(rng: RandomNumberGenerator) -> String:
+	if rng.randf() < 0.3:
+		return BRAND_FIXED[rng.randi() % BRAND_FIXED.size()]
+	return BRAND_FIRST[rng.randi() % BRAND_FIRST.size()] + " " + BRAND_SECOND[rng.randi() % BRAND_SECOND.size()]
 
 
 static func _scaffold(data: CellData, rot: Basis, fp: Vector3, n: Vector3, tng: Vector3) -> void:

@@ -16,6 +16,14 @@ const KEYS := {
 	"reset_car": [KEY_BACKSPACE],
 	"sonar": [KEY_R],
 	"mirror_view": [KEY_M],
+	"phone": [KEY_TAB],
+	"fare_1": [KEY_1],
+	"fare_2": [KEY_2],
+	"fare_3": [KEY_3],
+	"repair": [KEY_G],
+	"help": [KEY_F1],
+	"language": [KEY_F2],
+	"confirm": [KEY_ENTER, KEY_KP_ENTER],
 }
 
 # action -> [axis, direction]
@@ -35,10 +43,18 @@ const PAD_BUTTONS := {
 	"reset_car": JOY_BUTTON_BACK,
 	"sonar": JOY_BUTTON_Y,
 	"mirror_view": JOY_BUTTON_X,
+	"phone": JOY_BUTTON_DPAD_UP,
+	"fare_1": JOY_BUTTON_DPAD_LEFT,
+	"fare_2": JOY_BUTTON_DPAD_DOWN,
+	"fare_3": JOY_BUTTON_DPAD_RIGHT,
+	"repair": JOY_BUTTON_B,
+	"confirm": JOY_BUTTON_START,
 }
 
 
 static func register() -> void:
+	if InputMap.has_action("throttle"):
+		return   # already registered (e.g. after "new game" reloads the scene)
 	for action in KEYS:
 		_ensure(action)
 		for key in KEYS[action]:

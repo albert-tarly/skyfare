@@ -189,6 +189,18 @@ func _instantiate(data: CityGen.CellData) -> void:
 		body.collision_layer = World.LAYER_WORLD
 		body.add_child(col)
 		root.add_child(body)
+	for l in data.labels:
+		var label := Label3D.new()
+		label.text = l[1]
+		label.font_size = 64
+		label.pixel_size = l[2]
+		label.outline_size = 14
+		label.modulate = Color(1.0, 1.0, 0.95)
+		label.outline_modulate = Color(0.05, 0.02, 0.08)
+		label.double_sided = false
+		label.transform = l[0]
+		label.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		root.add_child(label)
 	add_child(root)
 	var store: Dictionary = _stores[data.kind]
 	store[data.cell] = root

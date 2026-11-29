@@ -1,0 +1,466 @@
+extends Node3D
+## Ride-hailing loop: the Hailr app offers rides, you fly to the waiting passenger, hold still to
+## board, fly them to the destination, hold still to drop off, get paid + tip + star rating.
+## Passenger patience drains with time and crashes (faster in a damaged car).
+##
+## Pickup / drop-off spots ("stops"):
+## - wall: a landing pad sticking out of a tower wall at that floor (most common)
+## - roof: a tower rooftop
+## - air: a mid-air connection point in the street (rare)
+## Test flag: --test-fare (accepts rides and teleports the taxi, to check the flow automatically).
+
+signal offers_changed
+
+enum Stage { NONE, TO_PICKUP, ON_BOARD }
+
+const ARRIVE_RADIUS := 9.0           # metres, horizontal
+const ARRIVE_HEIGHT := 6.0           # metres, vertical
+const ARRIVE_MAX_KMH := 25.0
+const HOLD_TIME := 1.0               # seconds to hold still to board / drop off
+const PAD_OUT := 9.0                 # how far a wall pad sticks out of the wall
+const STOP_OUT := 5.0                # where the taxi hovers, measured from the wall
+const HOVER := 2.5                   # taxi hovers this far above the pad / roof
+
+var car: CharacterBody3D
+var state: GameState
+var city: Node3D                     # city streamer (for keep-clear zones)
+
+var offers: Array[Dictionary] = []
+var stage := Stage.NONE
+var fare: Dictionary = {}
+var patience := 100.0
+var wait_left := 0.0
+var hold := 0.0
+var offer_timer := 0.0
+
+var _rng := RandomNumberGenerator.new()
+var _marker: Node3D
+var _clear_zones: Array[AABB] = []
+var _test := false
+var _test_timer := 0.0
+
+
+func _ready() -> void:
+	_rng.randomize()
+	_test = "--test-fare" in OS.get_cmdline_user_args()
+	car.connect("crashed", _on_crashed)
+
+
+## Position of the current target, or null.
+func target() -> Variant:
+	var info: Variant = target_info()
+	return null if info == null else (info as Dictionary).pos
+
+
+## Full stop info of the current target ({pos, approach, ns, kind, normal}), or null.
+func target_info() -> Variant:
+	match stage:
+		Stage.TO_PICKUP:
+			return fare.pickup_info
+		Stage.ON_BOARD:
+			return fare.dropoff_info
+	return null
+
+
+func _physics_process(delta: float) -> void:
+	if state.over:
+		return
+	offer_timer -= delta
+	if stage == Stage.NONE and (offers.is_empty() or offer_timer <= 0.0):
+		_make_offers()
+	for i in 3:
+		if Input.is_action_just_pressed("fare_%d" % (i + 1)):
+			accept(i)
+	if _test:
+		_run_test(delta)
+
+	match stage:
+		Stage.TO_PICKUP:
+			wait_left -= delta
+			if wait_left <= 0.0:
+				_cancelled()
+			elif _arrived(fare.pickup, delta):
+				_board()
+		Stage.ON_BOARD:
+			var dmg: float = car.get("damage")
+			patience = maxf(0.0, patience - float(fare.patience_rate) * delta * (1.0 + dmg / 100.0))
+			if _arrived(fare.dropoff, delta):
+				_complete()
+
+
+func accept(index: int) -> void:
+	if stage != Stage.NONE:
+		state.say(tr("PHONE_BUSY"))
+		return
+	if index >= offers.size():
+		return
+	fare = offers[index]
+	offers.clear()
+	offers_changed.emit()
+	stage = Stage.TO_PICKUP
+	hold = 0.0
+	var to_pickup := _grid_distance(car.global_position, fare.pickup)
+	wait_left = to_pickup / 25.0 * 2.0 + Economy.PICKUP_WAIT_EXTRA
+	_reserve(fare.pickup_info)
+	_reserve(fare.dropoff_info)
+	_show_marker(fare.pickup_info, Color(1.0, 0.8, 0.2), true)
+	state.say(tr("MSG_ACCEPTED") % [Economy.money(fare.price), _layer_name(fare.pickup.y)])
+
+
+func _make_offers() -> void:
+	offers.clear()
+	for i in 3:
+		var o := _make_offer()
+		if not o.is_empty():
+			offers.append(o)
+	offer_timer = Economy.OFFER_REFRESH
+	offers_changed.emit()
+
+
+func _make_offer() -> Dictionary:
+	var pickup := _find_stop(car.global_position, 1, 4)
+	if pickup.is_empty():
+		return {}
+	var dropoff := _find_stop(pickup.pos, 3, 12)
+	if dropoff.is_empty():
+		return {}
+	var a: Vector3 = pickup.pos
+	var b: Vector3 = dropoff.pos
+	var trip := _grid_distance(a, b)
+	var mult := maxf(_layer_multiplier(a.y), _layer_multiplier(b.y))
+	var price := roundf((Economy.FARE_BASE + trip * Economy.FARE_PER_METRE) * mult)
+	var horiz := absf(a.x - b.x) + absf(a.z - b.z)
+	var est := horiz / 32.0 + absf(a.y - b.y) / 40.0 + 12.0
+	if a.y < World.SMOG_TOP or b.y < World.SMOG_TOP:
+		est *= 1.3   # the smog is slow going
+	return {
+		"pickup": a, "dropoff": b, "pickup_info": pickup, "dropoff_info": dropoff,
+		"price": price, "trip": trip,
+		"patience_rate": 100.0 / (est * 1.7),
+		"passenger_rating": snappedf(_rng.randf_range(3.6, 5.0), 0.1),
+		"shirt": Color.from_hsv(_rng.randf(), 0.65, 0.85),
+		"skin": Color.from_hsv(_rng.randf_range(0.03, 0.1), _rng.randf_range(0.25, 0.6), _rng.randf_range(0.35, 0.95)),
+	}
+
+
+## A stop `min_blocks`..`max_blocks` away (grid distance) with free space around it.
+## Returns {pos, approach, ns, kind, normal} or {}.
+func _find_stop(origin: Vector3, min_blocks: int, max_blocks: int) -> Dictionary:
+	var base := Vector2i(roundi(origin.x / World.BLOCK), roundi(origin.z / World.BLOCK))
+	for attempt in 60:
+		var dx := _rng.randi_range(-max_blocks, max_blocks)
+		var dz := _rng.randi_range(-max_blocks, max_blocks)
+		if absi(dx) + absi(dz) < min_blocks:
+			continue
+		var cell := base + Vector2i(dx, dz)
+		var roll := _rng.randf()
+		var stop: Dictionary
+		if roll < 0.6:
+			stop = _wall_stop(cell)
+		elif roll < 0.88:
+			stop = _roof_stop(cell)
+		else:
+			stop = _air_stop(cell)
+		# Roof stops hover just above the roof, wall stops a few metres from the wall.
+		if stop.is_empty() or not _is_clear(stop.pos, 2.0 if stop.kind == "roof" else 4.0):
+			continue
+		return stop
+	return {}
+
+
+func _random_height() -> float:
+	var roll := _rng.randf()
+	if roll < 0.3:
+		return _rng.randf_range(150.0, World.SMOG_TOP - 40.0)
+	if roll < 0.92:
+		return _rng.randf_range(World.TRAFFIC_MIN, World.TRAFFIC_MAX)
+	return _rng.randf_range(World.CROWN_BOTTOM + 15.0, World.CITY_TOP - 40.0)
+
+
+func _wall_stop(cell: Vector2i) -> Dictionary:
+	if cell == Vector2i.ZERO:
+		return {}
+	var t := CityGen.tower_spec(cell)
+	if t.is_empty():
+		return {}
+	var y := _random_height()
+	if y > float(t.h) - 10.0:
+		return {}
+	var faces := [[Vector3.RIGHT, Vector3.BACK, t.w, t.d], [Vector3.LEFT, Vector3.BACK, t.w, t.d],
+		[Vector3.BACK, Vector3.RIGHT, t.d, t.w], [Vector3.FORWARD, Vector3.RIGHT, t.d, t.w]]
+	var f: Array = faces[_rng.randi() % 4]
+	var n: Vector3 = f[0]
+	var tng: Vector3 = f[1]
+	var hn: float = float(f[2]) / 2.0
+	var ht: float = float(f[3]) / 2.0
+	var c: Vector3 = t.centre
+	var along := _rng.randf_range(-ht * 0.5, ht * 0.5)
+	var pos := c + n * (hn + STOP_OUT) + tng * along + Vector3(0, y, 0)
+	var approach := c + n * (World.BLOCK / 2.0) + tng * along + Vector3(0, y, 0)   # street centre in front
+	return {"pos": pos, "approach": approach, "ns": absf(n.x) > 0.5, "kind": "wall", "normal": n,
+		"wall": c + n * hn + tng * along + Vector3(0, y, 0)}
+
+
+func _roof_stop(cell: Vector2i) -> Dictionary:
+	if cell == Vector2i.ZERO:
+		return {}
+	var t := CityGen.tower_spec(cell)
+	if t.is_empty():
+		return {}
+	var roof := float(t.h) + float(t.tier)
+	var footprint := 0.6 if float(t.tier) > 0.0 else 1.0     # the set-back tier is smaller
+	var c: Vector3 = t.centre
+	var pos := c + Vector3(_rng.randf_range(-0.2, 0.2) * float(t.w) * footprint, roof + HOVER,
+		_rng.randf_range(-0.2, 0.2) * float(t.d) * footprint)
+	if pos.y > World.CEILING - 3.0:
+		return {}
+	return {"pos": pos, "approach": pos, "ns": true, "kind": "roof", "normal": Vector3.UP}
+
+
+func _air_stop(cell: Vector2i) -> Dictionary:
+	var y := _random_height()
+	var ns := _rng.randf() < 0.5
+	var pos: Vector3
+	if ns:
+		pos = Vector3((cell.x + 0.5) * World.BLOCK, y, cell.y * World.BLOCK)
+	else:
+		pos = Vector3(cell.x * World.BLOCK, y, (cell.y + 0.5) * World.BLOCK)
+	return {"pos": pos, "approach": pos, "ns": ns, "kind": "air", "normal": Vector3.UP}
+
+
+func _is_clear(pos: Vector3, radius: float) -> bool:
+	var sphere := SphereShape3D.new()
+	sphere.radius = radius
+	var q := PhysicsShapeQueryParameters3D.new()
+	q.shape = sphere
+	q.transform = Transform3D(Basis(), pos)
+	q.collision_mask = World.LAYER_WORLD
+	return get_world_3d().direct_space_state.intersect_shape(q, 1).is_empty()
+
+
+## Keeps obstacles out of a stop (and the pad's space by the wall) in blocks generated later.
+func _reserve(stop: Dictionary) -> void:
+	var pos: Vector3 = stop.pos
+	var zone := AABB(pos - Vector3(10, 8, 10), Vector3(20, 16, 20))
+	if stop.kind == "wall":
+		zone = zone.expand(stop.wall)
+	_clear_zones.append(zone)
+	var zones: Array[AABB] = city.get("keep_clear")
+	zones.append(zone)
+
+
+func _arrived(point: Vector3, delta: float) -> bool:
+	var p := car.global_position
+	var near := Vector2(p.x - point.x, p.z - point.z).length() < ARRIVE_RADIUS \
+		and absf(p.y - point.y) < ARRIVE_HEIGHT \
+		and float(car.call("speed_kmh")) < ARRIVE_MAX_KMH
+	hold = hold + delta if near else 0.0
+	return hold >= HOLD_TIME
+
+
+func holding() -> float:
+	return clampf(hold / HOLD_TIME, 0.0, 1.0)
+
+
+func _board() -> void:
+	stage = Stage.ON_BOARD
+	hold = 0.0
+	patience = 100.0
+	_test_timer = 0.0
+	car.call("set_passenger", true, fare.shirt, fare.skin)
+	_show_marker(fare.dropoff_info, Color(0.3, 1.0, 0.45), false)
+	state.say(tr("MSG_BOARDED"))
+
+
+func _complete() -> void:
+	var stars := 1
+	var pay := 0.0
+	var tip := 0.0
+	if patience > 0.0:
+		stars = clampi(ceili(patience / 20.0), 1, 5)
+		pay = float(fare.price)
+		var dmg: float = car.get("damage")
+		tip = roundf(pay * Economy.TIP_MAX * clampf((patience - 50.0) / 50.0, 0.0, 1.0) * (1.0 - dmg / 200.0))
+		state.say(tr("MSG_PAID") % [Economy.money(pay), Economy.money(tip), stars])
+	else:
+		state.say(tr("MSG_NOT_PAID"))
+	state.earn(pay + tip)
+	state.add_rating(stars)
+	_finish()
+
+
+func _cancelled() -> void:
+	state.say(tr("MSG_CANCELLED"))
+	state.add_rating(2)
+	_finish()
+
+
+func _finish() -> void:
+	car.call("set_passenger", false)
+	stage = Stage.NONE
+	fare = {}
+	hold = 0.0
+	if _marker:
+		_marker.queue_free()
+		_marker = null
+	var zones: Array[AABB] = city.get("keep_clear")
+	for z in _clear_zones:
+		zones.erase(z)
+	_clear_zones.clear()
+	offer_timer = 0.0   # new offers right away
+	state.save_game()
+
+
+func _on_crashed(strength: float) -> void:
+	if stage == Stage.ON_BOARD:
+		patience = maxf(0.0, patience - Economy.CRASH_PATIENCE * (0.4 + strength))
+
+
+func _grid_distance(a: Vector3, b: Vector3) -> float:
+	return absf(a.x - b.x) + absf(a.z - b.z) + absf(a.y - b.y) * 0.5
+
+
+func _layer_multiplier(y: float) -> float:
+	if y < World.SMOG_TOP:
+		return Economy.SMOG_MULTIPLIER
+	if y >= World.CROWN_BOTTOM:
+		return Economy.CROWN_MULTIPLIER
+	return 1.0
+
+
+func _layer_name(y: float) -> String:
+	return tr("LAYER_" + World.layer_name(y).to_upper())
+
+
+# ---------------------------------------------------------------- markers
+
+func _unshaded(color: Color, alpha := 1.0) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.albedo_color = Color(color, alpha)
+	m.disable_fog = true
+	if alpha < 1.0:
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	return m
+
+
+## Glowing beam (visible through the smog), a ring where to stop, the landing pad for wall stops,
+## and a waiting passenger at pickups.
+func _show_marker(stop: Dictionary, color: Color, with_person: bool) -> void:
+	if _marker:
+		_marker.queue_free()
+	_marker = Node3D.new()
+	add_child(_marker)
+	var pos: Vector3 = stop.pos
+	_marker.global_position = pos
+
+	var beam := CylinderMesh.new()
+	beam.top_radius = 1.2
+	beam.bottom_radius = 1.2
+	beam.height = 500.0
+	beam.material = _unshaded(color, 0.28)
+	var beam_mi := MeshInstance3D.new()
+	beam_mi.mesh = beam
+	beam_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_marker.add_child(beam_mi)
+
+	var ring := TorusMesh.new()
+	ring.inner_radius = ARRIVE_RADIUS - 0.6
+	ring.outer_radius = ARRIVE_RADIUS
+	ring.material = _unshaded(color)
+	var ring_mi := MeshInstance3D.new()
+	ring_mi.mesh = ring
+	ring_mi.position.y = -HOVER + 0.4
+	_marker.add_child(ring_mi)
+
+	var person_spot := Vector3(0, -HOVER, 0)
+	match stop.kind:
+		"wall":
+			# Landing pad sticking out of the wall, with a lit edge.
+			var n: Vector3 = stop.normal
+			var wall: Vector3 = stop.wall
+			var pad_centre := wall + n * (PAD_OUT / 2.0) - Vector3(0, HOVER + 0.3, 0)
+			var pad_size := Vector3(12.0, 0.6, PAD_OUT)
+			var pad_basis := Basis.looking_at(-n)
+			var body := StaticBody3D.new()
+			body.collision_layer = World.LAYER_WORLD
+			var shape := BoxShape3D.new()
+			shape.size = pad_size
+			var col := CollisionShape3D.new()
+			col.shape = shape
+			body.add_child(col)
+			var pad_mesh := BoxMesh.new()
+			pad_mesh.size = pad_size
+			var pad_mat := StandardMaterial3D.new()
+			pad_mat.albedo_color = Color(0.22, 0.22, 0.25)
+			Sonar.apply(pad_mat)
+			pad_mesh.material = pad_mat
+			var pad_mi := MeshInstance3D.new()
+			pad_mi.mesh = pad_mesh
+			body.add_child(pad_mi)
+			var edge := BoxMesh.new()
+			edge.size = Vector3(12.0, 0.25, 0.3)
+			edge.material = _unshaded(color)
+			var edge_mi := MeshInstance3D.new()
+			edge_mi.mesh = edge
+			edge_mi.position = Vector3(0, 0.4, PAD_OUT / 2.0)
+			body.add_child(edge_mi)
+			_marker.add_child(body)
+			body.global_transform = Transform3D(pad_basis, pad_centre)
+			person_spot = wall + n * 1.5 - pos - Vector3(0, HOVER, 0)
+		"air":
+			var hover_pad := CylinderMesh.new()
+			hover_pad.top_radius = 2.2
+			hover_pad.bottom_radius = 2.2
+			hover_pad.height = 0.3
+			hover_pad.material = _unshaded(Color(0.3, 0.3, 0.35))
+			var hp := MeshInstance3D.new()
+			hp.mesh = hover_pad
+			hp.position = Vector3(ARRIVE_RADIUS + 3.0, -HOVER, 0)
+			_marker.add_child(hp)
+			person_spot = hp.position
+
+	if with_person:
+		var body_mesh := CapsuleMesh.new()
+		body_mesh.radius = 0.35
+		body_mesh.height = 1.4
+		var shirt := StandardMaterial3D.new()
+		shirt.albedo_color = fare.shirt
+		body_mesh.material = shirt
+		var body_mi := MeshInstance3D.new()
+		body_mi.mesh = body_mesh
+		body_mi.position = person_spot + Vector3(0, 0.85, 0)
+		_marker.add_child(body_mi)
+		var head := SphereMesh.new()
+		head.radius = 0.2
+		head.height = 0.4
+		var skin := StandardMaterial3D.new()
+		skin.albedo_color = fare.skin
+		head.material = skin
+		var head_mi := MeshInstance3D.new()
+		head_mi.mesh = head
+		head_mi.position = person_spot + Vector3(0, 1.8, 0)
+		_marker.add_child(head_mi)
+
+
+# ---------------------------------------------------------------- test helper
+
+## Automated check of the whole loop: accept, teleport to the pickup, board, wait, teleport, drop off.
+func _run_test(delta: float) -> void:
+	_test_timer += delta
+	match stage:
+		Stage.NONE:
+			if not offers.is_empty() and _test_timer > 1.0:
+				accept(0)
+				_test_timer = 0.0
+		Stage.TO_PICKUP:
+			_park_at(fare.pickup)
+		Stage.ON_BOARD:
+			if _test_timer > 3.0:   # a few seconds of "flying" so patience drains a bit
+				_park_at(fare.dropoff)
+
+
+func _park_at(pos: Vector3) -> void:
+	car.global_position = pos
+	car.velocity = Vector3.ZERO

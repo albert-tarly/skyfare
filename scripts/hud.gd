@@ -1,26 +1,136 @@
 extends CanvasLayer
-## Minimal debug HUD: speed, floor, layer, heading, damage, controls.
+## HUD: status (day, clock, money, rating, lease strikes, flight data), current ride,
+## message toasts, controls help (F1) and the end-of-game screen.
 
 var car: CharacterBody3D
-var _label: Label
+var state: GameState
+var fares: Node
+var navigator: Node
+var garage_hint := ""                # set by main when the taxi is at the garage
+
+var _status: Label
+var _ride: Label
+var _toasts: Label
+var _help: Label
+var _end: PanelContainer
+var _end_label: Label
+var _messages: Array[Dictionary] = []   # {text, time}
+var _show_help := false
 
 
 func _ready() -> void:
-	_label = Label.new()
-	_label.position = Vector2(20, 16)
-	_label.add_theme_font_size_override("font_size", 20)
-	_label.add_theme_color_override("font_outline_color", Color.BLACK)
-	_label.add_theme_constant_override("outline_size", 6)
-	add_child(_label)
+	_status = _label(20)
+	_status.position = Vector2(20, 16)
+	_ride = _label(20)
+	_toasts = _label(20)
+	_toasts.add_theme_color_override("font_color", Color(1.0, 0.92, 0.6))
+	_help = _label(18)
+	_help.visible = false
+
+	_end = PanelContainer.new()
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color(0.03, 0.03, 0.05, 0.92)
+	style.set_corner_radius_all(16)
+	style.set_content_margin_all(40)
+	_end.add_theme_stylebox_override("panel", style)
+	_end.visible = false
+	add_child(_end)
+	_end_label = _label(28, _end)
+	_end_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+
+	state.message.connect(_on_message)
+	state.game_over.connect(_on_game_over)
+
+
+func _label(size: int, parent: Node = self) -> Label:
+	var l := Label.new()
+	l.add_theme_font_size_override("font_size", size)
+	l.add_theme_color_override("font_outline_color", Color.BLACK)
+	l.add_theme_constant_override("outline_size", 6)
+	parent.add_child(l)
+	return l
 
 
 func _process(_delta: float) -> void:
 	if not car:
 		return
+	if Input.is_action_just_pressed("help"):
+		_show_help = not _show_help
+	var vs := get_viewport().get_visible_rect().size
 	var y := car.global_position.y
-	_label.text = "SKYFARE  ·  grey box\n" \
-		+ "Speed %d km/h   Floor %d (%s)   Heading %s   Damage %d%%\n\n" % [
-			car.call("speed_kmh"), World.floor_at(y), World.layer_name(y), car.call("heading_name"), car.get("damage")] \
-		+ ("AIRSPACE CEILING: no flying over the rooftops\n" if car.call("at_ceiling") else "\n") \
-		+ "W/S throttle · A/D turn 90° · Q/E strafe · Space/Ctrl up/down\n" \
-		+ "Shift boost · R sonar · M mirror view · Backspace reset · Esc quit"
+
+	var lines: Array[String] = [
+		tr("HUD_DAY") % [state.day(), state.clock_text()] + "     " + Economy.money(state.money)
+			+ "     " + tr("HUD_RATING") % state.rating(),
+		tr("HUD_FLIGHT") % [car.call("speed_kmh"), World.floor_at(y), tr("LAYER_" + World.layer_name(y).to_upper()),
+			car.call("heading_name"), car.get("damage")],
+	]
+	if state.strikes > 0:
+		lines.append(tr("HUD_STRIKES") % [state.strikes, Economy.MAX_STRIKES])
+	if car.call("at_ceiling"):
+		lines.append(tr("HUD_CEILING"))
+	if garage_hint != "":
+		lines.append(garage_hint)
+	lines.append(tr("HUD_HELP_HINT"))
+	_status.text = "\n".join(lines)
+
+	_help.visible = _show_help
+	_help.text = tr("HUD_HELP_1") + "\n" + tr("HUD_HELP_2")
+	_help.position = Vector2(20, 190)
+
+	# Ride info sits in the right column, under the rear-view mirror inset.
+	_ride.text = _ride_text()
+	_ride.reset_size()
+	_ride.position = Vector2(vs.x - 560.0, 214.0)
+
+	var now := Time.get_ticks_msec() / 1000.0
+	_messages = _messages.filter(func(m: Dictionary) -> bool: return now - float(m.time) < 6.0)
+	var texts: Array[String] = []
+	for m in _messages:
+		texts.append(m.text)
+	_toasts.text = "\n".join(texts)
+	_toasts.reset_size()
+	_toasts.position = Vector2((vs.x - _toasts.size.x) / 2.0, 130)
+
+	if _end.visible:
+		_end.position = (vs - _end.size) / 2.0
+		if Input.is_action_just_pressed("confirm"):
+			state.new_game()
+
+
+func _ride_text() -> String:
+	var stage := int(fares.get("stage"))
+	if stage == 0:
+		return ""
+	var fare: Dictionary = fares.get("fare")
+	var t: Vector3 = fares.call("target")
+	var p := car.global_position
+	var dist := Vector2(p.x - t.x, p.z - t.z).length()
+	var floors := World.floor_at(t.y) - World.floor_at(p.y)
+	var arrow := "↑ %d" % floors if floors > 0 else ("↓ %d" % -floors if floors < 0 else "=")
+	var text: String
+	if stage == 1:
+		text = tr("RIDE_PICKUP") % [Economy.distance(dist), World.floor_at(t.y), arrow, int(fares.get("wait_left"))]
+	else:
+		var bar := int(float(fares.get("patience")) / 10.0)
+		text = tr("RIDE_DROPOFF") % [Economy.distance(dist), World.floor_at(t.y), arrow, Economy.money(fare.price)] \
+			+ "\n" + tr("RIDE_PATIENCE") + " [" + "■".repeat(bar) + "·".repeat(10 - bar) + "]"
+	if navigator:
+		var nav: String = navigator.call("hint")
+		if nav != "":
+			text += "\n" + tr("NAV_NEXT") + " " + nav
+	var h: float = fares.call("holding")
+	if h > 0.0:
+		text += "\n" + tr("RIDE_HOLD") + " " + "■".repeat(int(h * 10.0))
+	return text
+
+
+func _on_message(text: String) -> void:
+	_messages.append({"text": text, "time": Time.get_ticks_msec() / 1000.0})
+	while _messages.size() > 4:
+		_messages.pop_front()
+
+
+func _on_game_over(title: String, text: String) -> void:
+	_end.visible = true
+	_end_label.text = title + "\n\n" + text + "\n\n" + tr("END_RESTART")

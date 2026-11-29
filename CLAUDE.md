@@ -13,4 +13,7 @@
 - Design source of truth: Notion page "Taxi 2049" (Mindmap, Assessment, Roadmap, Open Questions & Decisions). Tick roadmap items there when done.
 - Commercial Steam release: no film-derived names/characters/scenes; log every third-party asset in LICENSES.md before use.
 - Scale: 1 floor = 3.5 m; full city is 600 floors (~2.1 km). Smog layer = lowest part, faked with height fog for now.
-- All player-facing text must go through Godot translation (tr()) once M2 localisation lands (EN, UK, RU).
+- All player-facing text goes through `tr("KEY")`; add every new key to `i18n/strings.csv` in en, uk and ru (owner proofreads Ukrainian). Run `--import` after editing the CSV.
+- Balance numbers live only in `scripts/economy.gd`.
+- Gameplay checks: `-- --new-game --test-fare` (ride loop), `-- --new-game --fast-clock=1000` (days, lease strikes, firing). Look for `[game]` lines in the output.
+- The save file is `%APPDATA%\Godot\app_userdata\Skyfare\save.json`.

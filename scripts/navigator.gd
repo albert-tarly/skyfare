@@ -1,0 +1,197 @@
+extends Node3D
+## Navigator: shows the way to the current pickup / drop-off.
+## - a thin route line along the street grid
+## - arrowheads flowing along the route towards the target (direction is always clear, also up/down)
+## - a big guide arrow in front of the taxi pointing at the next corner of the route
+## - a plain-words hint for the HUD (turn left / climb 40 floors / ahead 300 m / turn around)
+## Advisory only: you don't have to follow it.
+
+const CHEVRON_SPACING := 9.0         # metres between flowing arrowheads
+const CHEVRON_SPEED := 14.0          # m/s they flow towards the target
+const MAX_CHEVRONS := 160
+const COLOR := Color(1.0, 0.85, 0.2)
+
+var car: Node3D
+var fares: Node
+
+var _route: Array[Vector3] = []
+var _line: MeshInstance3D
+var _chevrons: MultiMeshInstance3D
+var _guide: MeshInstance3D
+var _line_mat: StandardMaterial3D
+var _timer := 0.0
+var _phase := 0.0
+
+
+func _ready() -> void:
+	_line_mat = _glow_material(0.4)
+	_line = MeshInstance3D.new()
+	_line.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(_line)
+
+	var arrow := PrismMesh.new()      # triangle in XY with its tip at +Y
+	arrow.size = Vector3(1.3, 1.6, 0.25)
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.mesh = arrow
+	mm.instance_count = MAX_CHEVRONS
+	mm.visible_instance_count = 0
+	_chevrons = MultiMeshInstance3D.new()
+	_chevrons.multimesh = mm
+	_chevrons.material_override = _glow_material(0.9)
+	_chevrons.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(_chevrons)
+
+	var big := PrismMesh.new()
+	big.size = Vector3(2.6, 3.2, 0.5)
+	_guide = MeshInstance3D.new()
+	_guide.mesh = big
+	_guide.material_override = _glow_material(0.85)
+	_guide.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_guide.visible = false
+	add_child(_guide)
+
+
+func _glow_material(alpha: float) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.albedo_color = Color(COLOR, alpha)
+	m.disable_fog = true
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	return m
+
+
+func _process(delta: float) -> void:
+	var info: Variant = fares.call("target_info")
+	if info == null:
+		_route.clear()
+		_line.mesh = null
+		_chevrons.multimesh.visible_instance_count = 0
+		_guide.visible = false
+		return
+	_timer -= delta
+	if _timer <= 0.0:
+		_timer = 0.1
+		_route = _plan(car.global_position, info)
+		_build_line()
+	_phase = fmod(_phase + CHEVRON_SPEED * delta, CHEVRON_SPACING)
+	_place_chevrons()
+	_place_guide()
+
+
+## Route along the grid: taxi -> nearest intersection -> corner -> street in front of the target -> target.
+func _plan(p: Vector3, info: Dictionary) -> Array[Vector3]:
+	var t: Vector3 = info.pos
+	var approach: Vector3 = info.approach
+	var b := Vector3(World.street_centre(p.x), p.y, World.street_centre(p.z))
+	var pts: Array[Vector3] = [p, b]
+	if info.kind == "roof":
+		pts.append(Vector3(approach.x, t.y + 15.0, approach.z))   # come in from above the roof
+	else:
+		var corner := Vector3(approach.x, t.y, b.z) if info.ns else Vector3(b.x, t.y, approach.z)
+		pts.append(corner)
+		pts.append(approach)
+	pts.append(t)
+	# Drop zero-length legs.
+	var out: Array[Vector3] = [pts[0]]
+	for i in range(1, pts.size()):
+		if pts[i].distance_to(out[-1]) > 1.0:
+			out.append(pts[i])
+	return out
+
+
+func _build_line() -> void:
+	var data := CityGen.CellData.new()
+	for i in _route.size() - 1:
+		var a := _route[i] - Vector3(0, 1.5, 0)
+		var c := _route[i + 1] - Vector3(0, 1.5, 0)
+		var seg := c - a
+		data.box(Transform3D(CityGen._basis_along(seg), (a + c) / 2.0), Vector3(seg.length(), 0.18, 0.18), "route", false)
+	var acc: CityGen.Accum = data.surfaces.get("route")
+	if acc == null:
+		_line.mesh = null
+		return
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = acc.verts
+	arrays[Mesh.ARRAY_NORMAL] = acc.normals
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	mesh.surface_set_material(0, _line_mat)
+	_line.mesh = mesh
+
+
+## Basis with local +Y along `dir` (the arrow tip) and the flat side facing up where possible.
+func _arrow_basis(dir: Vector3) -> Basis:
+	var y := dir.normalized()
+	var z := Vector3.UP - y * y.dot(Vector3.UP)
+	if z.length() < 0.1:
+		z = car.global_transform.basis.z   # vertical leg: face the chase camera
+		z = z - y * y.dot(z)
+	z = z.normalized()
+	var x := y.cross(z).normalized()
+	return Basis(x, y, z)
+
+
+func _place_chevrons() -> void:
+	var mm := _chevrons.multimesh
+	var count := 0
+	var travelled := 0.0
+	for i in _route.size() - 1:
+		var a := _route[i] - Vector3(0, 1.5, 0)
+		var seg := _route[i + 1] - _route[i]
+		var length := seg.length()
+		var leg_basis := _arrow_basis(seg)
+		# Positions along this leg that fall on the global spacing grid (+ moving phase).
+		var s := fposmod(_phase - travelled, CHEVRON_SPACING)
+		while s < length and count < MAX_CHEVRONS:
+			if travelled + s > 6.0:   # nothing right under the taxi
+				mm.set_instance_transform(count, Transform3D(leg_basis, a + seg / length * s))
+				count += 1
+			s += CHEVRON_SPACING
+		travelled += length
+	mm.visible_instance_count = count
+
+
+## Big arrow ahead of the taxi, pointing at the first route point more than 15 m away.
+func _place_guide() -> void:
+	var p := car.global_position
+	var next := Vector3.INF
+	for i in range(1, _route.size()):
+		if _route[i].distance_to(p) > 15.0:
+			next = _route[i]
+			break
+	if next == Vector3.INF:
+		_guide.visible = false
+		return
+	var dir := (next - p).normalized()
+	_guide.visible = true
+	_guide.global_transform = Transform3D(_arrow_basis(dir), p + Vector3(0, 3.2, 0) + dir * 7.0)
+
+
+## Plain-words hint for the HUD.
+func hint() -> String:
+	if _route.size() < 2:
+		return ""
+	var p := car.global_position
+	var next := _route[-1]
+	for i in range(1, _route.size()):
+		if _route[i].distance_to(p) > 15.0:
+			next = _route[i]
+			break
+	var v := next - p
+	var flat := Vector2(v.x, v.z)
+	var floors := int(absf(v.y) / World.FLOOR_HEIGHT)
+	if absf(v.y) > flat.length() and floors >= 3:
+		return (tr("NAV_UP") if v.y > 0.0 else tr("NAV_DOWN")) % floors
+	var fwd3 := -car.global_transform.basis.z
+	var fwd := Vector2(fwd3.x, fwd3.z).normalized()
+	var to := flat.normalized()
+	var ahead := fwd.dot(to)
+	if ahead > 0.7:
+		return tr("NAV_AHEAD") % Economy.distance(flat.length())
+	if ahead < -0.7:
+		return tr("NAV_BACK")
+	# Right of the nose if the 2D cross product is positive (x-z plane, z points south).
+	return tr("NAV_RIGHT") if fwd.x * to.y - fwd.y * to.x > 0.0 else tr("NAV_LEFT")

@@ -8,7 +8,14 @@ Design docs, roadmap and decisions live in Notion under **Taxi 2049**.
 1. Open Godot 4.7, choose **Import**, pick this folder's `project.godot`.
 2. Press **F5** (Run Project).
 
-## Controls (M0)
+## How to play (M2)
+
+Every morning at 06:00 the car lease ($600) is taken from your money. Miss it three days in a row
+and you're fired. Take rides from the Hailr app, keep passengers happy (fly fast, don't crash) for
+pay, tips and stars. Keep your rating above 3.5. Save $100,000 to retire to the beach.
+The game autosaves every morning, after each ride and when you quit.
+
+## Controls
 
 | Action | Keyboard | Gamepad |
 |---|---|---|
@@ -18,27 +25,47 @@ Design docs, roadmap and decisions live in Notion under **Taxi 2049**.
 | Climb / descend | Space / Ctrl | Right stick Y |
 | Boost | Shift | A |
 | Sonar ping | R | Y |
+| Phone (ride offers) | Tab | D-pad up |
+| Accept ride 1 / 2 / 3 | 1 / 2 / 3 | D-pad left / down / right |
+| Repair (at the garage) | G | B |
 | Mirror layout (inset / split / off) | M | X |
+| Controls help | F1 | |
+| Language (EN / UK / RU) | F2 | |
+| New game (on the end screen) | Enter | Start |
 | Reset car | Backspace | Back |
-| Quit | Esc | |
+| Save & quit | Esc | |
 
 ## Layout
 
 - `scenes/main.tscn`: entry scene (everything is built in code for now)
-- `scripts/main.gd`: wires everything together, builds the home tower and garage pad (floor 203)
+- `scripts/main.gd`: wires everything together, builds the home tower and garage pad (floor 203), garage repair
+- `scripts/economy.gd`: all money and balance numbers in one place
+- `scripts/game_state.gd`: money, clock, lease, rating, win/lose, save/load
+- `scripts/fares.gd`: ride offers, pickup/drop-off, passenger patience, pay and rating
+- `scripts/phone.gd`: Hailr app UI
+- `scripts/navigator.gd`: route line to the current pickup/drop-off
 - `scripts/world.gd`: world scale and layer heights (smog, Lanes, Crown)
 - `scripts/city_streamer.gd`: endless skyscraper city generated around the player
+- `scripts/city_gen.gd`: thread-safe generation of towers and obstacles
 - `scripts/traffic.gd`: mixed traffic (6 vehicle types) between the smog and the Crown
 - `scripts/sonar.gd` + `shaders/sonar_pass.gdshader`: red sonar ring that reveals surfaces through the smog
-- `scripts/city_gen.gd`: thread-safe generation of towers and obstacles
 - `scripts/rear_view.gd`: rear-view mirror camera and layouts
-- `scripts/atmosphere.gd`: sky, sun and smog (thick distance fog inside, fog floor seen from above)
-- `scripts/car.gd`: arcade hover-car controller (90° grid turns) and damage
+- `scripts/atmosphere.gd`: sky, sun, day/night and smog
+- `scripts/car.gd`: arcade hover-car controller (90° grid turns), damage, passenger seat
 - `scripts/chase_camera.gd`: third-person chase camera
-- `scripts/hud.gd`: debug HUD
+- `scripts/hud.gd`: HUD, ride info, messages, help, end screen
 - `scripts/input_setup.gd`: all key/gamepad bindings
+- `i18n/strings.csv`: all player-facing text in English, Ukrainian and Russian
 - `LICENSES.md`: licence log for every third-party asset
 
-Test helpers: `godot --path . -- --autopilot` flies the car automatically (for screenshots);
-add `--spawn-y=1300` to start at a given height (e.g. in the traffic lanes) instead of the garage;
-add `--perf` to print frame times every 2 seconds.
+## Test helpers
+
+Pass after `--`, e.g. `godot --path . -- --new-game --test-fare`:
+
+- `--autopilot`: flies the car automatically (for screenshots)
+- `--spawn-y=1300`: start at a given height instead of the garage
+- `--perf`: print frame times every 2 seconds
+- `--new-game`: ignore the save file
+- `--test-fare`: accept rides and teleport through pickup/drop-off automatically
+- `--fast-clock=200`: run the game clock 200× faster
+- `--lang=uk`: start in Ukrainian (`en`, `uk`, `ru`)
