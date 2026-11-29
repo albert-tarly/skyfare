@@ -46,7 +46,7 @@ func _process(_delta: float) -> void:
 	if car and mode != Mode.OFF:
 		var t := car.global_transform
 		# Front of the cab, at head height, looking backwards.
-		_cam.global_transform = Transform3D(t.basis.rotated(t.basis.y, PI), t * Vector3(0, 0.95, -0.55))
+		_cam.global_transform = Transform3D(t.basis.rotated(t.basis.y, PI), t * Vector3(0, float(car.get("mirror_y")), -0.55))
 
 
 func _apply_mode() -> void:

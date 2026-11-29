@@ -8,6 +8,9 @@ AI-generated assets: mark them in the AI column (Steam requires disclosure).
 | Asset | Type | Source / link | Licence | Credit required? | AI-generated? | Added |
 |---|---|---|---|---|---|---|
 | Godot Engine 4.7 | Engine | https://godotengine.org | MIT (include notice in credits) | Yes (licence text) | No | 2026-11-29 |
+| Cars Pack by Quaternius (Taxi, NormalCar1/2, SUV, SportsCar 1/2) - `assets/models/cars/` | 3D models | https://quaternius.com/packs/cars.html | CC0 1.0 (stated on the pack page; no licence file in the zip) | No (credit appreciated) | No | 2026-11-29 |
+| Ultimate Modular Men Pack by Quaternius (6 characters) - `assets/models/people/M_*` | 3D models + animations | https://quaternius.com/packs/ultimatemodularcharacters.html | CC0 1.0 (License.txt in the zip) | No (credit appreciated) | No | 2026-11-29 |
+| Ultimate Modular Women Pack by Quaternius (5 characters) - `assets/models/people/F_*` | 3D models + animations | https://quaternius.com/packs/ultimatemodularwomen.html | CC0 1.0 (License.txt in the zip) | No (credit appreciated) | No | 2026-11-29 |
 
 ## Collaborator agreements
 

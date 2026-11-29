@@ -33,7 +33,11 @@ func _ready() -> void:
 		var shade: float = [0.25, 0.32, 0.4, 0.48, 0.55][i]
 		var m := ShaderMaterial.new()   # walls with procedural night windows
 		m.shader = wall_shader
-		m.set_shader_parameter("wall_color", Color(shade, shade * 0.97, shade * 1.05))
+		var wall_col := Color(shade, shade * 0.97, shade * 1.05)
+		if Models.ENABLED:   # vice-look experiment: faded 80s pastel towers instead of grey
+			wall_col = [Color(0.3, 0.22, 0.32), Color(0.46, 0.3, 0.3), Color(0.26, 0.4, 0.42),
+				Color(0.55, 0.47, 0.37), Color(0.64, 0.5, 0.56)][i]
+		m.set_shader_parameter("wall_color", wall_col)
 		m.set_shader_parameter("smog_top", World.SMOG_TOP)
 		_materials["wall%d" % i] = m
 	var neon_colors := [Color(1, 0.2, 0.6), Color(0.2, 0.9, 1), Color(1, 0.6, 0.1), Color(0.5, 1, 0.3), Color(0.7, 0.3, 1)]

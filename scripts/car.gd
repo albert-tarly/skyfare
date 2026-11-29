@@ -5,6 +5,8 @@ extends CharacterBody3D
 
 signal crashed(strength: float)
 
+const USE_MODELS := Models.ENABLED
+
 @export var grid_turning := true     # false = old free turning (kept for A/B testing)
 @export var turn_sharpness := 9.0    # higher = snappier 90° turns
 @export var max_speed := 55.0        # m/s (~200 km/h)
@@ -20,6 +22,7 @@ signal crashed(strength: float)
 @export var max_altitude := World.CEILING
 
 var damage := 0.0                    # 0..100 %
+var mirror_y := 0.95                 # rear-view camera height inside the cab
 
 # Set by Needs (fuel, fatigue, rage):
 var thrust_scale := 1.0              # engine power (out of fuel = weak)
@@ -203,14 +206,23 @@ func _build_visual() -> void:
 	tail.emission = Color(1, 0.1, 0.1)
 	tail.emission_energy_multiplier = 3.0
 
-	_add_part(Vector3(2.4, 0.8, 4.8), Vector3(0, 0, 0), yellow)          # hull
-	_add_part(Vector3(2.0, 0.7, 2.4), Vector3(0, 0.75, 0.3), glass)      # cabin
-	var roof_sign := _add_part(Vector3(0.8, 0.25, 0.4), Vector3(0, 1.2, 0.3), yellow)  # roof "TAXI" sign
-	roof_sign.layers = 2   # render layer 2 is hidden from the rear-view mirror camera
-	_add_part(Vector3(2.2, 0.15, 0.1), Vector3(0, 0.1, 2.42), tail)      # tail light bar
-	for x in [-1.1, 1.1]:
-		for z in [-1.7, 1.7]:
-			_add_part(Vector3(0.7, 0.2, 0.7), Vector3(x, -0.45, z), glow)  # hover thrusters
+	if USE_MODELS:
+		# Quaternius taxi (CC0) without wheels, on hover pads, the same size as the collider.
+		var model := Models.car("taxi", Vector3(2.4, 1.4, 4.8), Models.paint(Color(1.0, 0.76, 0.1)))
+		model.position.y = 0.2
+		_body.add_child(model)
+		for mi in model.find_children("*", "MeshInstance3D", true, false):
+			(mi as MeshInstance3D).layers = 2   # hidden from the rear-view mirror (it sits inside)
+		mirror_y = 0.5   # the model's roof is lower than the old glass box
+	else:
+		_add_part(Vector3(2.4, 0.8, 4.8), Vector3(0, 0, 0), yellow)          # hull
+		_add_part(Vector3(2.0, 0.7, 2.4), Vector3(0, 0.75, 0.3), glass)      # cabin
+		var roof_sign := _add_part(Vector3(0.8, 0.25, 0.4), Vector3(0, 1.2, 0.3), yellow)  # roof "TAXI" sign
+		roof_sign.layers = 2   # render layer 2 is hidden from the rear-view mirror camera
+		_add_part(Vector3(2.2, 0.15, 0.1), Vector3(0, 0.1, 2.42), tail)      # tail light bar
+		for x in [-1.1, 1.1]:
+			for z in [-1.7, 1.7]:
+				_add_part(Vector3(0.7, 0.2, 0.7), Vector3(x, -0.45, z), glow)  # hover thrusters
 
 	_build_passenger()
 
@@ -232,6 +244,13 @@ func _build_passenger() -> void:
 	_skin_mat = StandardMaterial3D.new()
 	for m in [seat, _shirt_mat, _skin_mat]:
 		(m as BaseMaterial3D).shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED   # readable in the dark cab
+	if USE_MODELS:
+		# Lower seat so it fits under the model's roof; the person model is made in set_passenger.
+		_add_part(Vector3(1.6, 0.2, 0.6), Vector3(0, -0.05, 1.05), seat)    # seat cushion
+		_add_part(Vector3(1.6, 0.6, 0.9), Vector3(0, -0.42, 1.05), seat)    # seat base (hides the legs)
+		_add_part(Vector3(1.6, 0.6, 0.12), Vector3(0, 0.25, 1.36), seat)    # backrest
+		set_passenger(false)
+		return
 	_add_part(Vector3(1.8, 0.25, 0.6), Vector3(0, 0.45, 1.15), seat)       # seat cushion
 	_add_part(Vector3(1.8, 0.6, 0.15), Vector3(0, 0.75, 1.45), seat)       # backrest
 	var torso := _add_part(Vector3(0.55, 0.45, 0.3), Vector3(0.3, 0.78, 1.2), _shirt_mat)
@@ -248,6 +267,18 @@ func _build_passenger() -> void:
 
 
 func set_passenger(on: bool, shirt := Color.WHITE, skin := Color(0.85, 0.65, 0.5)) -> void:
+	if USE_MODELS:
+		for part in _passenger_parts:
+			(part as Node).queue_free()
+		_passenger_parts = []
+		if on:
+			# Same character as the one who waited at the pickup (picked from the fare's shirt colour).
+			var p := Models.person(Models.pick_for(shirt), "Idle")
+			p.scale = Vector3.ONE * 0.62
+			p.position = Vector3(0.35, -0.62, 1.0)   # hips on the seat, legs hidden in the hull
+			_body.add_child(p)
+			_passenger_parts = [p]
+		return
 	_shirt_mat.albedo_color = shirt
 	_skin_mat.albedo_color = skin
 	for part in _passenger_parts:

@@ -15,6 +15,15 @@ const SKY_TOP_DAY := Color(0.22, 0.27, 0.42)
 const SKY_TOP_NIGHT := Color(0.02, 0.025, 0.06)
 const SKY_HORIZON_DAY := Color(0.78, 0.6, 0.48)
 const SKY_HORIZON_NIGHT := Color(0.16, 0.09, 0.14)
+# Vice-look experiment (Models.ENABLED): pastel day, hot pink sunset, magenta city glow at night.
+const VICE_TOP_DAY := Color(0.3, 0.52, 0.85)
+const VICE_HORIZON_DAY := Color(1.0, 0.7, 0.62)
+const VICE_TOP_DUSK := Color(0.32, 0.2, 0.55)
+const VICE_HORIZON_DUSK := Color(1.0, 0.38, 0.42)
+const VICE_TOP_NIGHT := Color(0.04, 0.02, 0.1)
+const VICE_HORIZON_NIGHT := Color(0.32, 0.07, 0.28)
+const VICE_SUN_DAY := Color(1.0, 0.92, 0.8)
+const VICE_SUN_DUSK := Color(1.0, 0.66, 0.5)
 
 var _env: Environment
 var _sun: DirectionalLight3D
@@ -36,6 +45,11 @@ func _ready() -> void:
 	_env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
 	_env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	_env.glow_enabled = true
+	if Models.ENABLED:   # softer, wider neon bloom
+		_env.glow_intensity = 1.0
+		_env.glow_bloom = 0.04
+		_env.glow_hdr_threshold = 0.85
+		_env.adjustment_enabled = true
 	_env.fog_enabled = true
 	_env.fog_height = World.SMOG_TOP          # the smog layer starts below this height
 	_env.fog_height_density = 0.06
@@ -68,6 +82,18 @@ func _update(y: float, hour: float) -> void:
 	_sun.light_energy = lerpf(0.35, 1.0, t) * lerpf(0.04, 1.0, daylight)
 	_sky_mat.sky_top_color = SKY_TOP_NIGHT.lerp(SKY_TOP_DAY, daylight)
 	_sky_mat.sky_horizon_color = SKY_HORIZON_NIGHT.lerp(SKY_HORIZON_DAY, daylight)
+	if Models.ENABLED:
+		# Dusk peaks around sunrise/sunset (sun near the horizon).
+		var dusk := clampf(1.0 - absf(sun_up) * 3.0, 0.0, 1.0)
+		var top := VICE_TOP_NIGHT.lerp(VICE_TOP_DAY, daylight).lerp(VICE_TOP_DUSK, dusk * 0.8)
+		var hor := VICE_HORIZON_NIGHT.lerp(VICE_HORIZON_DAY, daylight).lerp(VICE_HORIZON_DUSK, dusk)
+		_sky_mat.sky_top_color = top
+		_sky_mat.sky_horizon_color = hor
+		_sky_mat.ground_horizon_color = hor.darkened(0.3)
+		_sun.light_color = VICE_SUN_DAY.lerp(VICE_SUN_DUSK, dusk)
+		# Richer colour above the smog only; inside the smog it stays brown and murky.
+		_env.adjustment_saturation = lerpf(1.0, 1.25, t)
+		_env.adjustment_contrast = lerpf(1.0, 1.06, t)
 	_env.ambient_light_energy = lerpf(0.3, 1.0, daylight)
 	# Tower windows switch on gradually from dusk (see shaders/tower_wall.gdshader).
 	RenderingServer.global_shader_parameter_set("city_night", 1.0 - smoothstep(0.15, 0.8, daylight))

@@ -446,7 +446,15 @@ func _show_marker(stop: Dictionary, color: Color, with_person: bool) -> void:
 			_marker.add_child(hp)
 			person_spot = hp.position
 
-	if with_person:
+	if with_person and Models.ENABLED:
+		# Clothed character (Quaternius, CC0) waving at the taxi, facing the stop ring.
+		var p := Models.person(Models.pick_for(fare.shirt), "Wave")
+		p.position = person_spot
+		_marker.add_child(p)
+		var to_ring := Vector3(-person_spot.x, 0, -person_spot.z)
+		if to_ring.length() > 0.5:
+			p.rotation.y = atan2(-to_ring.x, -to_ring.z)   # -Z towards the ring
+	elif with_person:
 		var body_mesh := CapsuleMesh.new()
 		body_mesh.radius = 0.35
 		body_mesh.height = 1.4

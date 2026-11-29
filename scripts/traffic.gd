@@ -23,6 +23,18 @@ const TYPES := [
 	{"name": "hauler", "size": Vector3(3.6, 3.6, 16.0), "speed": Vector2(13, 20), "weight": 0.6},
 ]
 
+## Vice-look experiment: these vehicle types use Quaternius car models (see Models).
+const MODEL_KINDS := {
+	"compact": ["car1", "car2", "sports", "sports2", "suv"],
+	"cab": ["taxi"],
+}
+## 80s pastel and neon car paints for the model cars.
+const PAINTS := [
+	Color(1.0, 0.45, 0.65), Color(0.3, 0.85, 0.85), Color(0.95, 0.95, 0.92), Color(0.55, 0.4, 0.9),
+	Color(1.0, 0.6, 0.3), Color(0.2, 0.25, 0.55), Color(0.12, 0.12, 0.14), Color(0.85, 0.15, 0.25),
+	Color(0.5, 0.9, 0.6), Color(1.0, 0.85, 0.35),
+]
+
 var _cars: Array[Dictionary] = []
 var _rng := RandomNumberGenerator.new()
 var _hull_mats: Array[StandardMaterial3D] = []
@@ -141,8 +153,11 @@ func _respawn(car: Dictionary, anywhere: bool) -> void:
 	car.lane = lane
 	car.speed = _rng.randf_range(sp.x, sp.y)
 	car.climb = _rng.randf_range(-4.0, 4.0) if _rng.randf() < 0.3 else 0.0
-	var hull: MeshInstance3D = car.hull
-	hull.material_override = _hull_mats[_rng.randi() % _hull_mats.size()]
+	if car.has("model"):
+		Models.repaint(car.model, Models.paint(PAINTS[_rng.randi() % PAINTS.size()]))
+	else:
+		var hull: MeshInstance3D = car.hull
+		hull.material_override = _hull_mats[_rng.randi() % _hull_mats.size()]
 
 
 func _make_car(t: Dictionary) -> Dictionary:
@@ -158,6 +173,12 @@ func _make_car(t: Dictionary) -> Dictionary:
 	node.add_child(col)
 
 	var kind: String = t.name
+	if Models.ENABLED and MODEL_KINDS.has(kind):
+		var options: Array = MODEL_KINDS[kind]
+		var model := Models.car(options[_rng.randi() % options.size()], size, null, false)
+		node.add_child(model)
+		add_child(node)
+		return {"node": node, "model": model, "type": t, "dir": Vector3.FORWARD, "speed": 30.0, "lane": 5.0, "climb": 0.0}
 	var hull_size := size
 	if kind == "hauler":
 		hull_size = Vector3(size.x, size.y, 4.0)   # tractor unit; container behind
