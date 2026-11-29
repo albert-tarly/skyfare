@@ -1,0 +1,59 @@
+class_name InputSetup
+extends RefCounted
+## Registers all input actions in code so key bindings live in one readable place.
+## Keyboard + gamepad from day one.
+
+const KEYS := {
+	"throttle": [KEY_W, KEY_UP],
+	"brake": [KEY_S, KEY_DOWN],
+	"yaw_left": [KEY_A, KEY_LEFT],
+	"yaw_right": [KEY_D, KEY_RIGHT],
+	"strafe_left": [KEY_Q],
+	"strafe_right": [KEY_E],
+	"climb": [KEY_SPACE],
+	"descend": [KEY_CTRL, KEY_C],
+	"boost": [KEY_SHIFT],
+	"reset_car": [KEY_BACKSPACE],
+}
+
+# action -> [axis, direction]
+const PAD_AXES := {
+	"throttle": [JOY_AXIS_TRIGGER_RIGHT, 1.0],
+	"brake": [JOY_AXIS_TRIGGER_LEFT, 1.0],
+	"yaw_left": [JOY_AXIS_LEFT_X, -1.0],
+	"yaw_right": [JOY_AXIS_LEFT_X, 1.0],
+	"strafe_left": [JOY_AXIS_RIGHT_X, -1.0],
+	"strafe_right": [JOY_AXIS_RIGHT_X, 1.0],
+	"climb": [JOY_AXIS_RIGHT_Y, -1.0],
+	"descend": [JOY_AXIS_RIGHT_Y, 1.0],
+}
+
+const PAD_BUTTONS := {
+	"boost": JOY_BUTTON_A,
+	"reset_car": JOY_BUTTON_BACK,
+}
+
+
+static func register() -> void:
+	for action in KEYS:
+		_ensure(action)
+		for key in KEYS[action]:
+			var ev := InputEventKey.new()
+			ev.physical_keycode = key
+			InputMap.action_add_event(action, ev)
+	for action in PAD_AXES:
+		_ensure(action)
+		var ev := InputEventJoypadMotion.new()
+		ev.axis = PAD_AXES[action][0]
+		ev.axis_value = PAD_AXES[action][1]
+		InputMap.action_add_event(action, ev)
+	for action in PAD_BUTTONS:
+		_ensure(action)
+		var ev := InputEventJoypadButton.new()
+		ev.button_index = PAD_BUTTONS[action]
+		InputMap.action_add_event(action, ev)
+
+
+static func _ensure(action: String) -> void:
+	if not InputMap.has_action(action):
+		InputMap.add_action(action, 0.15)

@@ -1,0 +1,9 @@
+# Godot 4 cache and build output
+.godot/
+/android/
+/export/
+*.tmp
+
+# OS clutter
+Thumbs.db
+.DS_Store
