@@ -92,9 +92,11 @@ For small updates use `update_content` / `insert_content`; the pages use `<b>` f
   win, day/night, save/load, EN/UK/RU, repairs), sonar, dense smog obstacles, rubble on floors 1-20,
   traffic, neon sign names, night windows. M3 built (needs playtest): fuel + altitude economy, fatigue/
   hunger/rage, stations, sleep/naps, tow, totalled car as debt, traits, economy simulator.
-- Waiting on owner: M3 playtest, Ukrainian proofreading, balance decisions. Simulator says: avoiding the
-  smog is the best strategy (x1.5 pay < x1.6 slower), nobody gets fired, goal takes 38-67 days.
-- Next: balance pass, then M4 smog extras (sonar damage/upgrades, old-city landmarks), M5 passenger
+- Balance pass 1 done (fare $30 + $0.11/m, smog x2.0, Crown x2.2; simulator includes crash/no-pay risk):
+  good driver ~$1,000/day net, smog-inclusive beats smog-avoiding, careless drivers get fired, goal
+  ~94 days without upgrades (M5 upgrades/permits are meant to speed up the late game).
+- Waiting on owner: M3 playtest, Ukrainian proofreading.
+- Next: M4 smog extras (sonar damage/upgrades, old-city landmarks), M5 passenger
   archetypes, police, upgrades, Crown permit; M6 story arcs; M7 art/audio; M8 Steam page.
 - Known gaps: no suburbs yet; AI cars pass through each other; station signs and neon brand signs stay
   in English (in-world signage).

@@ -11,10 +11,10 @@ const REAL_MINUTES_PER_DAY := 15.0
 const GAME_MINUTES_PER_SECOND := 1440.0 / (REAL_MINUTES_PER_DAY * 60.0)
 const DAY_START_HOUR := 6
 
-const FARE_BASE := 40.0
-const FARE_PER_METRE := 0.18         # trip distance = horizontal grid distance + half the height change
-const SMOG_MULTIPLIER := 1.5
-const CROWN_MULTIPLIER := 3.0
+const FARE_BASE := 30.0
+const FARE_PER_METRE := 0.11        # trip distance = horizontal grid distance + half the height change
+const SMOG_MULTIPLIER := 2.0
+const CROWN_MULTIPLIER := 2.2
 const TIP_MAX := 0.3                 # up to +30% for a very happy passenger
 
 const CRASH_PATIENCE := 15.0         # patience lost per hard crash (scaled by crash strength)

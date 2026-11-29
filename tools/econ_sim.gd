@@ -11,6 +11,8 @@ const SPEED_H := 38.0                # average horizontal m/s incl. turns
 const SPEED_V := 45.0
 const SMOG_SLOWDOWN := 1.6           # flying by sonar is slower
 const RIDE_OVERHEAD := 20.0          # choosing, boarding, drop-off, small detours (s)
+const CRASH_CHANCE := 0.12           # per ride, a hard crash (doubled in the smog)
+const NO_PAY_CHANCE := 0.04          # per ride, patience ran out (doubled in the smog)
 
 var rng := RandomNumberGenerator.new()
 
@@ -18,7 +20,7 @@ var rng := RandomNumberGenerator.new()
 func _init() -> void:
 	rng.seed = 2049
 	print("Skyfare economy simulator: %d careers per strategy, goal %s" % [RUNS, Economy.money(Economy.GOAL)])
-	print("%-16s %12s %12s %10s %10s" % ["strategy", "net/day", "rides/day", "goal day", "fired %"])
+	print("%-16s %12s %12s %10s %10s %12s" % ["strategy", "net/day", "rides/day", "goal day", "fired %", "day1-3 net"])
 	for strategy in ["anything", "best_price", "no_smog", "no_crown"]:
 		_report(strategy)
 	quit()
@@ -71,7 +73,17 @@ func _offer(from_y: float) -> Dictionary:
 		toll = 25.0 * Economy.CROWN_TOLL_PER_SECOND
 	# Tips: assume a decent driver gets ~60% of the maximum tip.
 	var tip := price * Economy.TIP_MAX * 0.6
-	return {"price": price + tip, "seconds": t, "fuel": fuel, "toll": toll, "smog": smog,
+	# Things go wrong: crashes cost repairs and the tip; sometimes the passenger won't pay at all.
+	# The smog is riskier.
+	var risk := 2.0 if smog else 1.0
+	var repair := 0.0
+	if rng.randf() < CRASH_CHANCE * risk:
+		repair = rng.randf_range(10.0, 30.0) * Economy.REPAIR_PER_PERCENT
+		tip = 0.0
+	if rng.randf() < NO_PAY_CHANCE * risk:
+		price = 0.0
+		tip = 0.0
+	return {"price": price + tip - repair, "seconds": t, "fuel": fuel, "toll": toll, "smog": smog,
 		"crown": a >= World.CROWN_BOTTOM or b >= World.CROWN_BOTTOM, "end_y": b}
 
 
@@ -96,14 +108,17 @@ func _career(strategy: String) -> Dictionary:
 	var strikes := 0
 	var y := World.HOME_PAD_Y
 	var total_net := 0.0
+	var early_net := 0.0
 	var rides := 0
 	for day in range(1, MAX_DAYS + 1):
+		if day == 4:
+			early_net = total_net / 3.0
 		var start := money
 		money -= Economy.LEASE
 		if money < 0.0:
 			strikes += 1
 			if strikes >= Economy.MAX_STRIKES:
-				return {"goal_day": -1, "fired": true, "net": total_net / day, "rides": float(rides) / day}
+				return {"goal_day": -1, "fired": true, "net": total_net / day, "rides": float(rides) / day, "early": early_net if day > 3 else total_net / day}
 		else:
 			strikes = 0
 		money -= Economy.MEAL_LANES * 1.5   # one or two meals a day
@@ -122,8 +137,8 @@ func _career(strategy: String) -> Dictionary:
 			rides += 1
 		total_net += money - start
 		if money >= Economy.GOAL:
-			return {"goal_day": day, "fired": false, "net": total_net / day, "rides": float(rides) / day}
-	return {"goal_day": MAX_DAYS + 1, "fired": false, "net": total_net / MAX_DAYS, "rides": float(rides) / MAX_DAYS}
+			return {"goal_day": day, "fired": false, "net": total_net / day, "rides": float(rides) / day, "early": early_net}
+	return {"goal_day": MAX_DAYS + 1, "fired": false, "net": total_net / MAX_DAYS, "rides": float(rides) / MAX_DAYS, "early": early_net}
 
 
 func _report(strategy: String) -> void:
@@ -131,9 +146,11 @@ func _report(strategy: String) -> void:
 	var days: Array[int] = []
 	var rides := 0.0
 	var fired := 0
+	var early := 0.0
 	for i in RUNS:
 		var r := _career(strategy)
 		nets.append(float(r.net))
+		early += float(r.early)
 		rides += float(r.rides)
 		if r.fired:
 			fired += 1
@@ -142,5 +159,5 @@ func _report(strategy: String) -> void:
 	nets.sort()
 	days.sort()
 	var median_day := "-" if days.is_empty() else (">%d" % MAX_DAYS if days[days.size() / 2] > MAX_DAYS else str(days[days.size() / 2]))
-	print("%-16s %12s %12.1f %10s %9d%%" % [strategy, Economy.money(nets[nets.size() / 2]), rides / RUNS,
-		median_day, fired * 100 / RUNS])
+	print("%-16s %12s %12.1f %10s %9d%% %12s" % [strategy, Economy.money(nets[nets.size() / 2]), rides / RUNS,
+		median_day, fired * 100 / RUNS, Economy.money(early / RUNS)])
