@@ -208,3 +208,11 @@ static func person(pick: int, anim := "Idle") -> Node3D:
 			t.timeout.connect(wave)
 			holder.add_child(t)
 	return holder
+
+
+## Switches a person() to another looping animation ("Walk", "Idle", "Run"...).
+static func play(person_node: Node3D, anim: String) -> void:
+	var ap := person_node.find_child("AnimationPlayer", true, false) as AnimationPlayer
+	if ap and ap.has_animation(anim):
+		ap.get_animation(anim).loop_mode = Animation.LOOP_LINEAR
+		ap.play(anim, 0.2)

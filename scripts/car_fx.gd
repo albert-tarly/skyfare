@@ -1,0 +1,363 @@
+class_name CarFx
+extends Node
+## How damage looks on the player's taxi:
+## - every contact with a wall or car throws sparks that fall away;
+## - a damaging hit leaves a soot stain and scratches on that spot of the body (decals);
+## - from 50 % damage the cab partition glass cracks (the rear-view mirror cracks too, see rear_view.gd);
+## - from 75 % the driver's face is bloodied, and a passenger gets blood on a hard crash.
+## Stains, cracks and blood stay until the car is repaired or replaced (clear()).
+
+const MAX_MARKS := 28
+const CRACK_AT := 50.0
+const BLOOD_AT := 75.0
+const LAYER_EXTERIOR := 2       # taxi body (decals touch nothing else)
+const LAYER_DRIVER := 4         # driver, seen only in the rear-view mirror
+const LAYER_PASSENGER := 8      # passenger (so blood only lands on them)
+const BOX := Vector3(2.4, 1.4, 4.8)   # car collider size, for scattering marks on a loaded damaged car
+# Face of a Models.person() (holder space, unscaled): between the eyes, on the skin.
+const FACE := Vector3(0.0, 1.66, -0.2)
+
+var car: CharacterBody3D
+var body: Node3D                # the car's visible body (tilts)
+var cracked := false            # read by the rear-view mirror
+
+var _marks: Array[Decal] = []
+var _shown_damage := 0.0
+var _partition_crack: MeshInstance3D
+var _driver_blood: Decal
+
+static var _tex := {}
+static var _mats := {}
+
+
+func _process(_delta: float) -> void:
+	var dmg: float = car.get("damage")
+	if dmg - _shown_damage >= 10.0:
+		# Damage without a contact point (loaded game, punching the dashboard): random marks.
+		scatter(int((dmg - _shown_damage) / 10.0))
+	if dmg < _shown_damage:
+		_shown_damage = dmg
+	if dmg >= CRACK_AT and not cracked:
+		_crack()
+	if dmg >= BLOOD_AT and not _driver_blood:
+		var driver: Node3D = car.get("driver")
+		if driver:
+			_driver_blood = _blood_decal(driver, LAYER_DRIVER, Vector3(0.05, 0.02, 0.0))
+
+
+## A contact at `pos` (world) with surface normal `normal` (pointing away from what was hit).
+## `damaging`: a real hit (stain + scratches) rather than a scrape (sparks only).
+func contact(pos: Vector3, normal: Vector3, velocity: Vector3, strength: float, damaging: bool) -> void:
+	var slide := velocity - normal * velocity.dot(normal)
+	sparks(pos, (normal + slide.normalized() * 0.6).normalized(), int(lerpf(10.0, 45.0, strength)))
+	if not damaging:
+		return
+	_add_mark(pos, normal, slide, strength)
+	_shown_damage = float(car.get("damage"))
+	var passenger: Node3D = car.call("passenger")
+	if passenger and _shown_damage >= BLOOD_AT and not passenger.has_meta("bloody"):
+		passenger.set_meta("bloody", true)
+		_blood_decal(passenger, LAYER_PASSENGER, Vector3(-0.03, 0.0, 0.0))
+
+
+## A burst of sparks that falls with gravity (also used by the crash scene).
+func sparks(pos: Vector3, dir: Vector3, amount: int) -> void:
+	var p := CPUParticles3D.new()
+	p.one_shot = true
+	p.explosiveness = 0.9
+	p.amount = maxi(amount, 4)
+	p.lifetime = 1.1
+	p.mesh = _spark_mesh()
+	p.direction = dir
+	p.spread = 55.0
+	p.initial_velocity_min = 3.0
+	p.initial_velocity_max = 10.0
+	p.gravity = Vector3(0, -16.0, 0)
+	p.damping_min = 0.5
+	p.damping_max = 2.0
+	p.particle_flag_align_y = true
+	p.scale_amount_min = 0.6
+	p.scale_amount_max = 1.4
+	var ramp := Gradient.new()
+	ramp.set_color(0, Color(1.0, 0.95, 0.7))
+	ramp.set_color(1, Color(1.0, 0.25, 0.05, 0.0))
+	ramp.add_point(0.4, Color(1.0, 0.65, 0.15))
+	p.color_ramp = ramp
+	car.get_parent().add_child(p)
+	p.global_position = pos
+	p.emitting = true
+	p.finished.connect(p.queue_free)
+
+
+## `count` stains/scratches at random spots of the body.
+func scatter(count: int) -> void:
+	for i in count:
+		var faces := [Vector3.RIGHT, Vector3.LEFT, Vector3.BACK, Vector3.FORWARD, Vector3.UP]
+		var n: Vector3 = faces.pick_random()
+		var half := BOX / 2.0
+		var local := Vector3(randf_range(-half.x, half.x), randf_range(-0.3, half.y), randf_range(-half.z, half.z)) * 0.8
+		local = local * (Vector3.ONE - n.abs()) + n * half
+		local.y += 0.2
+		var xf := body.global_transform
+		_add_mark(xf * local, -(xf.basis * n).normalized(), xf.basis * Vector3(randf_range(-1, 1), 0, 1.0), randf_range(0.4, 1.0))
+	_shown_damage = float(car.get("damage"))
+
+
+## Repaired or replaced car: everything goes.
+func clear() -> void:
+	for m in _marks:
+		m.queue_free()
+	_marks.clear()
+	if _partition_crack:
+		_partition_crack.queue_free()
+		_partition_crack = null
+	if _driver_blood:
+		_driver_blood.queue_free()
+		_driver_blood = null
+	cracked = false
+	_shown_damage = 0.0
+
+
+# ---------------------------------------------------------------- marks, cracks, blood
+
+func _add_mark(pos: Vector3, normal: Vector3, slide: Vector3, strength: float) -> void:
+	var inv := body.global_transform.affine_inverse()
+	var local := inv * pos
+	var up := -(inv.basis * normal).normalized()     # out of the car; decals project along -Y
+	var along := (inv.basis * slide)
+	along -= up * along.dot(up)
+	if along.length() < 0.01:
+		along = up.cross(Vector3.UP if absf(up.y) < 0.9 else Vector3.RIGHT)
+	along = along.normalized()
+	var xf := Transform3D(Basis(along, up, along.cross(up)), local)
+	var s := lerpf(0.7, 1.4, strength)
+	var soot := _decal(_texture("soot"), Vector3(1.3 * s, 1.2, 1.3 * s), clampf(0.5 + strength, 0.0, 1.0))
+	soot.transform = xf.rotated_local(Vector3.UP, randf() * TAU)
+	var scratch := _decal(_texture("scratches"), Vector3(1.7 * s, 1.6, 0.55 * s), 0.9)
+	scratch.texture_emission = _texture("scratches")   # bare metal glints even on a dark night
+	scratch.emission_energy = 0.6
+	scratch.transform = xf
+	for d in [soot, scratch]:
+		body.add_child(d)
+		_marks.append(d)
+	while _marks.size() > MAX_MARKS:
+		_marks.pop_front().queue_free()
+
+
+func _decal(tex: Texture2D, size: Vector3, alpha: float) -> Decal:
+	var d := Decal.new()
+	d.texture_albedo = tex
+	d.size = size
+	d.modulate = Color(1, 1, 1, alpha)
+	d.upper_fade = 0.2
+	d.lower_fade = 0.2
+	d.cull_mask = LAYER_EXTERIOR
+	return d
+
+
+## Blood running down from the brow of a Models.person() holder. `shift` moves it on the face.
+func _blood_decal(person: Node3D, layer: int, shift: Vector3) -> Decal:
+	var d := Decal.new()
+	d.texture_albedo = _texture("blood")
+	d.size = Vector3(0.13, 0.5, 0.2)
+	d.cull_mask = layer
+	d.upper_fade = 0.1
+	d.lower_fade = 0.1
+	# Projects towards +Z (into the face, which looks along -Z); texture "up" is world up.
+	d.rotation.x = -PI / 2.0
+	d.position = FACE + shift + Vector3(0, -0.01, 0)
+	person.add_child(d)
+	return d
+
+
+func _crack() -> void:
+	cracked = true
+	if not Models.ENABLED:
+		return
+	# Over the cab partition glass (TaxiInterior: 1.38 x 0.5 at (0, 0.32, 0.35)), on the mirror's side.
+	var quad := QuadMesh.new()
+	quad.size = Vector2(1.38, 0.5)
+	var mat := StandardMaterial3D.new()
+	mat.albedo_texture = crack_texture(Vector2(randf_range(0.25, 0.75), randf_range(0.3, 0.7)), 1.38 / 0.5)
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	quad.material = mat
+	_partition_crack = MeshInstance3D.new()
+	_partition_crack.mesh = quad
+	_partition_crack.position = Vector3(0, 0.32, 0.343)
+	_partition_crack.rotation.y = PI    # face the mirror camera (it looks back, +Z)
+	_partition_crack.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	body.add_child(_partition_crack)
+
+
+## Shattered-glass pattern as polylines in 0..1 coordinates: rays from `centre` with branches,
+## joined by two broken rings. `aspect` = width / height of the glass, so rays look straight.
+static func crack_lines(centre: Vector2, aspect: float) -> Array[PackedVector2Array]:
+	var out: Array[PackedVector2Array] = []
+	var rays := randi_range(9, 13)
+	var ends: Array[PackedVector2Array] = []
+	for i in rays:
+		var angle := TAU * (float(i) + randf_range(-0.3, 0.3)) / rays
+		var line := _jagged(centre, angle, aspect, randf_range(0.6, 1.4))
+		out.append(line)
+		ends.append(line)
+		if randf() < 0.6 and line.size() > 3:
+			var from := line[randi_range(1, line.size() - 2)]
+			out.append(_jagged(from, angle + randf_range(0.4, 0.9) * (1.0 if randf() < 0.5 else -1.0), aspect, 0.35))
+	for r in [0.05, 0.13]:
+		var ring := PackedVector2Array()
+		for i in rays + 1:
+			if randf() < 0.25 and ring.size() > 1:
+				out.append(ring)
+				ring = PackedVector2Array()
+				continue
+			var a := TAU * float(i) / rays + randf_range(-0.1, 0.1)
+			ring.append(centre + Vector2(cos(a) / aspect, sin(a)) * r * randf_range(0.8, 1.2))
+		if ring.size() > 1:
+			out.append(ring)
+	return out
+
+
+static func _jagged(from: Vector2, angle: float, aspect: float, length: float) -> PackedVector2Array:
+	var line := PackedVector2Array([from])
+	var p := from
+	var travelled := 0.0
+	while travelled < length and p.x > -0.05 and p.x < 1.05 and p.y > -0.05 and p.y < 1.05:
+		var a := angle + randf_range(-0.35, 0.35)
+		var step := randf_range(0.03, 0.08)
+		p += Vector2(cos(a) / aspect, sin(a)) * step
+		travelled += step
+		line.append(p)
+	return line
+
+
+## Crack pattern drawn into a transparent texture (for 3D glass).
+static func crack_texture(centre: Vector2, aspect: float) -> ImageTexture:
+	var w := 512
+	var h := int(w / aspect)
+	var img := Image.create(w, h, false, Image.FORMAT_RGBA8)
+	img.fill(Color(1, 1, 1, 0))
+	for line in crack_lines(centre, aspect):
+		for i in line.size() - 1:
+			var a := line[i] * Vector2(w, h)
+			var b := line[i + 1] * Vector2(w, h)
+			_line(img, a, b, Color(0.85, 0.95, 1.0, 0.35), 3)
+			_line(img, a, b, Color(1, 1, 1, 0.9), 1)
+	# Frosted spot where it was hit.
+	var c := centre * Vector2(w, h)
+	for y in range(maxi(0, int(c.y) - 14), mini(h, int(c.y) + 14)):
+		for x in range(maxi(0, int(c.x) - 14), mini(w, int(c.x) + 14)):
+			var k := 1.0 - Vector2(x, y).distance_to(c) / 14.0
+			if k > 0.0:
+				var old := img.get_pixel(x, y)
+				img.set_pixel(x, y, Color(1, 1, 1, maxf(old.a, k * 0.7)))
+	return ImageTexture.create_from_image(img)
+
+
+static func _line(img: Image, a: Vector2, b: Vector2, color: Color, width: int) -> void:
+	var steps := int(maxf(absf(b.x - a.x), absf(b.y - a.y))) + 1
+	var r := width / 2
+	for s in steps + 1:
+		var p := a.lerp(b, float(s) / steps)
+		for dy in range(-r, width - r):
+			for dx in range(-r, width - r):
+				var x := int(p.x) + dx
+				var y := int(p.y) + dy
+				if x >= 0 and y >= 0 and x < img.get_width() and y < img.get_height():
+					var old := img.get_pixel(x, y)
+					if old.a < color.a:
+						img.set_pixel(x, y, color)
+
+
+# ---------------------------------------------------------------- generated textures
+
+static func _texture(kind: String) -> ImageTexture:
+	if _tex.has(kind):
+		return _tex[kind]
+	var img: Image
+	match kind:
+		"soot":
+			img = _soot_image()
+		"scratches":
+			img = _scratch_image()
+		"blood":
+			img = _blood_image()
+	img.generate_mipmaps()
+	_tex[kind] = ImageTexture.create_from_image(img)
+	return _tex[kind]
+
+
+static func _soot_image() -> Image:
+	var size := 128
+	var img := Image.create(size, size, false, Image.FORMAT_RGBA8)
+	var noise := FastNoiseLite.new()
+	noise.seed = randi()
+	noise.frequency = 0.045
+	noise.fractal_octaves = 4
+	for y in size:
+		for x in size:
+			var d := Vector2(x, y).distance_to(Vector2(size, size) / 2.0) / (size / 2.0)
+			var n := noise.get_noise_2d(x, y) * 0.5 + 0.5
+			var a := clampf((1.0 - d) * 3.2 * (0.45 + n) - 0.25, 0.0, 0.97)
+			# Black core, brown scorched rim.
+			img.set_pixel(x, y, Color(0.02, 0.018, 0.015).lerp(Color(0.25, 0.13, 0.05), clampf(1.0 - a * 1.4, 0.0, 1.0)) * Color(1, 1, 1, a))
+	return img
+
+
+static func _scratch_image() -> Image:
+	var w := 256
+	var h := 96
+	var img := Image.create(w, h, false, Image.FORMAT_RGBA8)
+	img.fill(Color(0, 0, 0, 0))
+	var slope := randf_range(-0.12, 0.12)
+	for i in 14:
+		var y0 := randf_range(h * 0.2, h * 0.8)
+		var x0 := randf_range(4, w * 0.35)
+		var run := randf_range(w * 0.3, w * 0.9)
+		var a := Vector2(x0, y0)
+		var b := Vector2(minf(x0 + run, w - 2), y0 + run * (slope + randf_range(-0.04, 0.04)))
+		var wide := 3 if randf() < 0.4 else 2
+		_line(img, a + Vector2(0, wide), b + Vector2(0, wide), Color(0.06, 0.05, 0.05, 0.7), 2)   # groove shadow
+		_line(img, a, b, Color(0.85, 0.85, 0.88, randf_range(0.75, 1.0)), wide)                  # bare metal
+	return img
+
+
+static func _blood_image() -> Image:
+	var w := 64
+	var h := 160
+	var img := Image.create(w, h, false, Image.FORMAT_RGBA8)
+	img.fill(Color(0, 0, 0, 0))
+	var noise := FastNoiseLite.new()
+	noise.seed = randi()
+	noise.frequency = 0.12
+	var top := Vector2(w * 0.5, h * 0.2)
+	var drips := []
+	for i in 4:
+		drips.append([randf_range(w * 0.25, w * 0.75), randf_range(h * 0.35, h * 0.85), randf_range(1.5, 3.5)])
+	for y in h:
+		for x in w:
+			var p := Vector2(x, y)
+			var blob := 1.0 - p.distance_to(top) / (w * 0.42) + noise.get_noise_2d(x, y) * 0.5
+			var a := clampf(blob * 3.0, 0.0, 1.0)
+			for d in drips:
+				if y > top.y and y < float(d[1]) and absf(x - float(d[0])) < float(d[2]) * (1.0 - (y - top.y) / (float(d[1]) - top.y) * 0.5):
+					a = maxf(a, 0.9)
+			if a > 0.0:
+				var dark := clampf(1.0 - a, 0.0, 1.0) * 0.4
+				img.set_pixel(x, y, Color(0.42 - dark * 0.3, 0.015, 0.02, a * 0.92))
+	return img
+
+
+static func _spark_mesh() -> Mesh:
+	if not _mats.has("spark"):
+		var m := StandardMaterial3D.new()
+		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		m.vertex_color_use_as_albedo = true
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		m.disable_fog = true
+		var box := BoxMesh.new()
+		box.size = Vector3(0.025, 0.22, 0.025)
+		box.material = m
+		_mats["spark"] = box
+	return _mats["spark"]

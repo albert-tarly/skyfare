@@ -23,6 +23,10 @@ const USE_MODELS := Models.ENABLED
 
 var damage := 0.0                    # 0..100 %
 var mirror_y := 0.95                 # rear-view camera height inside the cab
+var plate := ""                      # rear number plate text (Plates); a new car gets a new one
+var scripted := false                # a cut-in scene moves the car: no physics, no input
+var driver: Node3D                   # the driver, seen only in the mirror (placed by rear_view.gd)
+var fx: CarFx                        # sparks, stains, cracks, blood
 
 # Set by Needs (fuel, fatigue, rage):
 var thrust_scale := 1.0              # engine power (out of fuel = weak)
@@ -36,6 +40,8 @@ var _t := 0.0
 var _yaw_rate := 0.0
 var _target_yaw := 0.0
 var _last_hit_msec := -1000
+var _last_spark_msec := -1000
+var _plate_label: Label3D
 var _body: Node3D
 var _spawn: Transform3D
 var _shirt_mat: StandardMaterial3D
@@ -50,9 +56,17 @@ func _ready() -> void:
 	_target_yaw = rotation.y
 	_build_collider()
 	_build_visual()
+	fx = CarFx.new()
+	fx.car = self
+	fx.body = _body
+	add_child(fx)
+	if plate == "":
+		set_plate(Plates.random())
 
 
 func _physics_process(delta: float) -> void:
+	if scripted:
+		return
 	if Input.is_action_just_pressed("reset_car"):
 		reset_car()
 
@@ -127,11 +141,41 @@ func at_ceiling() -> bool:
 
 
 func reset_car() -> void:
-	global_transform = _spawn
+	place(_spawn)
+
+
+## Puts the car somewhere at rest (cut-in scenes, the leasing depot).
+func place(xf: Transform3D) -> void:
+	global_transform = xf
 	velocity = Vector3.ZERO
 	_yaw_rate = 0.0
 	_target_yaw = rotation.y
 	_in = Vector3.ZERO
+	_body.transform = Transform3D.IDENTITY
+
+
+## The leasing company's replacement after a total loss: no damage, new plate, at their depot.
+func new_car() -> void:
+	repair()
+	set_passenger(false)
+	set_plate(Plates.random())
+	place(Transform3D(Basis(Vector3.UP, -PI / 2.0), Vector3(0, World.LEASE_PAD_Y + 1.5, World.LEASE_PAD_Z)))
+
+
+## The visible (tilting) body node.
+func body() -> Node3D:
+	return _body
+
+
+## The passenger in the back seat, or null.
+func passenger() -> Node3D:
+	return _passenger_parts[0] if USE_MODELS and not _passenger_parts.is_empty() else null
+
+
+func set_plate(text: String) -> void:
+	plate = text
+	if _plate_label:
+		_plate_label.text = text
 
 
 func is_at_garage() -> bool:
@@ -155,15 +199,23 @@ func heading_name() -> String:
 
 func _check_impacts(before: Vector3) -> void:
 	var now := Time.get_ticks_msec()
-	if now - _last_hit_msec < 250:
-		return  # scraping along a wall shouldn't add damage every frame
 	for i in get_slide_collision_count():
 		var hit := get_slide_collision(i)
-		var impact := before.dot(-hit.get_normal())  # speed into the obstacle
-		if impact > 6.0:
+		var n := hit.get_normal()
+		var impact := before.dot(-n)  # speed into the obstacle
+		var scrape := (before + n * impact).length()   # speed along it
+		# Scraping along a wall shouldn't add damage every frame (250 ms between hits).
+		if impact > 6.0 and now - _last_hit_msec >= 250:
 			damage = minf(100.0, damage + (impact - 6.0) * 1.2)
-			crashed.emit(clampf(impact / 40.0, 0.1, 1.0))
+			var strength := clampf(impact / 40.0, 0.1, 1.0)
 			_last_hit_msec = now
+			_last_spark_msec = now
+			fx.contact(hit.get_position(), n, before, strength, true)
+			crashed.emit(strength)
+			return
+		if (impact > 1.5 or scrape > 6.0) and now - _last_spark_msec >= 70:
+			_last_spark_msec = now
+			fx.contact(hit.get_position(), n, before, clampf((impact + scrape * 0.3) / 40.0, 0.0, 0.5), false)
 			return
 
 
@@ -225,6 +277,8 @@ func _build_visual() -> void:
 				_add_part(Vector3(0.7, 0.2, 0.7), Vector3(x, -0.45, z), glow)  # hover thrusters
 
 	_build_passenger()
+	_build_driver()
+	_build_plate()
 
 	# Headlight so the car can see a little inside the smog.
 	var lamp := SpotLight3D.new()
@@ -274,6 +328,8 @@ func set_passenger(on: bool, shirt := Color.WHITE, skin := Color(0.85, 0.65, 0.5
 			var p := Models.person(Models.pick_for(shirt), "Idle")
 			p.scale = Vector3.ONE * 0.6
 			p.position = Vector3(0.37, -0.56, 1.04)   # hips on the seat, legs hidden in the bench
+			for mi in p.find_children("*", "MeshInstance3D", true, false):
+				(mi as MeshInstance3D).layers = 1 | CarFx.LAYER_PASSENGER   # blood decals hit only them
 			_body.add_child(p)
 			_passenger_parts = [p]
 		return
@@ -285,6 +341,63 @@ func set_passenger(on: bool, shirt := Color.WHITE, skin := Color(0.85, 0.65, 0.5
 
 func repair() -> void:
 	damage = 0.0
+	if fx:
+		fx.clear()
+
+
+## The cabbie at the wheel, on a render layer only the rear-view mirror sees (so the head can sit
+## where the mirror needs it without poking through the body). rear_view.gd places it every frame.
+func _build_driver() -> void:
+	if not USE_MODELS:
+		return
+	driver = Models.person(0, "Idle")   # casual guy, no hat (the mirror shows a slice of his face)
+	driver.top_level = true
+	for mi in driver.find_children("*", "MeshInstance3D", true, false):
+		(mi as MeshInstance3D).layers = CarFx.LAYER_DRIVER
+		(mi as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_body.add_child(driver)
+
+
+## Rear number plate under the boot (render layer 2: hidden from the mirror, which sits inside).
+func _build_plate() -> void:
+	var holder := Node3D.new()
+	holder.name = "Plate"
+	holder.position = Vector3(0, -0.02, 2.43)
+	_body.add_child(holder)
+	var plate_mat := StandardMaterial3D.new()
+	plate_mat.albedo_color = Color(0.93, 0.92, 0.85)
+	plate_mat.roughness = 0.6
+	plate_mat.emission_enabled = true   # lit by a plate lamp, readable at night
+	plate_mat.emission = Color(0.93, 0.92, 0.85)
+	plate_mat.emission_energy_multiplier = 0.35
+	var frame_mat := StandardMaterial3D.new()
+	frame_mat.albedo_color = Color(0.1, 0.1, 0.12)
+	for part in [[Vector3(0.7, 0.21, 0.02), 0.0, frame_mat], [Vector3(0.66, 0.17, 0.02), 0.006, plate_mat]]:
+		var mesh := BoxMesh.new()
+		mesh.size = part[0]
+		mesh.material = part[2]
+		var mi := MeshInstance3D.new()
+		mi.mesh = mesh
+		mi.position.z = part[1]
+		mi.layers = 2
+		holder.add_child(mi)
+	_plate_label = _plate_text(holder, plate, 72, Color(0.08, 0.12, 0.35), -0.012)
+	_plate_text(holder, "SKYFARE  ·  LEASED", 22, Color(0.6, 0.1, 0.1), 0.062)
+
+
+func _plate_text(holder: Node3D, text: String, size: int, color: Color, y: float) -> Label3D:
+	var l := Label3D.new()
+	l.text = text
+	l.font_size = size
+	l.pixel_size = 0.0016
+	l.outline_size = 5   # same colour: thicker, readable strokes
+	l.outline_modulate = color
+	l.modulate = color
+	l.position = Vector3(0, y, 0.018)
+	l.double_sided = false
+	l.layers = 2
+	holder.add_child(l)
+	return l
 
 
 func _add_part(size: Vector3, pos: Vector3, mat: Material) -> MeshInstance3D:

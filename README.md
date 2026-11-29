@@ -21,8 +21,12 @@ Look after yourself and the car:
   home for free, in purple **SLEEP PODS** ($50), or nap anywhere (police may fine you).
 - **Hunger** speeds up fatigue and rage. Eat (G) at orange food stalls (cheap in the smog, pricey up top).
 - **Rage** (no tips, bad ratings, crashes) makes passengers impatient; hold V to breathe.
-- The **Crown** charges an airspace toll per second. A **totalled** car adds $10,000 to your debt,
-  paid off $500 each morning with the lease.
+- The **Crown** charges an airspace toll per second. A **totalled** car sinks slowly in flames, adds $10,000
+  to your debt (paid off $500 each morning with the lease), and the leasing company leaves a new car,
+  with a new number plate, at their depot on floor 400 (north side of your home tower, in the Lanes).
+- Damage shows: sparks on every scrape, soot and scratches where you hit, cracked partition glass and
+  mirror from 50 %, blood from 75 %. Repairs (G at the garage) clean it all up.
+- Passengers get on and off by the taxi's electric stairs in a short cut-in scene (Enter skips it).
 At the start you pick one strength and one flaw for your driver.
 The game autosaves every morning, after each ride and when you quit.
 
@@ -46,7 +50,7 @@ The game autosaves every morning, after each ride and when you quit.
 | Mirror layout (inset / split / off) | M | X |
 | Controls help | F1 | |
 | Language (EN / UK / RU) | F2 | |
-| New game (on the end screen) | Enter | Start |
+| New game (on the end screen) / skip a cut-in scene | Enter | Start |
 | Reset car | Backspace | Back |
 | Save & quit | Esc | |
 
@@ -67,7 +71,10 @@ The game autosaves every morning, after each ride and when you quit.
 - `scripts/city_gen.gd`: thread-safe generation of towers and obstacles
 - `scripts/traffic.gd`: mixed traffic (6 vehicle types) between the smog and the Crown
 - `scripts/sonar.gd` + `shaders/sonar_pass.gdshader`: red sonar ring that reveals surfaces through the smog
-- `scripts/rear_view.gd`: rear-view mirror camera and layouts
+- `scripts/rear_view.gd`: rear-view mirror (flipped like a real mirror, a slice of the driver's face, cracks)
+- `scripts/car_fx.gd`: damage look: sparks, soot/scratch decals, cracked glass, blood
+- `scripts/cutscenes.gd`: cut-in scenes: electric stairs on/off board, the totalled car's fall
+- `scripts/plates.gd`: punny number plates
 - `scripts/atmosphere.gd`: sky, sun, day/night and smog
 - `scripts/car.gd`: arcade hover-car controller (90° grid turns), damage, passenger seat
 - `scripts/chase_camera.gd`: third-person chase camera

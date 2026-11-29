@@ -34,10 +34,12 @@ var hold := 0.0
 var offer_timer := 0.0
 
 var needs: Node                     # rage/traits affect patience; rides affect rage
+var cutscenes: Node                 # boarding / alighting by the taxi's electric stairs
 
 var _rng := RandomNumberGenerator.new()
 var _crown_share := 0.08
 var _marker: Node3D
+var _marker_extras: Array[Node3D] = []   # beam, ring, waiting person: hidden during the stairs scene
 var _clear_zones: Array[AABB] = []
 var _test := false
 var _test_timer := 0.0
@@ -83,13 +85,13 @@ func _physics_process(delta: float) -> void:
 			if wait_left <= 0.0:
 				_cancelled()
 			elif _arrived(fare.pickup, delta):
-				_board()
+				_stairs_scene(true)
 		Stage.ON_BOARD:
 			var dmg: float = car.get("damage")
 			var mood: float = needs.call("patience_multiplier") if needs else 1.0   # rage, traits
 			patience = maxf(0.0, patience - float(fare.patience_rate) * delta * (1.0 + dmg / 100.0) * mood)
 			if _arrived(fare.dropoff, delta):
-				_complete()
+				_stairs_scene(false)
 
 
 func accept(index: int) -> void:
@@ -275,6 +277,37 @@ func holding() -> float:
 	return clampf(hold / HOLD_TIME, 0.0, 1.0)
 
 
+## Arrived at the pickup (`boarding`) or the drop-off: the stairs cut-in, then the ride goes on.
+func _stairs_scene(boarding: bool) -> void:
+	hold = 0.0
+	if not cutscenes:
+		if boarding:
+			_board()
+		else:
+			_complete()
+		return
+	var stop: Dictionary = fare.pickup_info if boarding else fare.dropoff_info
+	for n in _marker_extras:
+		if is_instance_valid(n):
+			n.visible = false
+	var spot := _person_spot(stop)
+	var side := Vector3(stop.pos.x - spot.x, 0, stop.pos.z - spot.z)
+	if stop.kind == "wall":
+		side = stop.normal
+	cutscenes.call("play_stairs", boarding, spot, side, fare.shirt, fare.skin, _board if boarding else _complete)
+
+
+## Where the passenger stands at a stop (feet, world).
+func _person_spot(stop: Dictionary) -> Vector3:
+	var pos: Vector3 = stop.pos
+	match stop.kind:
+		"wall":
+			return (stop.wall as Vector3) + (stop.normal as Vector3) * 1.5 - Vector3(0, HOVER, 0)
+		"air":
+			return pos + Vector3(ARRIVE_RADIUS + 3.0, -HOVER, 0)
+	return pos + Vector3(4.0, -HOVER, 0)   # roof: beside the ring
+
+
 func _board() -> void:
 	stage = Stage.ON_BOARD
 	hold = 0.0
@@ -389,6 +422,7 @@ func _show_marker(stop: Dictionary, color: Color, with_person: bool) -> void:
 	beam_mi.mesh = beam
 	beam_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_marker.add_child(beam_mi)
+	_marker_extras = [beam_mi]
 
 	var ring := TorusMesh.new()
 	ring.inner_radius = ARRIVE_RADIUS - 0.6
@@ -398,8 +432,9 @@ func _show_marker(stop: Dictionary, color: Color, with_person: bool) -> void:
 	ring_mi.mesh = ring
 	ring_mi.position.y = -HOVER + 0.4
 	_marker.add_child(ring_mi)
+	_marker_extras.append(ring_mi)
 
-	var person_spot := Vector3(0, -HOVER, 0)
+	var person_spot := _person_spot(stop) - pos
 	match stop.kind:
 		"wall":
 			# Landing pad sticking out of the wall, with a lit edge.
@@ -433,7 +468,6 @@ func _show_marker(stop: Dictionary, color: Color, with_person: bool) -> void:
 			body.add_child(edge_mi)
 			_marker.add_child(body)
 			body.global_transform = Transform3D(pad_basis, pad_centre)
-			person_spot = wall + n * 1.5 - pos - Vector3(0, HOVER, 0)
 		"air":
 			var hover_pad := CylinderMesh.new()
 			hover_pad.top_radius = 2.2
@@ -444,13 +478,13 @@ func _show_marker(stop: Dictionary, color: Color, with_person: bool) -> void:
 			hp.mesh = hover_pad
 			hp.position = Vector3(ARRIVE_RADIUS + 3.0, -HOVER, 0)
 			_marker.add_child(hp)
-			person_spot = hp.position
 
 	if with_person and Models.ENABLED:
 		# Clothed character (Quaternius, CC0) waving at the taxi, facing the stop ring.
 		var p := Models.person(Models.pick_for(fare.shirt), "Wave")
 		p.position = person_spot
 		_marker.add_child(p)
+		_marker_extras.append(p)
 		var to_ring := Vector3(-person_spot.x, 0, -person_spot.z)
 		if to_ring.length() > 0.5:
 			p.rotation.y = atan2(-to_ring.x, -to_ring.z)   # -Z towards the ring
@@ -465,6 +499,7 @@ func _show_marker(stop: Dictionary, color: Color, with_person: bool) -> void:
 		body_mi.mesh = body_mesh
 		body_mi.position = person_spot + Vector3(0, 0.85, 0)
 		_marker.add_child(body_mi)
+		_marker_extras.append(body_mi)
 		var head := SphereMesh.new()
 		head.radius = 0.2
 		head.height = 0.4
@@ -475,6 +510,7 @@ func _show_marker(stop: Dictionary, color: Color, with_person: bool) -> void:
 		head_mi.mesh = head
 		head_mi.position = person_spot + Vector3(0, 1.8, 0)
 		_marker.add_child(head_mi)
+		_marker_extras.append(head_mi)
 
 
 # ---------------------------------------------------------------- test helper

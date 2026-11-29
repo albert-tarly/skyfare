@@ -12,6 +12,7 @@ const FLAWS := ["SHORT_FUSE", "HEAVY_FOOT", "INSOMNIAC", "BIG_APPETITE"]
 var car: CharacterBody3D
 var state: GameState
 var fares: Node
+var cutscenes: Node                  # the totalled-car crash scene
 
 var fuel := Economy.FUEL_TANK
 var fatigue := 0.0
@@ -60,7 +61,7 @@ func _physics_process(delta: float) -> void:
 	if picking:
 		_handle_picker()
 		return
-	if state.over:
+	if state.over or state.paused:   # paused: a cut-in scene is playing
 		return
 	if _test:
 		_run_test(delta)
@@ -280,15 +281,22 @@ func _tow() -> void:
 	state.save_game()
 
 
+## The car falls burning (cut-in), then the leasing company's replacement waits at their depot.
 func _totalled() -> void:
 	state.debt += Economy.TOTALLED_DEBT
-	car.set("damage", 0.0)
+	car.set("damage", 0.0)   # (the wreck keeps its stains and cracks until it's swapped)
 	fares.call("abort_ride")
-	car.call("reset_car")
-	_prev_y = car.global_position.y
 	add_rage(30.0)
-	state.say(tr("MSG_TOTALLED") % Economy.money(Economy.TOTALLED_DEBT))
-	state.save_game()
+	var replace := func() -> void:
+		car.call("new_car")
+		_prev_y = car.global_position.y
+		fuel = maxf(fuel, 25.0)
+		state.say(tr("MSG_TOTALLED") % [Economy.money(Economy.TOTALLED_DEBT), car.get("plate"), World.LEASE_FLOOR])
+		state.save_game()
+	if cutscenes:
+		cutscenes.call("play_crash", replace)
+	else:
+		replace.call()
 
 
 # ---------------------------------------------------------------- used by other systems

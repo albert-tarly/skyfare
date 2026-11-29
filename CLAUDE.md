@@ -19,9 +19,13 @@ Read this file first; open only the scripts the task needs (see the map below) t
 `$g = "$env:LOCALAPPDATA\Microsoft\WinGet\Packages\GodotEngine.GodotEngine_Microsoft.Winget.Source_8wekyb3d8bbwe\Godot_v4.7.2-stable_win64_console.exe"`
 
 - Script errors: `& $g --headless --path . --quit-after 240` (after adding a class_name or editing the CSV, run `--import` first)
-- Ride loop: `& $g --headless --path . --quit-after 1500 -- --new-game --test-fare` -> check `[game]` lines
+- Ride loop: `& $g --headless --path . --quit-after 2500 -- --new-game --test-fare` -> check `[game]` lines
+  (the stairs cut-ins add ~13 s per ride)
 - Days/lease/firing: `... -- --new-game --fast-clock=1000 --auto-traits` (headless frames run faster than real time)
-- Needs: `& $g --path . --quit-after 700 -- --new-game --test-needs` -> `[test]` lines (refuel, eat, sleep, nap, tow, totalled)
+- Needs: `& $g --path . --quit-after 1100 -- --new-game --test-needs` -> `[test]` lines (refuel, eat, sleep, nap, tow, totalled + crash scene)
+- Damage/crash looks: a temporary `extends SceneTree` script that loads `res://scenes/main.tscn`, then sets
+  `car.damage` / calls `car.fx.contact(...)` (or damage 100 for the crash), rendered with `--write-movie`.
+- The perf test runs ~9 fps on this machine even on old code (Nov 2026): compare against a baseline, not 60 fps.
 - Balance: `& $g --headless --path . --script res://tools/econ_sim.gd` (net/day, days to goal per strategy)
 - New games open a trait picker that pauses the game; any test flag (or `--auto-traits`) skips it.
 - Lag: `& $g --path . --quit-after 900 -- --new-game --autopilot --perf --spawn-y=1300` (16.7 ms = 60 fps; first 2 s is startup)
@@ -53,7 +57,10 @@ Read this file first; open only the scripts the task needs (see the map below) t
 | atmosphere.gd | Sky, sun, day/night from the game clock, smog fog by player height |
 | sonar.gd + shaders/sonar_pass.gdshader | `Sonar`: red ring via global shader params + next_pass overlay |
 | shaders/tower_wall.gdshader | Tower wall material with procedural night windows (global `city_night`, set in atmosphere.gd) |
-| rear_view.gd, chase_camera.gd, input_setup.gd | Mirror (M), chase cam with wall collision, all key/pad bindings |
+| rear_view.gd, chase_camera.gd, input_setup.gd | Mirror (M; shown flipped like a real mirror, places the mirror-only driver so a slice of his face shows at the left edge, crack overlay), chase cam with wall collision, all key/pad bindings |
+| car_fx.gd | `CarFx` (child of the car): sparks on contact, soot/scratch Decals (cull mask = taxi layer 2), partition crack at 50 %, blood decals at 75 %. Render layers: 4 = driver (mirror only), 8 = passenger |
+| cutscenes.gd | Cut-ins (game paused, car `scripted`, HUD/mirror/phone/navigator hidden, Enter skips): electric stairs board/alight (Fares), totalled car sinking slowly in flames (fixed camera, scene fades to black) -> `car.new_car()` at the leasing depot (Needs) |
+| plates.gd | `Plates`: punny/random number plates; new car = new plate (saved) |
 | models.gd | `Models` (vice-look experiment, switch `Models.ENABLED`): Quaternius cars/buses/trucks on hover pads, animated people, paints |
 | taxi_interior.gd + shaders/cab_inner.gdshader | `TaxiInterior`: mirror-view back cabin; walls = shrunk inside-out copy of the taxi body (measured cab: roof 0.66, sills 0.23) |
 
@@ -97,7 +104,10 @@ For small updates use `update_content` / `insert_content`; the pages use `<b>` f
 - Balance pass 1 done (fare $30 + $0.11/m, smog x2.0, Crown x2.2; simulator includes crash/no-pay risk):
   good driver ~$1,000/day net, smog-inclusive beats smog-avoiding, careless drivers get fired, goal
   ~94 days without upgrades (M5 upgrades/permits are meant to speed up the late game).
-- Waiting on owner: M3 playtest, Ukrainian proofreading.
+- Feel pass (built, needs playtest): driver's face slice in a flipped mirror, damage look (sparks,
+  soot/scratches, cracks at 50 %, blood at 75 %), stairs board/alight cut-ins, burning crash cut-in +
+  Fly-By-Night Leasing depot (floor 400, north face of the home tower), punny number plates.
+- Waiting on owner: M3 + feel-pass playtest, Ukrainian proofreading.
 - Next: M4 smog extras (sonar damage/upgrades, old-city landmarks), M5 passenger
   archetypes, police, upgrades, Crown permit; M6 story arcs; M7 art/audio; M8 Steam page.
 - Known gaps: no suburbs yet; AI cars pass through each other; station signs and neon brand signs stay

@@ -14,6 +14,7 @@ func _ready() -> void:
 	fov = 70.0
 	near = 0.1
 	far = 4000.0
+	cull_mask &= ~CarFx.LAYER_DRIVER   # the driver figure only exists for the rear-view mirror
 	if target:
 		global_position = _desired_position()
 		if target.has_signal("crashed"):
@@ -43,6 +44,12 @@ func _physics_process(delta: float) -> void:
 	_shake = move_toward(_shake, 0.0, delta * 2.0)
 	h_offset = randf_range(-1.0, 1.0) * _shake * 0.6
 	v_offset = randf_range(-1.0, 1.0) * _shake * 0.6
+
+
+## Jump straight behind the car (after it was teleported).
+func snap() -> void:
+	global_position = _desired_position()
+	look_at(target.global_position + Vector3.UP * 1.5, Vector3.UP)
 
 
 func _desired_position() -> Vector3:

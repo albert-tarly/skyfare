@@ -21,6 +21,12 @@ const HOME_FLOOR := 203
 const HOME_PAD_Y := HOME_FLOOR * FLOOR_HEIGHT
 const HOME_PAD_Z := BLOCK / 2.0              # garage pad reaches into the street south of the home tower
 
+# Leasing company depot (a replacement car waits here after a total loss): the north face of the
+# home tower, in the Lanes.
+const LEASE_FLOOR := 400
+const LEASE_PAD_Y := LEASE_FLOOR * FLOOR_HEIGHT
+const LEASE_PAD_Z := -BLOCK / 2.0
+
 
 static func floor_at(y: float) -> int:
 	return int(y / FLOOR_HEIGHT)

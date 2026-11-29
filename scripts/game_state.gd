@@ -163,6 +163,7 @@ func save_game() -> void:
 		"rides": rides,
 		"locale": locale,
 		"damage": car.get("damage") if car else 0.0,
+		"plate": car.get("plate") if car else "",
 		"needs": needs.call("to_dict") if needs else loaded.get("needs", {}),
 	}
 	var f := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
@@ -192,6 +193,8 @@ func load_game() -> bool:
 		ratings.append(float(r))
 	if car:
 		car.set("damage", float(d.get("damage", 0.0)))
+		if str(d.get("plate", "")) != "":
+			car.call("set_plate", str(d.plate))
 	return true
 
 

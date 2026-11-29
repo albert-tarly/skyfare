@@ -16,6 +16,7 @@ const NavigatorScript := preload("res://scripts/navigator.gd")
 const PhoneScript := preload("res://scripts/phone.gd")
 const NeedsScript := preload("res://scripts/needs.gd")
 const ServicesScript := preload("res://scripts/services.gd")
+const CutscenesScript := preload("res://scripts/cutscenes.gd")
 
 var _car: CharacterBody3D
 var _state: GameState
@@ -62,7 +63,9 @@ func _ready() -> void:
 	var city: Node3D = CityStreamerScript.new()
 	city.set("target", car)
 	# Keep the garage and the first 250 m of street east of it free of obstacles.
-	var runway: Array[AABB] = [AABB(Vector3(-40, World.HOME_PAD_Y - 15.0, World.HOME_PAD_Z - 12.0), Vector3(290, 45, 24))]
+	# Same for the leasing depot on the north side, in the Lanes.
+	var runway: Array[AABB] = [AABB(Vector3(-40, World.HOME_PAD_Y - 15.0, World.HOME_PAD_Z - 12.0), Vector3(290, 45, 24)),
+		AABB(Vector3(-40, World.LEASE_PAD_Y - 15.0, World.LEASE_PAD_Z - 12.0), Vector3(290, 45, 24))]
 	city.set("keep_clear", runway)
 	add_child(city)
 	city.call("build_all_now")
@@ -124,6 +127,16 @@ func _ready() -> void:
 	phone.set("fares", fares)
 	phone.set("car", car)
 	add_child(phone)
+
+	var cutscenes: Node3D = CutscenesScript.new()
+	cutscenes.name = "Cutscenes"
+	cutscenes.set("car", car)
+	cutscenes.set("state", _state)
+	cutscenes.set("chase_cam", cam)
+	cutscenes.set("overlays", [_hud, mirror, phone, navigator])
+	add_child(cutscenes)
+	fares.set("cutscenes", cutscenes)
+	needs.set("cutscenes", cutscenes)
 
 
 func _physics_process(delta: float) -> void:
@@ -236,6 +249,35 @@ func _build_home(city: Node3D) -> void:
 	lamp.omni_range = 40.0
 	lamp.light_energy = 2.0
 	lamp.light_color = Color(1.0, 0.75, 0.4)
+	add_child(lamp)
+	_build_lease_depot(city, pad_mat, pad_depth)
+
+
+## The leasing company's depot: a pad on the home tower's north face in the Lanes, where a
+## replacement car waits after a total loss. The sign is in-world signage (English).
+func _build_lease_depot(city: Node3D, pad_mat: Material, pad_depth: float) -> void:
+	var pad_y := World.LEASE_PAD_Y - 0.5
+	var pad_z := -13.0 - pad_depth / 2.0
+	_add_box(Vector3(0, pad_y, pad_z), Vector3(30, 1.0, pad_depth), pad_mat)
+	var edge: StandardMaterial3D = city.call("neon", 4)
+	_add_box(Vector3(-15, pad_y + 0.6, pad_z), Vector3(0.4, 0.3, pad_depth), edge, false)
+	_add_box(Vector3(15, pad_y + 0.6, pad_z), Vector3(0.4, 0.3, pad_depth), edge, false)
+	_add_box(Vector3(0, pad_y + 0.6, pad_z - pad_depth / 2.0), Vector3(30, 0.3, 0.4), edge, false)
+	var sign_label := Label3D.new()
+	sign_label.text = "FLY-BY-NIGHT LEASING\nno questions asked"
+	sign_label.font_size = 160
+	sign_label.pixel_size = 0.014
+	sign_label.modulate = edge.emission
+	sign_label.outline_size = 0
+	sign_label.position = Vector3(0, pad_y + 9.0, -13.1)
+	sign_label.rotation.y = PI   # readable from the north
+	sign_label.double_sided = false
+	add_child(sign_label)
+	var lamp := OmniLight3D.new()
+	lamp.position = Vector3(0, pad_y + 8.0, pad_z)
+	lamp.omni_range = 40.0
+	lamp.light_energy = 2.0
+	lamp.light_color = Color(0.6, 0.8, 1.0)
 	add_child(lamp)
 
 
