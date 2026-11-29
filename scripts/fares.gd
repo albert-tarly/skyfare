@@ -104,7 +104,8 @@ func accept(index: int) -> void:
 	_reserve(fare.pickup_info)
 	_reserve(fare.dropoff_info)
 	_show_marker(fare.pickup_info, Color(1.0, 0.8, 0.2), true)
-	state.say(tr("MSG_ACCEPTED") % [Economy.money(fare.price), _layer_name(fare.pickup.y)])
+	state.say(tr("MSG_ACCEPTED") % [Economy.money(fare.price),
+		StopNames.display_name(fare.pickup_info), StopNames.display_name(fare.dropoff_info)])
 
 
 func _make_offers() -> void:
@@ -197,8 +198,10 @@ func _wall_stop(cell: Vector2i) -> Dictionary:
 	var along := _rng.randf_range(-ht * 0.5, ht * 0.5)
 	var pos := c + n * (hn + STOP_OUT) + tng * along + Vector3(0, y, 0)
 	var approach := c + n * (World.BLOCK / 2.0) + tng * along + Vector3(0, y, 0)   # street centre in front
-	return {"pos": pos, "approach": approach, "ns": absf(n.x) > 0.5, "kind": "wall", "normal": n,
-		"wall": c + n * hn + tng * along + Vector3(0, y, 0)}
+	var on_avenue := absf(n.x) > 0.5
+	return {"pos": pos, "approach": approach, "ns": on_avenue, "kind": "wall", "normal": n,
+		"wall": c + n * hn + tng * along + Vector3(0, y, 0),
+		"name": StopNames.place(_rng, y), "address": StopNames.address(approach, on_avenue)}
 
 
 func _roof_stop(cell: Vector2i) -> Dictionary:
@@ -214,7 +217,9 @@ func _roof_stop(cell: Vector2i) -> Dictionary:
 		_rng.randf_range(-0.2, 0.2) * float(t.d) * footprint)
 	if pos.y > World.CEILING - 3.0:
 		return {}
-	return {"pos": pos, "approach": pos, "ns": true, "kind": "roof", "normal": Vector3.UP}
+	return {"pos": pos, "approach": pos, "ns": true, "kind": "roof", "normal": Vector3.UP,
+		"name": StopNames.tower(cell),
+		"address": StopNames.address(Vector3(c.x, pos.y, c.z + World.BLOCK / 2.0), false)}
 
 
 func _air_stop(cell: Vector2i) -> Dictionary:
@@ -225,7 +230,9 @@ func _air_stop(cell: Vector2i) -> Dictionary:
 		pos = Vector3((cell.x + 0.5) * World.BLOCK, y, cell.y * World.BLOCK)
 	else:
 		pos = Vector3(cell.x * World.BLOCK, y, (cell.y + 0.5) * World.BLOCK)
-	return {"pos": pos, "approach": pos, "ns": ns, "kind": "air", "normal": Vector3.UP}
+	return {"pos": pos, "approach": pos, "ns": ns, "kind": "air", "normal": Vector3.UP,
+		"air_kind": _rng.randi() % StopNames.AIR_KEYS.size(), "air_num": _rng.randi_range(1, 999),
+		"address": StopNames.address(pos, ns)}
 
 
 func _is_clear(pos: Vector3, radius: float) -> bool:

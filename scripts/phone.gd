@@ -64,8 +64,10 @@ func _refresh() -> void:
 				tags += "  " + tr("TAG_SMOG")
 			if pickup.y >= World.CROWN_BOTTOM or dropoff.y >= World.CROWN_BOTTOM:
 				tags += "  " + tr("TAG_CROWN")
-			lines.append(tr("PHONE_OFFER") % [i + 1, Economy.money(o.price), Economy.distance(to_pickup),
-				World.floor_at(pickup.y), Economy.distance(o.trip), o.passenger_rating] + tags)
+			lines.append(tr("PHONE_OFFER") % [i + 1, Economy.money(o.price),
+				StopNames.display_name(o.pickup_info), StopNames.display_name(o.dropoff_info), o.passenger_rating] + tags)
+			lines.append("      " + tr("PHONE_OFFER_2") % [Economy.distance(to_pickup), World.floor_at(pickup.y),
+				Economy.distance(o.trip)])
 		lines.append(tr("PHONE_NEW_IN") % maxi(0, int(fares.get("offer_timer"))))
 	lines.append(tr("PHONE_HINT"))
 	_label.text = "\n".join(lines)

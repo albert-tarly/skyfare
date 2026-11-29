@@ -108,12 +108,15 @@ func _ride_text() -> String:
 	var dist := Vector2(p.x - t.x, p.z - t.z).length()
 	var floors := World.floor_at(t.y) - World.floor_at(p.y)
 	var arrow := "↑ %d" % floors if floors > 0 else ("↓ %d" % -floors if floors < 0 else "=")
+	var stop: Dictionary = fares.call("target_info")
+	var where := StopNames.display_name(stop) + "\n" + StopNames.format_address(stop.address) \
+		+ ", " + tr("FLOOR") % World.floor_at(t.y)
 	var text: String
 	if stage == 1:
-		text = tr("RIDE_PICKUP") % [Economy.distance(dist), World.floor_at(t.y), arrow, int(fares.get("wait_left"))]
+		text = tr("RIDE_PICKUP") % where + "\n" + tr("RIDE_PICKUP_2") % [Economy.distance(dist), arrow, int(fares.get("wait_left"))]
 	else:
 		var bar := int(float(fares.get("patience")) / 10.0)
-		text = tr("RIDE_DROPOFF") % [Economy.distance(dist), World.floor_at(t.y), arrow, Economy.money(fare.price)] \
+		text = tr("RIDE_DROPOFF") % where + "\n" + tr("RIDE_DROPOFF_2") % [Economy.distance(dist), arrow, Economy.money(fare.price)] \
 			+ "\n" + tr("RIDE_PATIENCE") + " [" + "■".repeat(bar) + "·".repeat(10 - bar) + "]"
 	if navigator:
 		var nav: String = navigator.call("hint")
