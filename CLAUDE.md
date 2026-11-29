@@ -1,19 +1,93 @@
-# Skyfare: notes for Claude
+# Skyfare: brief for Claude
 
-- Owner is not a programmer or 3D artist: explain what to test after each change, in plain words.
-- Engine: Godot 4.7.2, GDScript, Forward+. Executable (winget install):
-  `%LOCALAPPDATA%\Microsoft\WinGet\Packages\GodotEngine.GodotEngine_Microsoft.Winget.Source_8wekyb3d8bbwe\Godot_v4.7.2-stable_win64_console.exe`
-- Verify changes yourself before handing over:
-  - Script errors: `<godot> --headless --path . --quit-after 240`
-  - Visual check: `<godot> --path . --write-movie <scratch>/f.png --fixed-fps 30 --quit-after 300 -- --autopilot`, then look at frames.
-  - Lag check: `<godot> --path . --quit-after 900 -- --autopilot --perf --spawn-y=1300` prints worst frame time, position and damage every 2 s (60 fps = 16.7 ms; the first 2 s include startup).
-  - `--spawn-y=<metres>` starts away from the garage (smog < 1050, Lanes 1050-1925, Crown above).
-- City generation runs on worker threads (CityGen is pure/thread-safe; CityStreamer instantiates on the main thread). Never touch the scene tree from CityGen.
-- Every world material needs `Sonar.apply(mat)` so the sonar ring can draw on it.
-- Design source of truth: Notion page "Taxi 2049" (Mindmap, Assessment, Roadmap, Open Questions & Decisions). Tick roadmap items there when done.
-- Commercial Steam release: no film-derived names/characters/scenes; log every third-party asset in LICENSES.md before use.
-- Scale: 1 floor = 3.5 m; full city is 600 floors (~2.1 km). Smog layer = lowest part, faked with height fog for now.
-- All player-facing text goes through `tr("KEY")`; add every new key to `i18n/strings.csv` in en, uk and ru (owner proofreads Ukrainian). Run `--import` after editing the CSV.
-- Balance numbers live only in `scripts/economy.gd`.
-- Gameplay checks: `-- --new-game --test-fare` (ride loop), `-- --new-game --fast-clock=1000` (days, lease strikes, firing). Look for `[game]` lines in the output.
-- The save file is `%APPDATA%\Godot\app_userdata\Skyfare\save.json`.
+Flying-taxi survival sim (working title "Taxi 2049") in a 600-floor smog megacity. Godot 4.7.2, GDScript,
+everything built in code (no hand-made scenes or assets yet). Target: commercial Steam release.
+Read this file first; open only the scripts the task needs (see the map below) to save tokens.
+
+## Working with the owner
+
+- Not a programmer or 3D artist. After each change, say in plain words what changed and what to test.
+- Flow per task: do it -> verify yourself (below) -> owner playtests -> commit only when asked
+  (commit messages in English, end with the Co-Authored-By line from the system prompt).
+- Owner may write in Ukrainian; answer in the language they used.
+- Owner likes: arcade weight/speed of forward flight, snappy strafe/climb, thick smog where nothing is
+  visible, sonar, messy traffic. Asked twice for "more danger" in the smog. Don't undo these unasked.
+- Keep the Notion decision log and roadmap current (see Notion below), briefly.
+
+## Commands (PowerShell; `$g` = Godot console exe)
+
+`$g = "$env:LOCALAPPDATA\Microsoft\WinGet\Packages\GodotEngine.GodotEngine_Microsoft.Winget.Source_8wekyb3d8bbwe\Godot_v4.7.2-stable_win64_console.exe"`
+
+- Script errors: `& $g --headless --path . --quit-after 240` (after adding a class_name or editing the CSV, run `--import` first)
+- Ride loop: `& $g --headless --path . --quit-after 1500 -- --new-game --test-fare` -> check `[game]` lines
+- Days/lease/firing: `... -- --new-game --fast-clock=1000` (headless frames run faster than real time)
+- Lag: `& $g --path . --quit-after 900 -- --new-game --autopilot --perf --spawn-y=1300` (16.7 ms = 60 fps; first 2 s is startup)
+- Screenshots: `& $g --path . --write-movie <scratchpad>\x\f.png --fixed-fps 30 --quit-after 100 -- <flags>`, then Read a few frames
+- Other flags: `--spawn-y=<m>` (smog <1050, Lanes 1050-1925, Crown above), `--lang=en|uk|ru`
+- Quick one-off checks: write a temporary `extends SceneTree` script in the project, run `--script res://x.gd`, delete it.
+- Save file: `%APPDATA%\Godot\app_userdata\Skyfare\save.json` (delete after tests so the owner starts fresh).
+- Git: remote `origin` = github.com/albert-tarly/skyfare (private). Repo-local credential helper uses
+  the GitHub CLI, so plain `git push` works. Git is 2.19 (old): no `git init -b`, `git switch`.
+
+## Code map (scripts/)
+
+| File | What it does |
+|---|---|
+| main.gd | Wires everything; home tower + garage pad (floor 203); garage repair (G); test flags --autopilot/--perf |
+| world.gd | `World`: scale (BLOCK 70 m, 3.5 m/floor), layer heights, ceiling, physics layers |
+| economy.gd | `Economy`: ALL balance numbers + money/distance formatting |
+| game_state.gd | `GameState`: money, clock, lease, strikes, rating, win/lose, save/load, language |
+| fares.gd | Ride offers, stops (wall pad / roof / air), patience, pay/tips/stars, markers, --test-fare |
+| stop_names.gd | `StopNames`: stop names (by layer), tower names, grid street addresses |
+| navigator.gd | Route line, flowing arrowheads, guide arrow, `hint()` text |
+| phone.gd / hud.gd | Hailr app UI / HUD, ride panel, toasts, help, end screen |
+| car.gd | Hover-car controller (90° grid turns), damage, passenger seat, `set_passenger`, `repair` |
+| city_gen.gd | `CityGen`: PURE, thread-safe tower + obstacle + sign-label generation per grid cell |
+| city_streamer.gd | Runs CityGen on WorkerThreadPool, builds merged meshes/collision/Label3D, keep-clear zones |
+| traffic.gd | 6 vehicle types, varied heights/offsets, turns at intersections (AnimatableBody3D, layer 2) |
+| atmosphere.gd | Sky, sun, day/night from the game clock, smog fog by player height |
+| sonar.gd + shaders/sonar_pass.gdshader | `Sonar`: red ring via global shader params + next_pass overlay |
+| rear_view.gd, chase_camera.gd, input_setup.gd | Mirror (M), chase cam with wall collision, all key/pad bindings |
+
+Text: `i18n/strings.csv` (keys, en, uk, ru). Assets licence log: `LICENSES.md`. Player docs: `README.md`.
+
+## Rules and gotchas
+
+- Never touch the scene tree from CityGen (it runs on worker threads). Instantiate in CityStreamer.
+- Every world material needs `Sonar.apply(mat)` or the sonar ring won't show on it.
+- Player-facing text: `tr("KEY")` + add the key to the CSV in all three languages. Addresses/names are
+  formatted at display time (StopNames) so F2 language switch updates them.
+- Balance numbers only in economy.gd. World scale/layers only in world.gd.
+- GDScript: don't name locals `basis`, `scale`, `visible`, `tan`, `load`, `sign` etc. (shadowing warnings).
+  Typed `:=` fails on Variant/Dictionary values; give an explicit type.
+- Godot uses clockwise front faces (CityGen.CellData.box already handles it).
+- PowerShell 5.1: `Set-Content -Encoding utf8` adds a BOM; prefer Write/Edit tools or strip the BOM.
+  Empty-string args get dropped when passed to native exes.
+- Smog look = thick distance fog when the player is below SMOG_TOP + height fog seen from above.
+  The taxi is NOT fog-proof (owner rejected that). Pickup beams, route and sonar ignore fog on purpose.
+- Stops reserve keep-clear AABBs so later-generated obstacles don't fill them; they're removed after the ride.
+- Commercial release: no film-derived names/characters/scenes (Fifth Element, Blade Runner) and no real
+  brands (e.g. Wendy's). Log any third-party asset in LICENSES.md before using it.
+
+## Notion (design source of truth, workspace page "Taxi 2049")
+
+Fetch only the page you need:
+- Draft idea (owner's original, don't edit): 42715fd3-58cd-80d7-a908-d2deb7e0a559
+- Game Design Mindmap: 42715fd3-58cd-810c-9b15-d43345339778
+- Critical Assessment: 42715fd3-58cd-81f2-b857-cfc5331874e0
+- Project Plan & MVP Roadmap: 42715fd3-58cd-81ed-80b7-e74399094e8e
+- Open Questions & Decisions (decision log): 42715fd3-58cd-8179-bb35-ccd3cbc9d960
+For small updates use `update_content` / `insert_content`; the pages use `<b>` for bold, so match plain substrings.
+
+## Status (update this when a milestone closes)
+
+- Done: M0 setup, M1 flight feel, M2 core loop (Hailr offers, wall/roof/air stops with names and
+  addresses, patience/pay/tips/rating, $600 daily lease, 3 strikes or rating <3.5 -> fired, $100k win,
+  day/night, save/load, EN/UK/RU, repairs), sonar, dense smog obstacles, traffic, neon sign names.
+- Waiting on owner: M2 playtest ("survive 7 days"), Ukrainian proofreading, balance feedback
+  (Crown fares ~$800-1000 may be too generous).
+- Next (M3): fuel + altitude economy (climb cost, burn by height, Crown fee, hard ceiling done),
+  fatigue/hunger/rage, sleep at home / pods / street-nap fines, food stalls, totalled car (+$10k debt),
+  trait picker, economy simulator. Later: M4 smog extras (sonar damage/upgrades, old-city landmarks),
+  M5 passenger archetypes, police, upgrades, Crown permit; M6 story arcs; M7 art/audio; M8 Steam page.
+- Known gaps: no suburbs yet; AI cars pass through each other; wrecked car still flies.
