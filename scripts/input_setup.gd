@@ -14,6 +14,8 @@ const KEYS := {
 	"descend": [KEY_CTRL, KEY_C],
 	"boost": [KEY_SHIFT],
 	"reset_car": [KEY_BACKSPACE],
+	"sonar": [KEY_R],
+	"mirror_view": [KEY_M],
 }
 
 # action -> [axis, direction]
@@ -31,6 +33,8 @@ const PAD_AXES := {
 const PAD_BUTTONS := {
 	"boost": JOY_BUTTON_A,
 	"reset_car": JOY_BUTTON_BACK,
+	"sonar": JOY_BUTTON_Y,
+	"mirror_view": JOY_BUTTON_X,
 }
 
 

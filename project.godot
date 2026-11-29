@@ -23,3 +23,14 @@ window/size/viewport_height=900
 [rendering]
 
 anti_aliasing/quality/msaa_3d=2
+
+[shader_globals]
+
+sonar_origin={
+"type": "vec3",
+"value": Vector3(0, -10000, 0)
+}
+sonar_time={
+"type": "float",
+"value": -1.0
+}

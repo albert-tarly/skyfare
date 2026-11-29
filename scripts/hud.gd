@@ -21,5 +21,6 @@ func _process(_delta: float) -> void:
 	_label.text = "SKYFARE  ·  grey box\n" \
 		+ "Speed %d km/h   Floor %d (%s)   Heading %s   Damage %d%%\n\n" % [
 			car.call("speed_kmh"), World.floor_at(y), World.layer_name(y), car.call("heading_name"), car.get("damage")] \
+		+ ("AIRSPACE CEILING: no flying over the rooftops\n" if car.call("at_ceiling") else "\n") \
 		+ "W/S throttle · A/D turn 90° · Q/E strafe · Space/Ctrl up/down\n" \
-		+ "Shift boost · Backspace reset · Esc quit"
+		+ "Shift boost · R sonar · M mirror view · Backspace reset · Esc quit"

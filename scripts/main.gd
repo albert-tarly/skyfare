@@ -8,16 +8,23 @@ const HudScript := preload("res://scripts/hud.gd")
 const CityStreamerScript := preload("res://scripts/city_streamer.gd")
 const TrafficScript := preload("res://scripts/traffic.gd")
 const AtmosphereScript := preload("res://scripts/atmosphere.gd")
+const SonarScript := preload("res://scripts/sonar.gd")
+const RearViewScript := preload("res://scripts/rear_view.gd")
 
 var _autopilot := false
 var _autopilot_time := 0.0
 var _autopilot_turned := false
+var _perf := false
+var _perf_time := 0.0
+var _perf_worst := 0.0
+var _perf_frames := 0
 
 
 func _ready() -> void:
 	InputSetup.register()
 	var args := OS.get_cmdline_user_args()
 	_autopilot = "--autopilot" in args
+	_perf = "--perf" in args
 	var spawn_y := World.HOME_PAD_Y + 1.5
 	for a in args:
 		if a.begins_with("--spawn-y="):
@@ -37,6 +44,9 @@ func _ready() -> void:
 
 	var city: Node3D = CityStreamerScript.new()
 	city.set("target", car)
+	# Keep the garage and the first 250 m of street east of it free of obstacles.
+	var runway: Array[AABB] = [AABB(Vector3(-40, World.HOME_PAD_Y - 15.0, World.HOME_PAD_Z - 12.0), Vector3(290, 45, 24))]
+	city.set("keep_clear", runway)
 	add_child(city)
 	city.call("build_all_now")
 	_build_home(city)
@@ -51,9 +61,18 @@ func _ready() -> void:
 	add_child(cam)
 	cam.make_current()
 
+	var sonar: Node = SonarScript.new()
+	sonar.name = "Sonar"
+	sonar.set("car", car)
+	add_child(sonar)
+
 	var hud: CanvasLayer = HudScript.new()
 	hud.set("car", car)
 	add_child(hud)
+
+	var mirror: CanvasLayer = RearViewScript.new()
+	mirror.set("car", car)
+	add_child(mirror)
 
 
 func _physics_process(delta: float) -> void:
@@ -69,6 +88,26 @@ func _physics_process(delta: float) -> void:
 	if not _autopilot_turned and _autopilot_time > 3.0 and absf(x - World.street_centre(x)) < 1.5:
 		Input.action_press("yaw_left")
 		_autopilot_turned = true
+	# Sonar ping every 2 s.
+	if fmod(_autopilot_time, 2.0) < delta:
+		(get_node("Sonar") as Node).call("ping")
+
+
+## Test helper: `-- --perf` prints the worst and average frame time every 2 seconds.
+func _process(delta: float) -> void:
+	if not _perf:
+		return
+	_perf_time += delta
+	_perf_frames += 1
+	_perf_worst = maxf(_perf_worst, delta)
+	if _perf_time >= 2.0:
+		var p := (get_node("Car") as Node3D).global_position
+		print("perf: worst %.1f ms, avg %.1f ms, fps %d, car at (%d, %d, %d), damage %d%%" % [
+			_perf_worst * 1000.0, _perf_time / _perf_frames * 1000.0, _perf_frames / _perf_time, p.x, p.y, p.z,
+			(get_node("Car") as Node).get("damage")])
+		_perf_time = 0.0
+		_perf_worst = 0.0
+		_perf_frames = 0
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -81,6 +120,7 @@ func _build_ground() -> void:
 	plane.size = Vector2(8000, 8000)
 	var mat := StandardMaterial3D.new()
 	mat.albedo_color = Color(0.12, 0.12, 0.11)
+	Sonar.apply(mat)
 	plane.material = mat
 	var mi := MeshInstance3D.new()
 	mi.mesh = plane
@@ -101,6 +141,7 @@ func _build_home(city: Node3D) -> void:
 
 	var pad_mat := StandardMaterial3D.new()
 	pad_mat.albedo_color = Color(0.2, 0.2, 0.22)
+	Sonar.apply(pad_mat)
 	var pad_y := World.HOME_PAD_Y - 0.5
 	var pad_depth := World.HOME_PAD_Z + 8.0 - 13.0   # from the tower face (z=13) to past the street centre
 	var pad_z := 13.0 + pad_depth / 2.0

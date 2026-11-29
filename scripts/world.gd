@@ -8,6 +8,11 @@ const BLOCK := 70.0                          # metres between tower centres; str
 const SMOG_TOP := 300 * FLOOR_HEIGHT         # 1050 m: floors 1-300 are smog
 const CROWN_BOTTOM := 550 * FLOOR_HEIGHT     # 1925 m: floors 550-600 are the rich Crown
 const CITY_TOP := 600 * FLOOR_HEIGHT         # 2100 m
+const CEILING := CITY_TOP - 3.0              # hard airspace ceiling: no flying over the rooftops
+
+# Physics layers
+const LAYER_WORLD := 1                       # towers, obstacles, ground
+const LAYER_TRAFFIC := 2                     # AI cars
 
 const TRAFFIC_MIN := SMOG_TOP + 50.0         # lowest traffic lane level
 const TRAFFIC_MAX := CROWN_BOTTOM - 45.0     # highest traffic lane level

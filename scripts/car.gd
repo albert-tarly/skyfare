@@ -11,12 +11,13 @@ signal crashed(strength: float)
 @export var boost_multiplier := 1.8
 @export var acceleration := 22.0     # m/s^2 towards the target velocity
 @export var braking := 40.0          # m/s^2 when slowing down
-@export var strafe_speed := 34.0
-@export var strafe_acceleration := 75.0   # sideways response, separate from the heavier forward feel
-@export var climb_speed := 25.0
+@export var strafe_speed := 42.5          # +25% after playtest round 3
+@export var strafe_acceleration := 94.0   # scaled with speed so it still reaches full strafe in ~0.45 s
+@export var climb_speed := 45.0           # boost makes it ~80 m/s: smog to Lanes in ~5 s
+@export var vertical_acceleration := 70.0 # quick up/down response for dodging obstacles
 @export var yaw_speed := 1.5         # rad/s, free turning only
 @export var min_altitude := 2.0
-@export var max_altitude := World.CITY_TOP + 100.0
+@export var max_altitude := World.CEILING
 
 var damage := 0.0                    # 0..100 %
 var _yaw_rate := 0.0
@@ -28,6 +29,7 @@ var _spawn: Transform3D
 
 func _ready() -> void:
 	motion_mode = MOTION_MODE_FLOATING
+	collision_mask = World.LAYER_WORLD | World.LAYER_TRAFFIC
 	_spawn = global_transform
 	_target_yaw = rotation.y
 	_build_collider()
@@ -64,20 +66,30 @@ func _physics_process(delta: float) -> void:
 	var right := global_transform.basis.x
 	var mult := boost_multiplier if boosting else 1.0
 	# Sideways (Q/E) is handled on its own so it reacts quickly; forward and vertical keep their weight.
+	# Sideways (Q/E) and up/down react quickly on their own; forward keeps its weight.
 	var lateral := velocity.dot(right)
-	var rest := velocity - right * lateral
-	var target := forward * throttle * max_speed * mult + Vector3.UP * lift * climb_speed * mult
-	var rate := acceleration if target.length() > rest.length() else braking
-	rest = rest.move_toward(target, rate * delta)
+	var vertical := velocity.y
+	var flat := velocity - right * lateral
+	flat.y = 0.0
+	var target := forward * throttle * max_speed * mult
+	var rate := acceleration if target.length() > flat.length() else braking
+	flat = flat.move_toward(target, rate * delta)
 	lateral = move_toward(lateral, strafe * strafe_speed, strafe_acceleration * delta)
-	velocity = rest + right * lateral
+	vertical = move_toward(vertical, lift * climb_speed * mult, vertical_acceleration * delta)
+	velocity = flat + right * lateral + Vector3.UP * vertical
 
 	var before := velocity
 	move_and_slide()
 	_check_impacts(before)
 
 	global_position.y = clampf(global_position.y, min_altitude, max_altitude)
+	if global_position.y >= max_altitude - 0.01 and velocity.y > 0.0:
+		velocity.y = 0.0
 	_tilt_body(throttle, strafe, lift, delta)
+
+
+func at_ceiling() -> bool:
+	return global_position.y > max_altitude - 8.0
 
 
 func reset_car() -> void:
@@ -154,17 +166,16 @@ func _build_visual() -> void:
 	tail.emission = Color(1, 0.1, 0.1)
 	tail.emission_energy_multiplier = 3.0
 
-	# The taxi ignores fog, so it stays visible deep in the smog while the city disappears.
-	for m in [yellow, glass, glow, tail]:
-		(m as BaseMaterial3D).disable_fog = true
-
 	_add_part(Vector3(2.4, 0.8, 4.8), Vector3(0, 0, 0), yellow)          # hull
 	_add_part(Vector3(2.0, 0.7, 2.4), Vector3(0, 0.75, 0.3), glass)      # cabin
-	_add_part(Vector3(0.8, 0.25, 0.4), Vector3(0, 1.2, 0.3), yellow)     # roof "TAXI" sign
+	var roof_sign := _add_part(Vector3(0.8, 0.25, 0.4), Vector3(0, 1.2, 0.3), yellow)  # roof "TAXI" sign
+	roof_sign.layers = 2   # render layer 2 is hidden from the rear-view mirror camera
 	_add_part(Vector3(2.2, 0.15, 0.1), Vector3(0, 0.1, 2.42), tail)      # tail light bar
 	for x in [-1.1, 1.1]:
 		for z in [-1.7, 1.7]:
 			_add_part(Vector3(0.7, 0.2, 0.7), Vector3(x, -0.45, z), glow)  # hover thrusters
+
+	_build_passenger()
 
 	# Headlight so the car can see a little inside the smog.
 	var lamp := SpotLight3D.new()
@@ -176,7 +187,30 @@ func _build_visual() -> void:
 	_body.add_child(lamp)
 
 
-func _add_part(size: Vector3, pos: Vector3, mat: Material) -> void:
+## Placeholder passenger on the back seat, seen in the rear-view mirror (real passengers come in M2).
+func _build_passenger() -> void:
+	var seat := StandardMaterial3D.new()
+	seat.albedo_color = Color(0.25, 0.12, 0.1)
+	var shirt := StandardMaterial3D.new()
+	shirt.albedo_color = Color.from_hsv(randf(), 0.6, 0.8)
+	var skin := StandardMaterial3D.new()
+	skin.albedo_color = Color(0.85, 0.65, 0.5)
+	for m in [seat, shirt, skin]:
+		(m as BaseMaterial3D).shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED   # readable in the dark cab
+	_add_part(Vector3(1.8, 0.25, 0.6), Vector3(0, 0.45, 1.15), seat)       # seat cushion
+	_add_part(Vector3(1.8, 0.6, 0.15), Vector3(0, 0.75, 1.45), seat)       # backrest
+	_add_part(Vector3(0.55, 0.45, 0.3), Vector3(0.3, 0.78, 1.2), shirt)    # torso
+	var head := SphereMesh.new()
+	head.radius = 0.15
+	head.height = 0.3
+	head.material = skin
+	var mi := MeshInstance3D.new()
+	mi.mesh = head
+	mi.position = Vector3(0.3, 1.0, 1.18)
+	_body.add_child(mi)
+
+
+func _add_part(size: Vector3, pos: Vector3, mat: Material) -> MeshInstance3D:
 	var mesh := BoxMesh.new()
 	mesh.size = size
 	mesh.material = mat
@@ -184,3 +218,4 @@ func _add_part(size: Vector3, pos: Vector3, mat: Material) -> void:
 	mi.mesh = mesh
 	mi.position = pos
 	_body.add_child(mi)
+	return mi

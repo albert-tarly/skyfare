@@ -1,15 +1,18 @@
 extends Camera3D
-## Smooth third-person chase camera with speed-based FOV and crash shake.
+## Smooth third-person chase camera with speed-based FOV, crash shake and wall collision
+## (it moves in front of walls instead of clipping into them).
 
 var target: CharacterBody3D
 var distance := 12.0
 var height := 4.0
+var collision_mask := 1           # world geometry only; traffic doesn't push the camera around
 var _shake := 0.0
 
 
 func _ready() -> void:
 	top_level = true
 	fov = 70.0
+	near = 0.1
 	far = 4000.0
 	if target:
 		global_position = _desired_position()
@@ -20,7 +23,17 @@ func _ready() -> void:
 func _physics_process(delta: float) -> void:
 	if not target:
 		return
-	global_position = global_position.lerp(_desired_position(), 1.0 - exp(-6.0 * delta))
+	var desired := _desired_position()
+	var pivot := target.global_position + Vector3.UP * 1.5
+	var query := PhysicsRayQueryParameters3D.create(pivot, desired, collision_mask, [target.get_rid()])
+	var hit := get_world_3d().direct_space_state.intersect_ray(query)
+	if hit.is_empty():
+		global_position = global_position.lerp(desired, 1.0 - exp(-6.0 * delta))
+	else:
+		# Snap in front of the wall so we never see through it.
+		var hit_pos: Vector3 = hit.position
+		global_position = hit_pos + (pivot - hit_pos).normalized() * 0.6
+
 	var back := target.global_transform.basis.z
 	look_at(target.global_position - back * 6.0 + Vector3.UP * 1.5, Vector3.UP)
 
