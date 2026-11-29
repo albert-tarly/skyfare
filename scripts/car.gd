@@ -159,7 +159,7 @@ func new_car() -> void:
 	repair()
 	set_passenger(false)
 	set_plate(Plates.random())
-	place(Transform3D(Basis(Vector3.UP, -PI / 2.0), Vector3(0, World.LEASE_PAD_Y + 1.5, World.LEASE_PAD_Z)))
+	place(World.garage_xf(World.LEASE_PAD_Y, -1.0, false))   # inside the depot garage
 
 
 ## The visible (tilting) body node.

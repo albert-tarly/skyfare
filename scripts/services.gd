@@ -80,7 +80,7 @@ func _build(st: Dictionary) -> Node3D:
 	var edge := BoxMesh.new()
 	edge.size = Vector3(Stations.PAD_SIZE + 0.4, 0.3, Stations.PAD_SIZE + 0.4)
 	edge.material = _glow(color)
-	_mesh(root, edge, Vector3(0, -0.85, 0))
+	_mesh(root, edge, Vector3(0, -0.8, 0))   # bottom 5 cm above the pad's, or the two faces flicker
 	var pillar := BoxMesh.new()
 	pillar.size = pillar_shape.size
 	pillar.material = _pad_mat

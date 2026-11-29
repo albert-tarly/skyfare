@@ -26,7 +26,7 @@ Look after yourself and the car:
   with a new number plate, at their depot on floor 400 (north side of your home tower, in the Lanes).
 - Damage shows: sparks on every scrape, soot and scratches where you hit, cracked partition glass and
   mirror from 50 %, blood from 75 %. Repairs (G at the garage) clean it all up.
-- Passengers get on and off by the taxi's electric stairs in a short cut-in scene (Enter skips it).
+- Passengers come out of a doorway with a sliding door (building stops), ride the taxi's electric stairs and sit down in the cab, in a short cut-in scene (Enter skips it). The taxi floats out of its garage at the start.
 At the start you pick one strength and one flaw for your driver.
 The game autosaves every morning, after each ride and when you quit.
 
@@ -57,7 +57,7 @@ The game autosaves every morning, after each ride and when you quit.
 ## Layout
 
 - `scenes/main.tscn`: entry scene (everything is built in code for now)
-- `scripts/main.gd`: wires everything together, builds the home tower and garage pad (floor 203), garage repair
+- `scripts/main.gd`: wires everything together, builds the home tower and the two garages (home, floor 203; leasing depot, floor 400), garage repair
 - `scripts/economy.gd`: all money and balance numbers in one place
 - `scripts/game_state.gd`: money, clock, lease, rating, win/lose, save/load
 - `scripts/fares.gd`: ride offers, pickup/drop-off, passenger patience, pay and rating
@@ -73,7 +73,7 @@ The game autosaves every morning, after each ride and when you quit.
 - `scripts/sonar.gd` + `shaders/sonar_pass.gdshader`: red sonar ring that reveals surfaces through the smog
 - `scripts/rear_view.gd`: rear-view mirror (flipped like a real mirror, a slice of the driver's face, cracks)
 - `scripts/car_fx.gd`: damage look: sparks, soot/scratch decals, cracked glass, blood
-- `scripts/cutscenes.gd`: cut-in scenes: electric stairs on/off board, the totalled car's fall
+- `scripts/cutscenes.gd`: cut-in scenes: electric stairs on/off board, the totalled car's fall, leaving a garage
 - `scripts/plates.gd`: punny number plates
 - `scripts/atmosphere.gd`: sky, sun, day/night and smog
 - `scripts/car.gd`: arcade hover-car controller (90° grid turns), damage, passenger seat

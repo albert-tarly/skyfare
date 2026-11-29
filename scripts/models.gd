@@ -214,5 +214,54 @@ static func person(pick: int, anim := "Idle") -> Node3D:
 static func play(person_node: Node3D, anim: String) -> void:
 	var ap := person_node.find_child("AnimationPlayer", true, false) as AnimationPlayer
 	if ap and ap.has_animation(anim):
+		person_node.remove_meta("base_pose")   # leave a pose() hold, the animation takes over again
 		ap.get_animation(anim).loop_mode = Animation.LOOP_LINEAR
 		ap.play(anim, 0.2)
+
+
+## Holds a person() in a procedural pose, built on one still frame of `base_anim`
+## (feet side by side for "Idle_Neutral"):
+## - `sit` 0..1: hips and knees bend to sitting, the back and head lean forward;
+##   the feet rise by SIT_DROP * sit, so lower the person by that to keep them on the floor;
+## - `duck` 0..1: extra forward lean of the back and head (getting under a car roof);
+## - `together` 0..1: feet closer together.
+## Model space of the rig: +Y up, the person faces +Z, their left is +X. play() ends the hold.
+const SIT_DROP := 0.42
+static func pose(person_node: Node3D, sit: float, duck := 0.0, together := 0.0, base_anim := "Idle_Neutral") -> void:
+	var skels := person_node.find_children("*", "Skeleton3D", true, false)
+	if skels.is_empty():
+		return
+	var sk := skels[0] as Skeleton3D
+	if not person_node.has_meta("base_pose"):
+		var ap := person_node.find_child("AnimationPlayer", true, false) as AnimationPlayer
+		if ap and ap.has_animation(base_anim):
+			ap.play(base_anim, 0.0)
+			ap.seek(0.5, true)   # apply that frame now
+			ap.pause()
+		var base: Array[Transform3D] = []
+		for b in sk.get_bone_count():
+			base.append(sk.get_bone_pose(b))
+		person_node.set_meta("base_pose", base)
+	var base_pose: Array[Transform3D] = person_node.get_meta("base_pose")
+	var x := Vector3.RIGHT
+	var spread := 0.07 * together
+	var lean := 0.25 * sit + 0.35 * duck
+	var turns := {   # model-space rotation for each bone, about its own joint
+		"UpperLeg.L": Basis(x, -1.45 * sit) * Basis(Vector3.BACK, -spread),
+		"UpperLeg.R": Basis(x, -1.45 * sit) * Basis(Vector3.BACK, spread),
+		"LowerLeg.L": Basis(x, 1.5 * sit),
+		"LowerLeg.R": Basis(x, 1.5 * sit),
+		"Abdomen": Basis(x, lean),
+		"Chest": Basis(x, lean),
+		"Head": Basis(x, 0.15 * sit + 0.3 * duck),
+	}
+	var globals: Array[Transform3D] = []
+	for b in sk.get_bone_count():
+		var parent := sk.get_bone_parent(b)
+		var g: Transform3D = base_pose[b] if parent < 0 else globals[parent] * base_pose[b]
+		var bone_name := sk.get_bone_name(b)
+		if turns.has(bone_name):
+			g.basis = (turns[bone_name] as Basis) * g.basis
+		globals.append(g)
+		var local := g if parent < 0 else globals[parent].affine_inverse() * g
+		sk.set_bone_pose_rotation(b, local.basis.get_rotation_quaternion())

@@ -40,6 +40,7 @@ var _rng := RandomNumberGenerator.new()
 var _crown_share := 0.08
 var _marker: Node3D
 var _marker_extras: Array[Node3D] = []   # beam, ring, waiting person: hidden during the stairs scene
+var _gate: Dictionary = {}               # doorway at a building stop: {door, slide, inside} (Cutscenes)
 var _clear_zones: Array[AABB] = []
 var _test := false
 var _test_timer := 0.0
@@ -225,7 +226,7 @@ func _roof_stop(cell: Vector2i) -> Dictionary:
 		_rng.randf_range(-0.2, 0.2) * float(t.d) * footprint)
 	if pos.y > World.CEILING - 3.0:
 		return {}
-	return {"pos": pos, "approach": pos, "ns": true, "kind": "roof", "normal": Vector3.UP,
+	return {"pos": pos, "approach": pos, "ns": true, "kind": "roof", "normal": Vector3.UP, "centre": c,
 		"name": StopNames.tower(cell),
 		"address": StopNames.address(Vector3(c.x, pos.y, c.z + World.BLOCK / 2.0), false)}
 
@@ -294,10 +295,12 @@ func _stairs_scene(boarding: bool) -> void:
 	var side := Vector3(stop.pos.x - spot.x, 0, stop.pos.z - spot.z)
 	if stop.kind == "wall":
 		side = stop.normal
-	cutscenes.call("play_stairs", boarding, spot, side, fare.shirt, fare.skin, _board if boarding else _complete)
+	cutscenes.call("play_stairs", boarding, spot, side, fare.shirt, fare.skin,
+		_board if boarding else _complete, _gate)
 
 
-## Where the passenger stands at a stop (feet, world).
+## Where the passenger stands at a stop (feet, world): in front of the doorway (wall, roof) or on
+## the hover pad (air).
 func _person_spot(stop: Dictionary) -> Vector3:
 	var pos: Vector3 = stop.pos
 	match stop.kind:
@@ -305,7 +308,12 @@ func _person_spot(stop: Dictionary) -> Vector3:
 			return (stop.wall as Vector3) + (stop.normal as Vector3) * 1.5 - Vector3(0, HOVER, 0)
 		"air":
 			return pos + Vector3(ARRIVE_RADIUS + 3.0, -HOVER, 0)
-	return pos + Vector3(4.0, -HOVER, 0)   # roof: beside the ring
+	return pos + Vector3(3.0 * _roof_dir(stop), -HOVER, 0)
+
+
+## Roof stops: +1 or -1 along x, towards the middle of the roof (where the access hut has room).
+func _roof_dir(stop: Dictionary) -> float:
+	return -1.0 if (stop.pos as Vector3).x > (stop.get("centre", stop.pos) as Vector3).x else 1.0
 
 
 func _board() -> void:
@@ -479,6 +487,17 @@ func _show_marker(stop: Dictionary, color: Color, with_person: bool) -> void:
 			hp.position = Vector3(ARRIVE_RADIUS + 3.0, -HOVER, 0)
 			_marker.add_child(hp)
 
+	# Buildings get a doorway with a sliding door: the passenger comes out of it (or goes in) in the
+	# stairs cut-in, so nobody waits outside. Air stops keep a passenger waiting on the pad.
+	_gate = {}
+	match stop.kind:
+		"wall":
+			_gate = _build_gate((stop.wall as Vector3) - Vector3(0, HOVER, 0), stop.normal, color, false)
+		"roof":
+			var dir := _roof_dir(stop)
+			_gate = _build_gate(pos + person_spot + Vector3(1.3 * dir, 0, 0), Vector3(-dir, 0, 0), color, true)
+	with_person = with_person and _gate.is_empty()
+
 	if with_person and Models.ENABLED:
 		# Clothed character (Quaternius, CC0) waving at the taxi, facing the stop ring.
 		var p := Models.person(Models.pick_for(fare.shirt), "Wave")
@@ -511,6 +530,63 @@ func _show_marker(stop: Dictionary, color: Color, with_person: bool) -> void:
 		head_mi.position = person_spot + Vector3(0, 1.8, 0)
 		_marker.add_child(head_mi)
 		_marker_extras.append(head_mi)
+
+
+## A doorway at `base` (floor level, on a wall facing `out`) with a lit corridor behind a sliding
+## door; `hut` adds a small rooftop access hut around it. Returns what the stairs scene needs:
+## {door: Node3D, slide: world offset of the open door, inside: where the passenger stands inside}.
+func _build_gate(base: Vector3, out: Vector3, color: Color, hut: bool) -> Dictionary:
+	var gate := Node3D.new()
+	_marker.add_child(gate)
+	gate.global_transform = Transform3D(Basis(Vector3.UP.cross(out), Vector3.UP, out), base)
+	var metal := StandardMaterial3D.new()
+	metal.albedo_color = Color(0.36, 0.37, 0.4)
+	metal.metallic = 0.6
+	metal.roughness = 0.4
+	Sonar.apply(metal)
+	var dark := StandardMaterial3D.new()
+	dark.albedo_color = Color(0.1, 0.1, 0.12)
+	Sonar.apply(dark)
+	var lit := StandardMaterial3D.new()
+	lit.albedo_color = Color(1.0, 0.82, 0.6)
+	lit.emission_enabled = true
+	lit.emission = Color(1.0, 0.8, 0.55)
+	lit.emission_energy_multiplier = 0.8
+	if hut:
+		var hut_body := StaticBody3D.new()
+		hut_body.collision_layer = World.LAYER_WORLD
+		var shape := BoxShape3D.new()
+		shape.size = Vector3(2.8, 3.3, 2.4)
+		var col := CollisionShape3D.new()
+		col.shape = shape
+		col.position = Vector3(0, 1.65, -1.2)
+		hut_body.add_child(col)
+		gate.add_child(hut_body)
+		_gate_box(gate, shape.size, col.position, metal)
+		_gate_box(gate, Vector3(2.9, 0.08, 2.5), Vector3(0, 3.32, -1.2), _unshaded(color))
+	_gate_box(gate, Vector3(1.8, 2.6, 0.05), Vector3(0, 1.3, 0.03), lit)            # lit corridor end
+	for x in [-0.9, 0.9]:
+		_gate_box(gate, Vector3(0.05, 2.6, 0.6), Vector3(x, 1.3, 0.3), dark)          # corridor sides
+		_gate_box(gate, Vector3(0.22, 2.9, 0.7), Vector3(x * 1.12, 1.45, 0.3), metal) # frame posts
+	_gate_box(gate, Vector3(1.8, 0.05, 0.6), Vector3(0, 2.6, 0.3), dark)
+	_gate_box(gate, Vector3(2.46, 0.3, 0.7), Vector3(0, 2.75, 0.3), metal)            # lintel
+	_gate_box(gate, Vector3(1.9, 0.06, 0.03), Vector3(0, 2.75, 0.66), _unshaded(color))
+	var door := Node3D.new()
+	door.position = Vector3(0, 0, 0.72)
+	gate.add_child(door)
+	_gate_box(door, Vector3(1.86, 2.62, 0.06), Vector3(0, 1.31, 0), metal)
+	_gate_box(door, Vector3(0.06, 1.4, 0.08), Vector3(0.75, 1.3, 0), _unshaded(color))   # handle strip
+	return {"door": door, "slide": gate.global_transform.basis.x * 2.05, "inside": gate.global_transform * Vector3(0, 0, 0.3)}
+
+
+func _gate_box(parent: Node3D, size: Vector3, pos: Vector3, mat: Material) -> void:
+	var mesh := BoxMesh.new()
+	mesh.size = size
+	mesh.material = mat
+	var mi := MeshInstance3D.new()
+	mi.mesh = mesh
+	mi.position = pos
+	parent.add_child(mi)
 
 
 # ---------------------------------------------------------------- test helper

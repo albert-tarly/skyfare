@@ -2,8 +2,10 @@ extends Node3D
 ## Cut-in scenes: short close-ups the player doesn't control.
 ## - Stairs: the taxi lines up beside the stop, electric stairs slide out of its side, the passenger
 ##   rides them on board (or off board) and the stairs slide back in.
-## - Crash: the totalled taxi loses its lift and sinks slowly, burning, while the camera stays put; the scene fades out,
-##   and the leasing company's replacement car is waiting at their depot when it fades back in.
+## - Crash: the totalled taxi loses its lift and sinks slowly, burning, past a still camera; the scene
+##   fades out and fades back in on the replacement car leaving the leasing depot garage.
+## - Leaving a garage: the car floats out of the garage and stops in front of it (game start, new car).
+## Scenes can follow straight on from each other (see _pending).
 ## While a scene plays the game is paused (state.paused), the car is scripted and the HUD, mirror and
 ## phone are hidden. Enter (gamepad Start) skips.
 
@@ -17,12 +19,19 @@ const GLIDE := 0.9                        # the taxi lines up with the stop
 const EXTEND := 0.9
 const RETRACT := 0.8
 const WALK_SPEED := 1.4
+const TURN_TIME := 0.45                   # turning round at the door
+const SIT_TIME := 0.7                     # sitting down on the door sill
+const SLIDE_TIME := 0.7                   # ducking and sliding along the seat into the cab
+const DOOR_TIME := 0.6                    # building door sliding open or shut
 const RIDE_SPEED := 1.5
 const DRIFT_SINK := 5.0                   # m/s: the burning wreck sinks slowly
 const DRIFT_SIDE := 2.0                   # m/s of forward drift it keeps
 const CRASH_FADE_AT := 4.2
 const CRASH_SWAP_AT := 5.0
 const CRASH_END := 5.8
+const LEAVE_WAIT := 0.5                   # leaving a garage: pause, float out, settle
+const LEAVE_TIME := 2.4
+const LEAVE_END := 3.5
 
 var car: CharacterBody3D
 var state: GameState
@@ -39,6 +48,9 @@ var _ui: CanvasLayer
 var _bars: Array[ColorRect] = []
 var _fade: ColorRect
 var _hidden_overlays: Array = []
+var _pending: Callable                    # a scene to play straight after this one
+var _chaining := false
+var _leave_fade := false
 var _look := Vector3.ZERO
 
 # Stairs scene
@@ -51,9 +63,13 @@ var _spot: Vector3
 var _foot: Vector3
 var _top: Vector3
 var _away: Vector3
+var _path := PackedVector3Array()        # where the passenger walks (doorway <-> stairs)
+var _gate: Dictionary = {}
+var _door_shut := Vector3.ZERO
 var _stairs: Node3D
 var _steps: Array[Node3D] = []
 var _step_at: Array[float] = []           # each step's place along the stairs (0 = door, 1 = foot)
+var _scroll := 0.0                        # escalator run of the treads (0..1 of the stairs length)
 var _noses: Array[StandardMaterial3D] = []
 var _rails: Node3D
 var _person: Node3D
@@ -110,7 +126,9 @@ func _ready() -> void:
 
 ## Boarding (`boarding` true) or alighting at a stop. `spot`: where the passenger stands (feet, world).
 ## `side`: horizontal direction from the spot towards where the taxi should hover.
-func play_stairs(boarding: bool, spot: Vector3, side: Vector3, shirt: Color, skin: Color, done: Callable) -> void:
+## `gate` (building stops): {door, slide, inside} from Fares; the passenger uses that doorway.
+func play_stairs(boarding: bool, spot: Vector3, side: Vector3, shirt: Color, skin: Color, done: Callable,
+		gate := {}) -> void:
 	_begin("stairs", done)
 	_boarding = boarding
 	_passenger_done = false
@@ -144,30 +162,54 @@ func play_stairs(boarding: bool, spot: Vector3, side: Vector3, shirt: Color, ski
 		_person.add_child(mi)
 	add_child(_person)
 	_anim = "Idle"
+	# Walks: out of the building's doorway (if any) to the stairs, or from the stairs back in.
+	_gate = gate
+	if not gate.is_empty():
+		_door_shut = (gate.door as Node3D).global_position
+		var inside: Vector3 = gate.inside
+		_path = PackedVector3Array([inside, _spot, _foot]) if boarding else PackedVector3Array([_foot, _spot, inside])
+	else:
+		_path = PackedVector3Array([_spot, _foot]) if boarding else PackedVector3Array([_foot, _away])
 	if boarding:
-		_person.global_position = _spot
-		_face(_foot - _spot)
+		_person.global_position = _path[0]
+		_face(_path[1] - _path[0])
 	else:
 		_person.visible = false
 
-	var walk := maxf(((_foot - _spot) if boarding else (_away - _foot)).length() / WALK_SPEED, 0.4)
+	var walk := maxf(_path_length() / WALK_SPEED, 0.4)
 	var ride := _top.distance_to(_foot) / RIDE_SPEED
 	var t := GLIDE + EXTEND
+	# Getting in: ride up, turn round at the door, sit down on the sill, duck and slide in.
+	# Getting out is the same backwards, then a walk away from the stairs.
 	if boarding:
-		_times = {"walk": t, "ride": t + walk, "enter": t + walk + ride}
-		_times.retract = _times.enter + 0.35
+		_times = {"walk": t, "ride": t + walk}
+		_times.turn = _times.ride + ride
+		_times.sit = _times.turn + TURN_TIME
+		_times.slide = _times.sit + SIT_TIME
+		_times.inside = _times.slide + SLIDE_TIME
+		_times.retract = _times.inside + 0.1
 		_times.end = _times.retract + RETRACT + 0.2
+		_times.door_open = t - DOOR_TIME           # open by the time they start walking
+		_times.door_close = t + 1.4                 # shut behind them
 	else:
-		_times = {"appear": t, "ride": t + 0.35}
+		_times = {"slide": t}
+		_times.stand = _times.slide + SLIDE_TIME
+		_times.turn = _times.stand + SIT_TIME
+		_times.ride = _times.turn   # already facing the stairs: no turn
 		_times.walk = _times.ride + ride
 		_times.retract = _times.walk + 0.2
 		_times.end = maxf(_times.walk + walk, _times.retract + RETRACT) + 0.3
+		_times.door_open = _times.walk                  # opens as they head for it
+		_times.door_close = _times.walk + walk + 0.1    # shuts once they're in
+		if not gate.is_empty():
+			_times.end = maxf(_times.end, _times.door_close + DOOR_TIME + 0.2)
 
-	# Camera off the taxi's nose or tail (whichever has a clear view), a little out from the stop.
-	_look = (_top + _foot) / 2.0 + Vector3.UP * 0.4
+	# Camera off the taxi's nose or tail (whichever has a clear view), a little out from the stop;
+	# it keeps the taxi door, the stairs and the building's doorway in view.
+	_look = _top.lerp(_spot if gate.is_empty() else _spot.lerp(gate.inside as Vector3, 0.5), 0.45) + Vector3.UP * 1.1
 	var fwd := -_to.basis.z
-	var a := _free(_look, _look + fwd * 6.5 + side * 2.2 + Vector3.UP * 1.2)
-	var b := _free(_look, _look - fwd * 6.5 + side * 2.2 + Vector3.UP * 1.2)
+	var a := _free(_look, _look + fwd * 7.5 + side * 2.4 + Vector3.UP * 0.6)
+	var b := _free(_look, _look - fwd * 7.5 + side * 2.4 + Vector3.UP * 0.6)
 	_cam_a = a if a.distance_to(_look) >= b.distance_to(_look) else b
 	_cam_b = _look + (_cam_a - _look) * 0.82
 	_place_cam(_cam_a)
@@ -180,6 +222,7 @@ func _stairs_frame() -> void:
 	body.transform = body.transform.interpolate_with(Transform3D.IDENTITY, g)
 	var e := clampf((_t - GLIDE) / EXTEND, 0.0, 1.0) - clampf((_t - float(_times.retract)) / RETRACT, 0.0, 1.0)
 	_extend_stairs(_ease(clampf(e, 0.0, 1.0)))
+	_update_door()
 	if _boarding:
 		_board_person()
 	else:
@@ -190,49 +233,75 @@ func _stairs_frame() -> void:
 
 
 func _board_person() -> void:
-	if _t >= float(_times.enter):
-		# Ducks into the cab.
-		var k := clampf((_t - float(_times.enter)) / 0.3, 0.0, 1.0)
-		_person.global_position = _top.lerp(_to.origin, k * 0.5)
-		_person.scale = Vector3.ONE * lerpf(1.0, 0.05, k)
-		if k >= 1.0 and not _passenger_done:
+	if _t >= float(_times.inside):
+		if not _passenger_done:
 			_person.visible = false
 			_seat_passenger()
+	elif _t >= float(_times.slide):
+		_door_pose(1.0, _phase("slide", SLIDE_TIME))
+	elif _t >= float(_times.sit):
+		_door_pose(_ease(_phase("sit", SIT_TIME)), 0.0)
+	elif _t >= float(_times.turn):
+		_hold_pose(0.0, 0.0, 1.0)
+		_person.global_position = _top
+		_turn(_top - _foot, _foot - _top, _ease(_phase("turn", TURN_TIME)))
 	elif _t >= float(_times.ride):
-		_play("Idle")   # electric stairs: they just stand and ride up
-		var u := (_t - float(_times.ride)) / (float(_times.enter) - float(_times.ride))
-		_person.global_position = _foot.lerp(_top, u)
+		# Electric stairs: they stand still, feet together, and ride up.
+		_hold_pose(0.0, 0.0, 1.0)
+		_person.global_position = _foot.lerp(_top, _phase("ride", float(_times.turn) - float(_times.ride)))
 		_face(_top - _foot)
 	elif _t >= float(_times.walk):
 		_play("Walk")
-		var u := (_t - float(_times.walk)) / (float(_times.ride) - float(_times.walk))
-		_person.global_position = _spot.lerp(_foot, u)
-		_face(_foot - _spot)
+		_walk(_phase("walk", float(_times.ride) - float(_times.walk)))
 
 
 func _alight_person() -> void:
-	if _t < float(_times.appear):
+	if _t < float(_times.slide):
 		return
 	if not _passenger_done:
 		_seat_passenger()
 		_person.visible = true
-	if _t < float(_times.ride):
-		var k := (_t - float(_times.appear)) / (float(_times.ride) - float(_times.appear))
-		_person.global_position = _to.origin.lerp(_top, 0.5 + k * 0.5)
-		_person.scale = Vector3.ONE * lerpf(0.05, 1.0, k)
-		_face(_foot - _top)
+	if _t < float(_times.stand):
+		_door_pose(1.0, 1.0 - _phase("slide", SLIDE_TIME))
+	elif _t < float(_times.turn):
+		_door_pose(1.0 - _ease(_phase("stand", SIT_TIME)), 0.0)
 	elif _t < float(_times.walk):
-		_person.scale = Vector3.ONE
-		_play("Idle")
-		var u := (_t - float(_times.ride)) / (float(_times.walk) - float(_times.ride))
-		_person.global_position = _top.lerp(_foot, u)
+		_hold_pose(0.0, 0.0, 1.0)
+		_person.global_position = _top.lerp(_foot, _phase("ride", float(_times.walk) - float(_times.ride)))
 		_face(_foot - _top)
 	else:
-		var walk_time := maxf((_away - _foot).length() / WALK_SPEED, 0.4)
-		var u := clampf((_t - float(_times.walk)) / walk_time, 0.0, 1.0)
+		var u := _phase("walk", maxf(_path_length() / WALK_SPEED, 0.4))
 		_play("Walk" if u < 1.0 else "Idle")
-		_person.global_position = _foot.lerp(_away, u)
-		_face(_away - _foot)
+		_walk(u)
+		if not _gate.is_empty() and _t > float(_times.door_close) + DOOR_TIME * 0.8:
+			_person.visible = false   # gone inside, door shut
+
+
+## Along the walking path (_path) by distance, facing where they're going.
+func _walk(u: float) -> void:
+	var d := u * _path_length()
+	for i in _path.size() - 1:
+		var seg := _path[i].distance_to(_path[i + 1])
+		if d <= seg or i == _path.size() - 2:
+			_person.global_position = _path[i].lerp(_path[i + 1], clampf(d / maxf(seg, 0.001), 0.0, 1.0))
+			_face(_path[i + 1] - _path[i])
+			return
+		d -= seg
+
+
+func _path_length() -> float:
+	var total := 0.0
+	for i in _path.size() - 1:
+		total += _path[i].distance_to(_path[i + 1])
+	return total
+
+
+## The building's sliding door: open between door_open and door_close (DOOR_TIME to slide).
+func _update_door() -> void:
+	if _gate.is_empty() or not is_instance_valid(_gate.door):
+		return
+	var o := _ease(_phase("door_open", DOOR_TIME)) * (1.0 - _ease(_phase("door_close", DOOR_TIME)))
+	(_gate.door as Node3D).global_position = _door_shut + (_gate.slide as Vector3) * o
 
 
 func _seat_passenger() -> void:
@@ -248,6 +317,7 @@ func _build_stairs() -> void:
 	add_child(_stairs)
 	_steps.clear()
 	_step_at.clear()
+	_scroll = 0.0
 	_noses.clear()
 	var metal := StandardMaterial3D.new()
 	metal.albedo_color = Color(0.32, 0.33, 0.36)
@@ -291,8 +361,14 @@ func _build_stairs() -> void:
 ## 0 = tucked inside the taxi, 1 = reaching the ground.
 func _extend_stairs(e: float) -> void:
 	_stairs.visible = e > 0.01
+	# Fully out, the treads run like an escalator at the passenger's riding speed: up into the taxi
+	# when boarding, down out of it when alighting. A tread leaving one end comes back at the other
+	# (inside the car body at the top, from the floor at the bottom).
+	if e >= 0.999:
+		var run := (-1.0 if _boarding else 1.0) * RIDE_SPEED / maxf(_top.distance_to(_foot), 0.1)
+		_scroll = fposmod(_scroll + run * get_process_delta_time(), 1.0)
 	for i in _steps.size():
-		_steps[i].global_position = _top.lerp(_foot, _step_at[i] * e)
+		_steps[i].global_position = _top.lerp(_foot, fposmod(_step_at[i] + _scroll, 1.0) * e)
 		# Running lights chase up (boarding) or down the stairs.
 		var phase := _t * 7.0 + (float(i) if _boarding else -float(i)) * 0.9
 		_noses[i].emission_energy_multiplier = 1.0 + 3.0 * maxf(0.0, sin(phase))
@@ -308,6 +384,33 @@ func _play(anim: String) -> void:
 	if anim != _anim:
 		_anim = anim
 		Models.play(_person, anim)
+
+
+## Still pose (see Models.pose); the next _play() lets the animation run again.
+func _hold_pose(sit: float, duck: float, together: float) -> void:
+	_anim = "pose"
+	Models.pose(_person, sit, duck, together)
+
+
+## At the taxi door, back to the cab: `sit` 0..1 sits down on the sill, `slide` 0..1 ducks and
+## slides along the seat into the cab (hidden by the body).
+func _door_pose(sit: float, slide: float) -> void:
+	var inward := _to.origin - _top
+	inward = Vector3(inward.x, 0, inward.z).normalized()
+	_hold_pose(sit, maxf(slide, sit * 0.3), 1.0)
+	_person.global_position = _top + inward * (0.25 * sit + 1.1 * slide) \
+		+ Vector3.DOWN * (Models.SIT_DROP * sit + 0.3 * slide)
+	_face(-inward)
+
+
+## 0..1 through the phase that starts at _times[name] and lasts `length` seconds.
+func _phase(phase_name: String, length: float) -> float:
+	return clampf((_t - float(_times[phase_name])) / maxf(length, 0.01), 0.0, 1.0)
+
+
+## Turns from facing `from` to facing `to` (horizontal directions).
+func _turn(from: Vector3, to: Vector3, k: float) -> void:
+	_person.rotation.y = lerp_angle(atan2(-from.x, -from.z), atan2(-to.x, -to.z), k)
 
 
 # ---------------------------------------------------------------- crash
@@ -398,8 +501,48 @@ func _swap_car() -> void:
 	_done = Callable()
 	if d.is_valid():
 		d.call()
+	if _pending.is_valid():
+		_end_scene()   # the next scene (leaving the depot garage) fades in from this black
+		return
 	chase_cam.make_current()
 	chase_cam.call("snap")
+
+
+# ---------------------------------------------------------------- leaving a garage
+
+## The car floats out of a garage (`inside` -> `outside`) while a camera out in the street watches.
+## Called during another scene, it plays right after it. `fade_in`: starts from a black screen.
+func play_leave_garage(inside: Transform3D, outside: Transform3D, fade_in: bool, done := Callable()) -> void:
+	if busy:
+		_pending = func() -> void: play_leave_garage(inside, outside, fade_in, done)
+		return
+	_begin("leave", done)
+	_from = inside
+	_to = outside
+	car.call("place", inside)
+	_leave_fade = fade_in
+	_fade.color.a = 1.0 if fade_in else 0.0
+	var out := (outside.origin - inside.origin)
+	out = Vector3(out.x, 0, out.z).normalized()
+	var away := Vector3(0, 0, signf(inside.origin.z))   # away from the home tower, along the street
+	_look = inside.origin.lerp(outside.origin, 0.6)
+	# Between the garage and where the car stops, a little off to the side: close enough to see the
+	# garage through the smog.
+	_place_cam(_free(outside.origin, outside.origin - out * 6.0 + away * 9.5 + Vector3.UP * 2.0))
+
+
+func _leave_frame() -> void:
+	var g := _ease(clampf((_t - LEAVE_WAIT) / LEAVE_TIME, 0.0, 1.0))
+	var xf := _from.interpolate_with(_to, g)
+	xf.origin.y += sin(_t * 2.4) * 0.12 * g   # hovering
+	car.global_transform = xf
+	_look = _look.lerp(car.global_position, 0.08)
+	_place_cam(_cam.global_position)
+	if _leave_fade:
+		_fade.color.a = 1.0 - clampf(_t / 0.8, 0.0, 1.0)
+	if _t >= LEAVE_END:
+		car.call("place", _to)
+		_end_scene()
 
 
 ## Fire or smoke on the car (not on the spinning body, so it always rises), trailing in the world.
@@ -475,11 +618,13 @@ func _begin(kind: String, done: Callable) -> void:
 	state.paused = true
 	car.set("scripted", true)
 	car.velocity = Vector3.ZERO if kind == "stairs" else car.velocity
-	_hidden_overlays.clear()
-	for o: Node in overlays:
-		if o.get("visible"):
-			o.set("visible", false)
-			_hidden_overlays.append(o)
+	if not _chaining:   # a scene following straight on keeps the overlays it already hid
+		_hidden_overlays.clear()
+		for o: Node in overlays:
+			if o.get("visible"):
+				o.set("visible", false)
+				_hidden_overlays.append(o)
+	_chaining = false
 	_cam.make_current()
 	_ui.visible = true
 	_fade.color.a = 0.0
@@ -487,12 +632,26 @@ func _begin(kind: String, done: Callable) -> void:
 
 
 func _end_scene() -> void:
+	if _kind == "leave":
+		chase_cam.call("snap")   # it starts right behind the car out in the street
 	if _kind == "stairs":
 		if not _passenger_done:
 			_seat_passenger()
 		car.call("place", _to)
 		_stairs.queue_free()
 		_person.queue_free()
+	if _pending.is_valid():
+		# Straight on into the next scene: no control, no HUD in between.
+		var d0 := _done
+		_done = Callable()
+		if d0.is_valid():
+			d0.call()
+		var next := _pending
+		_pending = Callable()
+		busy = false
+		_chaining = true
+		next.call()
+		return
 	busy = false
 	_kind = ""
 	state.paused = false
@@ -514,6 +673,8 @@ func _process(delta: float) -> void:
 	if _t > 0.4 and Input.is_action_just_pressed("confirm"):
 		if _kind == "stairs":
 			_t = float(_times.end)
+		elif _kind == "leave":
+			_t = LEAVE_END
 		elif _t < CRASH_SWAP_AT:
 			_t = CRASH_SWAP_AT
 		else:
@@ -529,6 +690,8 @@ func _process(delta: float) -> void:
 			_stairs_frame()
 		"crash":
 			_crash_frame(delta)
+		"leave":
+			_leave_frame()
 
 
 func _physics_process(delta: float) -> void:

@@ -19,8 +19,8 @@ Read this file first; open only the scripts the task needs (see the map below) t
 `$g = "$env:LOCALAPPDATA\Microsoft\WinGet\Packages\GodotEngine.GodotEngine_Microsoft.Winget.Source_8wekyb3d8bbwe\Godot_v4.7.2-stable_win64_console.exe"`
 
 - Script errors: `& $g --headless --path . --quit-after 240` (after adding a class_name or editing the CSV, run `--import` first)
-- Ride loop: `& $g --headless --path . --quit-after 2500 -- --new-game --test-fare` -> check `[game]` lines
-  (the stairs cut-ins add ~13 s per ride)
+- Ride loop: `& $g --headless --path . --quit-after 4500 -- --new-game --test-fare` -> check `[game]` lines
+  (the stairs cut-ins add ~20 s per ride)
 - Days/lease/firing: `... -- --new-game --fast-clock=1000 --auto-traits` (headless frames run faster than real time)
 - Needs: `& $g --path . --quit-after 1100 -- --new-game --test-needs` -> `[test]` lines (refuel, eat, sleep, nap, tow, totalled + crash scene)
 - Damage/crash looks: a temporary `extends SceneTree` script that loads `res://scenes/main.tscn`, then sets
@@ -45,7 +45,7 @@ Read this file first; open only the scripts the task needs (see the map below) t
 
 | File | What it does |
 |---|---|
-| main.gd | Wires everything; home tower + garage pad (floor 203); garage repair (G); test flags --autopilot/--perf |
+| main.gd | Wires everything; home tower + two garages (home floor 203 south, leasing depot floor 400 north; open to the east); garage repair (G); leave-the-garage intro (skipped with test flags); test flags --autopilot/--perf |
 | world.gd | `World`: scale (BLOCK 70 m, 3.5 m/floor), layer heights, ceiling, physics layers |
 | economy.gd | `Economy`: ALL balance numbers + money/distance formatting |
 | game_state.gd | `GameState`: money, clock, lease, strikes, rating, win/lose, save/load, language |
@@ -64,7 +64,7 @@ Read this file first; open only the scripts the task needs (see the map below) t
 | shaders/tower_wall.gdshader | Tower wall material with procedural night windows (global `city_night`, set in atmosphere.gd) |
 | rear_view.gd, chase_camera.gd, input_setup.gd | Mirror (M; shown flipped like a real mirror, places the mirror-only driver so a slice of his face shows at the left edge, crack overlay), chase cam with wall collision, all key/pad bindings |
 | car_fx.gd | `CarFx` (child of the car): sparks on contact, soot/scratch Decals (cull mask = taxi layer 2), partition crack at 50 %, blood decals at 75 %. Render layers: 4 = driver (mirror only), 8 = passenger |
-| cutscenes.gd | Cut-ins (game paused, car `scripted`, HUD/mirror/phone/navigator hidden, Enter skips): electric stairs board/alight (Fares), totalled car sinking slowly in flames (fixed camera, scene fades to black) -> `car.new_car()` at the leasing depot (Needs) |
+| cutscenes.gd | Cut-ins (game paused, car `scripted`, HUD/mirror/phone/navigator hidden, Enter skips): electric stairs board/alight through a building doorway with a sliding door (Fares builds it: wall stops, rooftop huts), leaving a garage, scenes chained via `_pending`, totalled car sinking slowly in flames (fixed camera, scene fades to black) -> `car.new_car()` at the leasing depot (Needs) |
 | plates.gd | `Plates`: punny/random number plates; new car = new plate (saved) |
 | models.gd | `Models` (vice-look experiment, switch `Models.ENABLED`): Quaternius cars/buses/trucks on hover pads, animated people, paints |
 | taxi_interior.gd + shaders/cab_inner.gdshader | `TaxiInterior`: mirror-view back cabin; walls = shrunk inside-out copy of the taxi body (measured cab: roof 0.66, sills 0.23) |

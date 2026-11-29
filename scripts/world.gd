@@ -27,6 +27,20 @@ const LEASE_FLOOR := 400
 const LEASE_PAD_Y := LEASE_FLOOR * FLOOR_HEIGHT
 const LEASE_PAD_Z := -BLOCK / 2.0
 
+# Garages (home on the south face, leasing depot on the north face of the home tower): boxes from
+# the tower face out past the street centre, open on the east side. The car waits at the street
+# centre inside and leaves 25 m out to the east in a cut-in.
+const GARAGE_INNER := 13.0                   # tower face (|z|)
+const GARAGE_OUTER := BLOCK / 2.0 + 8.0      # outer wall (|z|)
+const GARAGE_HALF_WIDTH := 15.0              # x from -15 (back wall) to +15 (open side)
+const GARAGE_HEIGHT := 7.0
+const GARAGE_EXIT_X := 40.0                  # where the leave-the-garage scene ends
+
+
+## The car's spot in a garage (`side` 1 = home, -1 = depot), facing east: inside, or out in front.
+static func garage_xf(floor_y: float, side: float, outside: bool) -> Transform3D:
+	return Transform3D(Basis(Vector3.UP, -PI / 2.0), Vector3(GARAGE_EXIT_X if outside else 0.0, floor_y + 1.5, side * BLOCK / 2.0))
+
 
 static func floor_at(y: float) -> int:
 	return int(y / FLOOR_HEIGHT)

@@ -287,12 +287,18 @@ func _totalled() -> void:
 	car.set("damage", 0.0)   # (the wreck keeps its stains and cracks until it's swapped)
 	fares.call("abort_ride")
 	add_rage(30.0)
+	# Furious, but not at 100: that would punch the dashboard (+5 % damage) on the brand-new car
+	# the moment the scene ends.
+	rage = minf(rage, 85.0)
 	var replace := func() -> void:
-		car.call("new_car")
+		car.call("new_car")   # waits inside the depot garage
 		_prev_y = car.global_position.y
 		fuel = maxf(fuel, 25.0)
-		state.say(tr("MSG_TOTALLED") % [Economy.money(Economy.TOTALLED_DEBT), car.get("plate"), World.LEASE_FLOOR])
+		state.say(tr("MSG_TOTALLED") % [Economy.money(Economy.TOTALLED_DEBT), tr("LEASE_NAME"), car.get("plate"), World.LEASE_FLOOR])
 		state.save_game()
+		if cutscenes:   # straight on from the black screen: it flies out of the garage
+			cutscenes.call("play_leave_garage", World.garage_xf(World.LEASE_PAD_Y, -1.0, false),
+				World.garage_xf(World.LEASE_PAD_Y, -1.0, true), true)
 	if cutscenes:
 		cutscenes.call("play_crash", replace)
 	else:
@@ -379,6 +385,12 @@ func _open_picker() -> void:
 	car.set("locked", true)
 	_picker.visible = true
 	_refresh_picker()
+
+
+func _notification(what: int) -> void:
+	# F2 while the picker is open: rebuild its text in the new language.
+	if what == NOTIFICATION_TRANSLATION_CHANGED and picking and _picker_label:
+		_refresh_picker()
 
 
 func _refresh_picker() -> void:
