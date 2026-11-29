@@ -38,3 +38,7 @@ sonar_time={
 "type": "float",
 "value": -1.0
 }
+city_night={
+"type": "float",
+"value": 0.0
+}

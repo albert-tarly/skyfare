@@ -28,11 +28,13 @@ class Job:
 
 
 func _ready() -> void:
+	var wall_shader: Shader = load("res://shaders/tower_wall.gdshader")
 	for i in 5:
 		var shade: float = [0.25, 0.32, 0.4, 0.48, 0.55][i]
-		var m := StandardMaterial3D.new()
-		m.albedo_color = Color(shade, shade * 0.97, shade * 1.05)
-		m.roughness = 0.9
+		var m := ShaderMaterial.new()   # walls with procedural night windows
+		m.shader = wall_shader
+		m.set_shader_parameter("wall_color", Color(shade, shade * 0.97, shade * 1.05))
+		m.set_shader_parameter("smog_top", World.SMOG_TOP)
 		_materials["wall%d" % i] = m
 	var neon_colors := [Color(1, 0.2, 0.6), Color(0.2, 0.9, 1), Color(1, 0.6, 0.1), Color(0.5, 1, 0.3), Color(0.7, 0.3, 1)]
 	for i in 5:
@@ -58,7 +60,7 @@ func _ready() -> void:
 		Sonar.apply(_materials[key])
 
 
-func material(index: int) -> StandardMaterial3D:
+func material(index: int) -> Material:
 	return _materials["wall%d" % (index % 5)]
 
 

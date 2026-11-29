@@ -199,7 +199,7 @@ func _build_ground() -> void:
 ## Home tower at cell (0,0) with the garage pad sticking out into the street on floor 203.
 func _build_home(city: Node3D) -> void:
 	var tower_h := World.CROWN_BOTTOM - 200.0
-	var wall: StandardMaterial3D = city.call("material", 1)
+	var wall: Material = city.call("material", 1)
 	_add_box(Vector3(0, tower_h / 2.0, 0), Vector3(26, tower_h, 26), wall)
 
 	var pad_mat := StandardMaterial3D.new()

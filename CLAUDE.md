@@ -47,6 +47,7 @@ Read this file first; open only the scripts the task needs (see the map below) t
 | traffic.gd | 6 vehicle types, varied heights/offsets, turns at intersections (AnimatableBody3D, layer 2) |
 | atmosphere.gd | Sky, sun, day/night from the game clock, smog fog by player height |
 | sonar.gd + shaders/sonar_pass.gdshader | `Sonar`: red ring via global shader params + next_pass overlay |
+| shaders/tower_wall.gdshader | Tower wall material with procedural night windows (global `city_night`, set in atmosphere.gd) |
 | rear_view.gd, chase_camera.gd, input_setup.gd | Mirror (M), chase cam with wall collision, all key/pad bindings |
 
 Text: `i18n/strings.csv` (keys, en, uk, ru). Assets licence log: `LICENSES.md`. Player docs: `README.md`.

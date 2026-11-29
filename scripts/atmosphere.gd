@@ -69,6 +69,8 @@ func _update(y: float, hour: float) -> void:
 	_sky_mat.sky_top_color = SKY_TOP_NIGHT.lerp(SKY_TOP_DAY, daylight)
 	_sky_mat.sky_horizon_color = SKY_HORIZON_NIGHT.lerp(SKY_HORIZON_DAY, daylight)
 	_env.ambient_light_energy = lerpf(0.3, 1.0, daylight)
+	# Tower windows switch on gradually from dusk (see shaders/tower_wall.gdshader).
+	RenderingServer.global_shader_parameter_set("city_night", 1.0 - smoothstep(0.15, 0.8, daylight))
 
 	_env.fog_density = lerpf(0.11, 0.0012, t)
 	_env.fog_sky_affect = lerpf(1.0, 0.25, t)
