@@ -1,0 +1,523 @@
+extends Node
+## M3 survival layer: fuel, fatigue, hunger, rage, driver traits, service stations, sleep and naps,
+## Crown toll, towing and the totalled car.
+##
+## Fuel burns faster the higher you fly (cheap in the smog, expensive in the Crown) and climbing costs
+## extra. Fatigue makes the controls lag, wobble and black out. Hunger speeds up fatigue and rage.
+## Rage makes passengers impatient and the car twitchy; at 100 you punch the dashboard.
+
+const STRENGTHS := ["IRON_STOMACH", "NIGHT_OWL", "SMOOTH_TALKER", "FUEL_MISER"]
+const FLAWS := ["SHORT_FUSE", "HEAVY_FOOT", "INSOMNIAC", "BIG_APPETITE"]
+
+var car: CharacterBody3D
+var state: GameState
+var fares: Node
+
+var fuel := Economy.FUEL_TANK
+var fatigue := 0.0
+var hunger := 0.0
+var rage := 0.0
+var strength := ""
+var flaw := ""
+var picking := false                 # trait picker open
+
+var _prev_y := 0.0
+var _out_of_fuel_said := false
+var _in_crown := false
+var _refuel_units := 0.0
+var _refuel_cost := 0.0
+var _blink := 0.0                    # seconds of black screen left (micro-sleep / blackout / sleeping)
+var _warn_timer := 0.0
+var _overlay_dark: ColorRect
+var _overlay_red: ColorRect
+var _picker: PanelContainer
+var _picker_label: Label
+var _test := false
+var _test_time := 0.0
+var _test_step := 0
+
+
+func _ready() -> void:
+	_build_overlay()
+	_prev_y = car.global_position.y
+	car.connect("crashed", func(_s: float) -> void: add_rage(Economy.RAGE_CRASH))
+	var saved: Dictionary = state.loaded.get("needs", {})
+	if not saved.is_empty() and not "--new-game" in OS.get_cmdline_user_args():
+		_from_dict(saved)
+	else:
+		var args := OS.get_cmdline_user_args()
+		_test = "--test-needs" in args
+		if _test or "--test-fare" in args or "--autopilot" in args or "--auto-traits" in args:
+			strength = STRENGTHS[0]
+			flaw = FLAWS[0]
+		else:
+			_open_picker()
+
+
+# ---------------------------------------------------------------- per frame
+
+func _physics_process(delta: float) -> void:
+	if picking:
+		_handle_picker()
+		return
+	if state.over:
+		return
+	if _test:
+		_run_test(delta)
+	var p := car.global_position
+	var speed := Vector2(car.velocity.x, car.velocity.z).length()
+	var moving := speed > 5.0
+
+	_burn_fuel(delta, p, speed)
+	_tick_body(delta, moving)
+	_crown_toll(delta, p)
+	_stations(delta, p, speed)
+	_apply_effects(delta)
+	_actions(speed)
+
+	if float(car.get("damage")) >= 100.0:
+		_totalled()
+
+	_warn_timer -= delta
+	if _warn_timer <= 0.0:
+		_warn_timer = 25.0
+		if fatigue > 85.0:
+			state.say(tr("WARN_FATIGUE"))
+		elif hunger > 85.0:
+			state.say(tr("WARN_HUNGER"))
+		elif rage > 80.0:
+			state.say(tr("WARN_RAGE"))
+
+
+func _burn_fuel(delta: float, p: Vector3, speed: float) -> void:
+	var dy := p.y - _prev_y
+	_prev_y = p.y
+	if absf(dy) > 50.0:
+		dy = 0.0   # teleport (reset, tow, tests): no fuel effect
+	var share := speed / float(car.get("max_speed"))
+	var speed_part := Economy.FUEL_AT_MAX_SPEED * (minf(share, 1.0) + maxf(share - 1.0, 0.0) * Economy.FUEL_BOOST)
+	var burn := (Economy.FUEL_IDLE + speed_part) * _altitude_factor(p.y) * delta
+	if dy > 0.0:
+		burn += dy * Economy.FUEL_PER_CLIMB_M
+	else:
+		burn -= -dy * Economy.FUEL_REGEN_PER_DESCENT_M
+	burn *= _trait_mult("FUEL_MISER", 0.8) * _trait_mult("HEAVY_FOOT", 1.25)
+	fuel = clampf(fuel - burn, 0.0, Economy.FUEL_TANK)
+	if fuel <= 0.0:
+		car.set("thrust_scale", 0.25)
+		car.set("sink", 3.0)
+		if not _out_of_fuel_said:
+			_out_of_fuel_said = true
+			state.say(tr("MSG_OUT_OF_FUEL") % Economy.money(Economy.TOW_FEE))
+	else:
+		car.set("sink", 0.0)
+		_out_of_fuel_said = false
+
+
+func _altitude_factor(y: float) -> float:
+	if y < World.SMOG_TOP:
+		return lerpf(Economy.FUEL_SMOG_FACTOR, 1.0, smoothstep(World.SMOG_TOP - 100.0, World.SMOG_TOP, y))
+	return lerpf(1.0, Economy.FUEL_CROWN_FACTOR, smoothstep(World.CROWN_BOTTOM - 150.0, World.CROWN_BOTTOM, y))
+
+
+func _tick_body(delta: float, moving: bool) -> void:
+	var f_rate := Economy.FATIGUE_FLYING if moving else Economy.FATIGUE_IDLE
+	var h := state.hour()
+	if strength == "NIGHT_OWL" and (h >= 20.0 or h < 6.0):
+		f_rate *= 0.6
+	f_rate *= _trait_mult("INSOMNIAC", 1.3)
+	if hunger > 70.0:
+		f_rate *= 1.5
+	fatigue = minf(100.0, fatigue + f_rate * delta)
+	hunger = minf(100.0, hunger + Economy.HUNGER_RATE * _trait_mult("IRON_STOMACH", 0.6) * _trait_mult("BIG_APPETITE", 1.4) * delta)
+	if hunger > 70.0:
+		add_rage(0.3 * delta)
+	if Input.is_action_pressed("breathe"):
+		rage = maxf(0.0, rage - Economy.RAGE_BREATHE * delta)
+	else:
+		rage = maxf(0.0, rage - Economy.RAGE_DECAY * delta)
+
+
+func _crown_toll(delta: float, p: Vector3) -> void:
+	var inside := p.y >= World.CROWN_BOTTOM
+	if inside and not _in_crown:
+		state.say(tr("MSG_CROWN_TOLL") % Economy.money(Economy.CROWN_TOLL_PER_SECOND))
+	_in_crown = inside
+	if inside:
+		state.money -= Economy.CROWN_TOLL_PER_SECOND * delta
+
+
+func _apply_effects(delta: float) -> void:
+	# Fatigue: lag from 60, wobble from 70, micro-sleeps from 80, blackout at 100.
+	var lag := clampf((fatigue - 60.0) / 40.0, 0.0, 1.0) * 0.8
+	var wob := clampf((fatigue - 70.0) / 30.0, 0.0, 1.0) * 0.5
+	wob = maxf(wob, clampf((rage - 60.0) / 40.0, 0.0, 1.0) * 0.4)
+	car.set("input_lag", lag)
+	car.set("wobble", wob)
+	if fatigue > 80.0 and _blink <= 0.0 and randf() < (fatigue - 80.0) / 20.0 * 0.4 * delta:
+		_blink = 0.35   # micro-sleep
+	if fatigue >= 100.0 and _blink <= 0.0:
+		_blink = 3.0
+		fatigue = 92.0   # adrenaline: you come to... for now
+		state.say(tr("MSG_BLACKOUT"))
+	if rage >= 100.0:
+		rage = 70.0
+		car.set("damage", minf(100.0, float(car.get("damage")) + 5.0))
+		state.say(tr("MSG_PUNCH"))
+	_blink = maxf(0.0, _blink - delta)
+	car.set("locked", _blink > 0.0)
+	var breathing := Input.is_action_pressed("breathe")
+	if float(car.get("sink")) <= 0.0:
+		car.set("thrust_scale", 0.3 if breathing else 1.0)
+	# Screen: darker edges when tired, black during blinks, red tint when furious.
+	var dark := clampf((fatigue - 60.0) / 40.0, 0.0, 1.0) * 0.35
+	if _blink > 0.0:
+		dark = 1.0
+	_overlay_dark.color.a = move_toward(_overlay_dark.color.a, dark, delta * 6.0)
+	_overlay_red.color.a = clampf((rage - 50.0) / 50.0, 0.0, 1.0) * 0.22
+
+
+## Fuel pumps, food stalls and sleep pods (and the garage pump at home).
+func _stations(delta: float, p: Vector3, speed: float) -> void:
+	var refuelling := false
+	var slow := speed < 4.0
+	if slow and (car.call("is_at_garage") or _on_station(p, Stations.Type.FUEL)):
+		if fuel < Economy.FUEL_TANK - 0.01:
+			var units := minf(Economy.REFUEL_RATE * delta, Economy.FUEL_TANK - fuel)
+			var cost := units * Economy.FUEL_PRICE
+			if state.spend(cost):
+				fuel += units
+				_refuel_units += units
+				_refuel_cost += cost
+				refuelling = true
+	if not refuelling and _refuel_units > 0.5:
+		state.say(tr("MSG_REFUELED") % [int(_refuel_units), Economy.money(_refuel_cost)])
+		_refuel_units = 0.0
+		_refuel_cost = 0.0
+
+
+## The station under the taxi if it hovers over its pad (within 8 m above it).
+func _station_here(p: Vector3) -> Dictionary:
+	var c := Stations.intersection_of(p)
+	var st := Stations.at(c.x, c.y)
+	if st.is_empty():
+		return {}
+	var sp: Vector3 = st.pos
+	var half := Stations.PAD_SIZE / 2.0 + 1.0
+	if absf(p.x - sp.x) < half and absf(p.z - sp.z) < half and p.y > sp.y and p.y < sp.y + 8.0:
+		return st
+	return {}
+
+
+func _on_station(p: Vector3, type: int) -> bool:
+	var st := _station_here(p)
+	return not st.is_empty() and int(st.type) == type
+
+
+func _actions(_speed: float) -> void:
+	var p := car.global_position
+	var slow := float(car.call("speed_kmh")) < 15.0
+	if Input.is_action_just_pressed("use") and slow and _on_station(p, Stations.Type.FOOD):
+		_eat(_station_here(p))
+	if Input.is_action_just_pressed("sleep") and slow:
+		_sleep()
+	if Input.is_action_just_pressed("tow") and fuel <= 0.0:
+		_tow()
+
+
+func _eat(st: Dictionary) -> void:
+	var price := Stations.meal_price(float((st.pos as Vector3).y))
+	if not state.spend(price):
+		state.say(tr("MSG_NO_MONEY"))
+		return
+	hunger = 0.0
+	rage = maxf(0.0, rage - 10.0)
+	state.say(tr("MSG_ATE") % [StopNames.name_text(st.name_data), Economy.money(price)])
+	state.save_game()
+
+
+func _sleep() -> void:
+	if int(fares.get("stage")) != 0:
+		state.say(tr("MSG_NO_SLEEP_RIDE"))
+		return
+	var p := car.global_position
+	if car.call("is_at_garage") or _on_station(p, Stations.Type.POD):
+		if not car.call("is_at_garage") and not state.spend(Economy.POD_PRICE):
+			state.say(tr("MSG_NO_MONEY"))
+			return
+		fatigue = 0.0
+		hunger = minf(100.0, hunger + 25.0)
+		_blink = 1.5
+		state.say(tr("MSG_SLEPT") % Economy.SLEEP_HOURS)
+		state.advance_minutes(Economy.SLEEP_HOURS * 60.0)
+	else:
+		# A nap in the air: half the rest, and the police may fine you.
+		fatigue *= 1.0 - Economy.NAP_RESTORE
+		hunger = minf(100.0, hunger + 12.0)
+		_blink = 1.2
+		var crown := p.y >= World.CROWN_BOTTOM
+		var chance := Economy.NAP_FINE_CHANCE_CROWN if crown else Economy.NAP_FINE_CHANCE
+		if p.y < World.SMOG_TOP:
+			chance *= 0.4   # police rarely patrol the smog
+		state.advance_minutes(Economy.NAP_HOURS * 60.0)
+		if randf() < chance:
+			var fine := Economy.NAP_FINE_CROWN if crown else Economy.NAP_FINE
+			state.money -= fine
+			add_rage(10.0)
+			state.say(tr("MSG_NAP_FINE") % Economy.money(fine))
+		else:
+			state.say(tr("MSG_NAP_OK") % Economy.NAP_HOURS)
+	state.save_game()
+
+
+func _tow() -> void:
+	state.money -= Economy.TOW_FEE
+	fares.call("abort_ride")
+	car.call("reset_car")
+	_prev_y = car.global_position.y
+	fuel = 25.0
+	state.say(tr("MSG_TOWED") % Economy.money(Economy.TOW_FEE))
+	state.save_game()
+
+
+func _totalled() -> void:
+	state.debt += Economy.TOTALLED_DEBT
+	car.set("damage", 0.0)
+	fares.call("abort_ride")
+	car.call("reset_car")
+	_prev_y = car.global_position.y
+	add_rage(30.0)
+	state.say(tr("MSG_TOTALLED") % Economy.money(Economy.TOTALLED_DEBT))
+	state.save_game()
+
+
+# ---------------------------------------------------------------- used by other systems
+
+func add_rage(amount: float) -> void:
+	rage = minf(100.0, rage + amount * _trait_mult("SHORT_FUSE", 1.6))
+
+
+## Called by Fares after each ride.
+func on_ride_result(stars: int, tip: float) -> void:
+	if tip <= 0.0:
+		add_rage(Economy.RAGE_NO_TIP)
+	if stars <= 2:
+		add_rage(Economy.RAGE_BAD_RATING)
+
+
+## How fast passenger patience drains (rage and traits).
+func patience_multiplier() -> float:
+	var m := 1.0 + clampf((rage - 60.0) / 40.0, 0.0, 1.0) * 0.5
+	return m * _trait_mult("SMOOTH_TALKER", 0.8)
+
+
+func _trait_mult(id: String, value: float) -> float:
+	return value if strength == id or flaw == id else 1.0
+
+
+func gauges_text() -> String:
+	return tr("HUD_NEEDS") % [_bar(fuel), _bar(fatigue), _bar(hunger), _bar(rage)]
+
+
+func _bar(v: float) -> String:
+	var n := clampi(roundi(v / 10.0), 0, 10)
+	return "■".repeat(n) + "·".repeat(10 - n)
+
+
+## Context hints for the HUD.
+func hints() -> Array[String]:
+	var out: Array[String] = []
+	var p := car.global_position
+	var st := _station_here(p)
+	if fuel <= 0.0:
+		out.append(tr("HINT_OUT_OF_FUEL") % Economy.money(Economy.TOW_FEE))
+	if car.call("is_at_garage"):
+		out.append(tr("HINT_GARAGE"))
+	elif not st.is_empty():
+		match int(st.type):
+			Stations.Type.FUEL:
+				out.append(tr("HINT_FUEL") % Economy.money(Economy.FUEL_PRICE * 10.0))
+			Stations.Type.FOOD:
+				out.append(tr("HINT_FOOD") % [StopNames.name_text(st.name_data), Economy.money(Stations.meal_price(p.y))])
+			Stations.Type.POD:
+				out.append(tr("HINT_POD") % Economy.money(Economy.POD_PRICE))
+	if fuel < 25.0 and fuel > 0.0:
+		out.append(_nearest_hint("HINT_LOW_FUEL", Stations.Type.FUEL))
+	if hunger > 70.0:
+		out.append(_nearest_hint("HINT_HUNGRY", Stations.Type.FOOD))
+	if fatigue > 70.0:
+		out.append(tr("HINT_TIRED"))
+	if rage > 70.0:
+		out.append(tr("HINT_FURIOUS"))
+	if _in_crown:
+		out.append(tr("HINT_CROWN_TOLL") % Economy.money(Economy.CROWN_TOLL_PER_SECOND))
+	return out
+
+
+func _nearest_hint(key: String, type: int) -> String:
+	var p := car.global_position
+	var st := Stations.nearest(type, p)
+	if st.is_empty():
+		return tr(key) % [Economy.distance(0.0), World.floor_at(p.y)]
+	var sp: Vector3 = st.pos
+	return tr(key) % [Economy.distance(Vector2(sp.x - p.x, sp.z - p.z).length()), World.floor_at(sp.y)]
+
+
+# ---------------------------------------------------------------- traits picker
+
+func _open_picker() -> void:
+	picking = true
+	state.paused = true
+	car.set("locked", true)
+	_picker.visible = true
+	_refresh_picker()
+
+
+func _refresh_picker() -> void:
+	var lines: Array[String] = [tr("TRAIT_TITLE"), ""]
+	var choosing_flaw := strength != ""
+	lines.append(tr("TRAIT_PICK_FLAW") if choosing_flaw else tr("TRAIT_PICK_STRENGTH"))
+	var list := FLAWS if choosing_flaw else STRENGTHS
+	for i in list.size():
+		lines.append("[%d]  %s — %s" % [i + 1, tr("TRAIT_" + list[i]), tr("TRAIT_" + list[i] + "_DESC")])
+	if choosing_flaw:
+		lines.append("")
+		lines.append(tr("TRAIT_CHOSEN") % tr("TRAIT_" + strength))
+	_picker_label.text = "\n".join(lines)
+
+
+func _handle_picker() -> void:
+	var vs := _picker.get_viewport().get_visible_rect().size
+	_picker.reset_size()
+	_picker.position = (vs - _picker.size) / 2.0
+	for i in 4:
+		if Input.is_action_just_pressed("pick_%d" % (i + 1)):
+			if strength == "":
+				strength = STRENGTHS[i]
+				_refresh_picker()
+			else:
+				flaw = FLAWS[i]
+				picking = false
+				_picker.visible = false
+				state.paused = false
+				car.set("locked", false)
+				state.say(tr("MSG_TRAITS") % [tr("TRAIT_" + strength), tr("TRAIT_" + flaw)])
+				state.save_game()
+			return
+
+
+# ---------------------------------------------------------------- test helper
+
+## `--test-needs`: refuel at a real pump, eat at a real stall, sleep at home, nap in the air,
+## run out of fuel and get towed, total the car. Prints each result.
+func _run_test(delta: float) -> void:
+	_test_time += delta
+	var steps := [0.5, 1.0, 3.5, 4.0, 4.6, 5.0, 5.6, 6.0, 6.6, 7.0, 7.6, 8.2, 8.8, 9.4]
+	if _test_step >= steps.size() or _test_time < float(steps[_test_step]):
+		return
+	var p := car.global_position
+	match _test_step:
+		0:
+			_log("start")
+		1:
+			fuel = 40.0
+			var st := Stations.nearest(Stations.Type.FUEL, p)
+			_park(st.pos + Vector3(0, 3, 0))
+			_log("parked on a fuel pump at floor %d (fuel set to 40)" % World.floor_at(st.pos.y))
+		2:
+			_log("after refuelling")
+		3:
+			hunger = 80.0
+			var st2 := Stations.nearest(Stations.Type.FOOD, p)
+			_park(st2.pos + Vector3(0, 3, 0))
+			_eat(st2)
+		4:
+			_log("after eating")
+		5:
+			fatigue = 90.0
+			car.call("reset_car")
+			_prev_y = car.global_position.y
+			_sleep()
+		6:
+			_log("after sleeping at home")
+		7:
+			fatigue = 80.0
+			_park(Vector3(35, 1300, 35))
+			_sleep()
+		8:
+			_log("after a nap in the Lanes")
+		9:
+			fuel = 0.0
+		10:
+			_log("out of fuel (thrust %.2f, sink %.1f)" % [car.get("thrust_scale"), car.get("sink")])
+			_tow()
+		11:
+			_log("after tow")
+			car.set("damage", 100.0)
+		12:
+			_log("after totalling the car")
+			rage = 100.0
+		13:
+			_log("after rage 100 (damage now %d%%)" % int(car.get("damage")))
+			print("[test] needs test done")
+	_test_step += 1
+
+
+func _park(pos: Vector3) -> void:
+	car.global_position = pos
+	car.velocity = Vector3.ZERO
+	_prev_y = pos.y
+
+
+func _log(what: String) -> void:
+	print("[test] %s: money %s, fuel %.0f, fatigue %.0f, hunger %.0f, rage %.0f, day %d %s" % [
+		what, Economy.money(state.money), fuel, fatigue, hunger, rage, state.day(), state.clock_text()])
+
+
+# ---------------------------------------------------------------- UI and saving
+
+func _build_overlay() -> void:
+	var layer := CanvasLayer.new()
+	layer.layer = 3
+	add_child(layer)
+	_overlay_red = ColorRect.new()
+	_overlay_red.color = Color(0.8, 0.0, 0.0, 0.0)
+	_overlay_red.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_overlay_red.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	layer.add_child(_overlay_red)
+	_overlay_dark = ColorRect.new()
+	_overlay_dark.color = Color(0, 0, 0, 0)
+	_overlay_dark.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_overlay_dark.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	layer.add_child(_overlay_dark)
+
+	var picker_layer := CanvasLayer.new()
+	picker_layer.layer = 4
+	add_child(picker_layer)
+	_picker = PanelContainer.new()
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color(0.04, 0.04, 0.07, 0.95)
+	style.border_color = Color(1.0, 0.8, 0.2)
+	style.set_border_width_all(2)
+	style.set_corner_radius_all(14)
+	style.set_content_margin_all(30)
+	_picker.add_theme_stylebox_override("panel", style)
+	_picker.visible = false
+	picker_layer.add_child(_picker)
+	_picker_label = Label.new()
+	_picker_label.add_theme_font_size_override("font_size", 22)
+	_picker.add_child(_picker_label)
+
+
+func to_dict() -> Dictionary:
+	return {"fuel": fuel, "fatigue": fatigue, "hunger": hunger, "rage": rage,
+		"strength": strength, "flaw": flaw}
+
+
+func _from_dict(d: Dictionary) -> void:
+	fuel = float(d.get("fuel", Economy.FUEL_TANK))
+	fatigue = float(d.get("fatigue", 0.0))
+	hunger = float(d.get("hunger", 0.0))
+	rage = float(d.get("rage", 0.0))
+	strength = str(d.get("strength", STRENGTHS[0]))
+	flaw = str(d.get("flaw", FLAWS[0]))

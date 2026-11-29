@@ -33,7 +33,10 @@ var wait_left := 0.0
 var hold := 0.0
 var offer_timer := 0.0
 
+var needs: Node                     # rage/traits affect patience; rides affect rage
+
 var _rng := RandomNumberGenerator.new()
+var _crown_share := 0.08
 var _marker: Node3D
 var _clear_zones: Array[AABB] = []
 var _test := false
@@ -63,7 +66,7 @@ func target_info() -> Variant:
 
 
 func _physics_process(delta: float) -> void:
-	if state.over:
+	if state.over or state.paused:
 		return
 	offer_timer -= delta
 	if stage == Stage.NONE and (offers.is_empty() or offer_timer <= 0.0):
@@ -83,7 +86,8 @@ func _physics_process(delta: float) -> void:
 				_board()
 		Stage.ON_BOARD:
 			var dmg: float = car.get("damage")
-			patience = maxf(0.0, patience - float(fare.patience_rate) * delta * (1.0 + dmg / 100.0))
+			var mood: float = needs.call("patience_multiplier") if needs else 1.0   # rage, traits
+			patience = maxf(0.0, patience - float(fare.patience_rate) * delta * (1.0 + dmg / 100.0) * mood)
 			if _arrived(fare.dropoff, delta):
 				_complete()
 
@@ -119,9 +123,11 @@ func _make_offers() -> void:
 
 
 func _make_offer() -> Dictionary:
+	_crown_share = Economy.CROWN_PICKUP_SHARE    # rich clients rarely leave the Crown by taxi...
 	var pickup := _find_stop(car.global_position, 1, 4)
 	if pickup.is_empty():
 		return {}
+	_crown_share = Economy.CROWN_DROPOFF_SHARE   # ...but often arrive there
 	var dropoff := _find_stop(pickup.pos, 3, 12)
 	if dropoff.is_empty():
 		return {}
@@ -171,11 +177,11 @@ func _find_stop(origin: Vector3, min_blocks: int, max_blocks: int) -> Dictionary
 
 func _random_height() -> float:
 	var roll := _rng.randf()
-	if roll < 0.3:
+	if roll < _crown_share:
+		return _rng.randf_range(World.CROWN_BOTTOM + 15.0, World.CITY_TOP - 40.0)
+	if roll < _crown_share + 0.3:
 		return _rng.randf_range(150.0, World.SMOG_TOP - 40.0)
-	if roll < 0.92:
-		return _rng.randf_range(World.TRAFFIC_MIN, World.TRAFFIC_MAX)
-	return _rng.randf_range(World.CROWN_BOTTOM + 15.0, World.CITY_TOP - 40.0)
+	return _rng.randf_range(World.TRAFFIC_MIN, World.TRAFFIC_MAX)
 
 
 func _wall_stop(cell: Vector2i) -> Dictionary:
@@ -201,7 +207,7 @@ func _wall_stop(cell: Vector2i) -> Dictionary:
 	var on_avenue := absf(n.x) > 0.5
 	return {"pos": pos, "approach": approach, "ns": on_avenue, "kind": "wall", "normal": n,
 		"wall": c + n * hn + tng * along + Vector3(0, y, 0),
-		"name": StopNames.place(_rng, y), "address": StopNames.address(approach, on_avenue)}
+		"name": StopNames.place(_rng, y), "address": StopNames.address(approach, on_avenue)}   # name = translatable data
 
 
 func _roof_stop(cell: Vector2i) -> Dictionary:
@@ -293,6 +299,18 @@ func _complete() -> void:
 		state.say(tr("MSG_NOT_PAID"))
 	state.earn(pay + tip)
 	state.add_rating(stars)
+	if needs:
+		needs.call("on_ride_result", stars, tip)
+	_finish()
+
+
+## Cancels the current ride (towed away, car totalled). A passenger on board rates you 1 star.
+func abort_ride() -> void:
+	if stage == Stage.NONE:
+		return
+	if stage == Stage.ON_BOARD:
+		state.say(tr("MSG_RIDE_ABORTED"))
+		state.add_rating(1)
 	_finish()
 
 

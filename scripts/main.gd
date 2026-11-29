@@ -14,6 +14,8 @@ const RearViewScript := preload("res://scripts/rear_view.gd")
 const FaresScript := preload("res://scripts/fares.gd")
 const NavigatorScript := preload("res://scripts/navigator.gd")
 const PhoneScript := preload("res://scripts/phone.gd")
+const NeedsScript := preload("res://scripts/needs.gd")
+const ServicesScript := preload("res://scripts/services.gd")
 
 var _car: CharacterBody3D
 var _state: GameState
@@ -88,6 +90,19 @@ func _ready() -> void:
 	fares.set("city", city)
 	add_child(fares)
 
+	var needs: Node = NeedsScript.new()
+	needs.name = "Needs"
+	needs.set("car", car)
+	needs.set("state", _state)
+	needs.set("fares", fares)
+	add_child(needs)
+	fares.set("needs", needs)
+	_state.needs = needs
+
+	var services: Node3D = ServicesScript.new()
+	services.set("target", car)
+	add_child(services)
+
 	var navigator: Node3D = NavigatorScript.new()
 	navigator.set("car", car)
 	navigator.set("fares", fares)
@@ -98,6 +113,7 @@ func _ready() -> void:
 	_hud.set("state", _state)
 	_hud.set("fares", fares)
 	_hud.set("navigator", navigator)
+	_hud.set("needs", needs)
 	add_child(_hud)
 
 	var mirror: CanvasLayer = RearViewScript.new()
@@ -147,7 +163,7 @@ func _garage(_delta: float) -> void:
 	var cost := ceilf(dmg) * Economy.REPAIR_PER_PERCENT
 	if _state.money >= cost:
 		_hud.set("garage_hint", tr("HUD_REPAIR") % Economy.money(cost))
-		if Input.is_action_just_pressed("repair") and _state.spend(cost):
+		if Input.is_action_just_pressed("use") and _state.spend(cost):
 			_car.call("repair")
 			_state.say(tr("MSG_REPAIRED") % Economy.money(cost))
 			_state.save_game()

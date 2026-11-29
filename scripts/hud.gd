@@ -6,6 +6,7 @@ var car: CharacterBody3D
 var state: GameState
 var fares: Node
 var navigator: Node
+var needs: Node
 var garage_hint := ""                # set by main when the taxi is at the garage
 
 var _status: Label
@@ -65,18 +66,26 @@ func _process(_delta: float) -> void:
 		tr("HUD_FLIGHT") % [car.call("speed_kmh"), World.floor_at(y), tr("LAYER_" + World.layer_name(y).to_upper()),
 			car.call("heading_name"), car.get("damage")],
 	]
+	if needs:
+		lines.append(needs.call("gauges_text"))
+	if state.debt > 0.0:
+		lines.append(tr("HUD_DEBT") % [Economy.money(state.debt), Economy.money(Economy.DEBT_INSTALMENT)])
 	if state.strikes > 0:
 		lines.append(tr("HUD_STRIKES") % [state.strikes, Economy.MAX_STRIKES])
 	if car.call("at_ceiling"):
 		lines.append(tr("HUD_CEILING"))
 	if garage_hint != "":
 		lines.append(garage_hint)
+	if needs:
+		for h in needs.call("hints"):
+			lines.append(h)
 	lines.append(tr("HUD_HELP_HINT"))
 	_status.text = "\n".join(lines)
+	_status.reset_size()
 
 	_help.visible = _show_help
-	_help.text = tr("HUD_HELP_1") + "\n" + tr("HUD_HELP_2")
-	_help.position = Vector2(20, 190)
+	_help.text = tr("HUD_HELP_1") + "\n" + tr("HUD_HELP_2") + "\n" + tr("HUD_HELP_3")
+	_help.position = Vector2(20, _status.position.y + _status.size.y + 10.0)
 
 	# Ride info sits in the right column, under the rear-view mirror inset.
 	_ride.text = _ride_text()

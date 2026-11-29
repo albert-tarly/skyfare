@@ -8,11 +8,22 @@ Design docs, roadmap and decisions live in Notion under **Taxi 2049**.
 1. Open Godot 4.7, choose **Import**, pick this folder's `project.godot`.
 2. Press **F5** (Run Project).
 
-## How to play (M2)
+## How to play (M3)
 
 Every morning at 06:00 the car lease ($600) is taken from your money. Miss it three days in a row
 and you're fired. Take rides from the Hailr app, keep passengers happy (fly fast, don't crash) for
-pay, tips and stars. Keep your rating above 3.5. Save $100,000 to retire to the beach.
+pay, tips and stars. Keep your rating above 3.5. Save $100,000 (minus any debt) to retire to the beach.
+
+Look after yourself and the car:
+- **Fuel** burns faster the higher you fly and when climbing. Hover still on a blue **FUEL** pump
+  (or at your garage) to refuel. Empty tank: the car sinks; press T for a tow home ($300).
+- **Fatigue** makes the controls lag and wobble, then you micro-sleep and black out. Sleep (Z) at
+  home for free, in purple **SLEEP PODS** ($50), or nap anywhere (police may fine you).
+- **Hunger** speeds up fatigue and rage. Eat (G) at orange food stalls (cheap in the smog, pricey up top).
+- **Rage** (no tips, bad ratings, crashes) makes passengers impatient; hold V to breathe.
+- The **Crown** charges an airspace toll per second. A **totalled** car adds $10,000 to your debt,
+  paid off $500 each morning with the lease.
+At the start you pick one strength and one flaw for your driver.
 The game autosaves every morning, after each ride and when you quit.
 
 ## Controls
@@ -27,7 +38,11 @@ The game autosaves every morning, after each ride and when you quit.
 | Sonar ping | R | Y |
 | Phone (ride offers) | Tab | D-pad up |
 | Accept ride 1 / 2 / 3 | 1 / 2 / 3 | D-pad left / down / right |
-| Repair (at the garage) | G | B |
+| Use: repair at the garage, eat at a food stall | G | B |
+| Sleep (home / pods) or nap | Z | Right shoulder |
+| Breathe (calm down) | hold V | Left shoulder |
+| Tow (when out of fuel) | T | Left stick click |
+| Pick trait 1-4 (new game) | 1-4 | D-pad |
 | Mirror layout (inset / split / off) | M | X |
 | Controls help | F1 | |
 | Language (EN / UK / RU) | F2 | |
@@ -42,6 +57,9 @@ The game autosaves every morning, after each ride and when you quit.
 - `scripts/economy.gd`: all money and balance numbers in one place
 - `scripts/game_state.gd`: money, clock, lease, rating, win/lose, save/load
 - `scripts/fares.gd`: ride offers, pickup/drop-off, passenger patience, pay and rating
+- `scripts/needs.gd`: fuel, fatigue, hunger, rage, traits, sleep/naps, eating, tow, totalled car, Crown toll
+- `scripts/stations.gd` + `scripts/services.gd`: fuel pumps, food stalls, sleep pods (placement / visuals)
+- `scripts/stop_names.gd`: translated stop names and street addresses
 - `scripts/phone.gd`: Hailr app UI
 - `scripts/navigator.gd`: route line to the current pickup/drop-off
 - `scripts/world.gd`: world scale and layer heights (smog, Lanes, Crown)
@@ -69,3 +87,8 @@ Pass after `--`, e.g. `godot --path . -- --new-game --test-fare`:
 - `--test-fare`: accept rides and teleport through pickup/drop-off automatically
 - `--fast-clock=200`: run the game clock 200× faster
 - `--lang=uk`: start in Ukrainian (`en`, `uk`, `ru`)
+- `--auto-traits`: skip the trait picker (also implied by the other test flags)
+- `--test-needs`: refuel, eat, sleep, nap, run out of fuel, tow and total the car automatically
+
+Economy simulator: `godot --headless --path . --script res://tools/econ_sim.gd` prints net income
+per day and days to the goal for several driving strategies, using the numbers in `economy.gd`.

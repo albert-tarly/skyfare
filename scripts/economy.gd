@@ -23,6 +23,49 @@ const RATING_MIN_RIDES := 10         # no firing for rating before this many rid
 const RATING_WINDOW := 20            # rating = average of the last N rides
 
 const REPAIR_PER_PERCENT := 30
+const TOTALLED_DEBT := 10000         # 100% damage: car written off, this is added to your debt
+const DEBT_INSTALMENT := 500         # debt is paid off with the morning lease, this much per day
+
+# Fuel (tank = 100 units). Burn per second = (idle + speed share) x altitude factor, plus climbing.
+const FUEL_TANK := 100.0
+const FUEL_PRICE := 1.2              # per unit: a full tank is ~$120
+const FUEL_IDLE := 0.03              # units/s just hovering
+const FUEL_AT_MAX_SPEED := 0.28      # extra units/s at full (unboosted) speed
+const FUEL_BOOST := 1.6              # boosting multiplies the speed part
+const FUEL_PER_CLIMB_M := 0.004      # climbing 1,000 m costs 4 units
+const FUEL_REGEN_PER_DESCENT_M := 0.001
+const FUEL_SMOG_FACTOR := 0.8        # cheap down below...
+const FUEL_CROWN_FACTOR := 1.8       # ...expensive up top (thin air, emission rules)
+const REFUEL_RATE := 25.0            # units per second at a pump
+const TOW_FEE := 300                 # out of fuel: tow home with a little fuel
+const CROWN_TOLL_PER_SECOND := 1.0   # Crown airspace toll (Sky-Tier Permit comes later)
+
+# Needs, per real second (a day is 15 real minutes). 0 = fine, 100 = critical.
+const FATIGUE_FLYING := 0.16         # ~10 minutes of flying to exhaustion
+const FATIGUE_IDLE := 0.07
+const HUNGER_RATE := 0.12            # ~14 minutes from full to starving
+const RAGE_DECAY := 0.35
+const RAGE_BREATHE := 9.0            # holding "breathe"
+const RAGE_NO_TIP := 10.0
+const RAGE_BAD_RATING := 15.0
+const RAGE_CRASH := 6.0
+
+# Rest and food
+const SLEEP_HOURS := 8
+const NAP_HOURS := 4
+const NAP_RESTORE := 0.5             # a nap removes half of the fatigue
+const POD_PRICE := 50
+const NAP_FINE := 200
+const NAP_FINE_CHANCE := 0.25
+const NAP_FINE_CROWN := 400
+const NAP_FINE_CHANCE_CROWN := 0.6
+const MEAL_SMOG := 15
+const MEAL_LANES := 30
+const MEAL_CROWN := 60
+
+# Ride offers: share of pickups / drop-offs in the Crown (rich clients mostly arrive, rarely leave).
+const CROWN_PICKUP_SHARE := 0.03
+const CROWN_DROPOFF_SHARE := 0.12
 const OFFER_REFRESH := 40.0          # seconds between new sets of ride offers
 const PICKUP_WAIT_EXTRA := 45.0      # seconds a passenger waits on top of the expected travel time
 

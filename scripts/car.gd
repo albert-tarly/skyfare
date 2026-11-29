@@ -20,6 +20,16 @@ signal crashed(strength: float)
 @export var max_altitude := World.CEILING
 
 var damage := 0.0                    # 0..100 %
+
+# Set by Needs (fuel, fatigue, rage):
+var thrust_scale := 1.0              # engine power (out of fuel = weak)
+var sink := 0.0                      # forced descent, m/s (out of fuel)
+var locked := false                  # blackout: no control, the car drifts
+var input_lag := 0.0                 # 0..1, controls react sluggishly
+var wobble := 0.0                    # 0..1, random drift
+
+var _in := Vector3.ZERO              # smoothed (throttle, strafe, lift)
+var _t := 0.0
 var _yaw_rate := 0.0
 var _target_yaw := 0.0
 var _last_hit_msec := -1000
@@ -43,16 +53,31 @@ func _physics_process(delta: float) -> void:
 	if Input.is_action_just_pressed("reset_car"):
 		reset_car()
 
-	var throttle := Input.get_action_strength("throttle") - Input.get_action_strength("brake")
-	var strafe := Input.get_action_strength("strafe_right") - Input.get_action_strength("strafe_left")
-	var lift := Input.get_action_strength("climb") - Input.get_action_strength("descend")
-	var boosting := Input.is_action_pressed("boost") and (throttle > 0.0 or absf(lift) > 0.0)
+	var raw_throttle := Input.get_action_strength("throttle") - Input.get_action_strength("brake")
+	var raw_strafe := Input.get_action_strength("strafe_right") - Input.get_action_strength("strafe_left")
+	var raw_lift := Input.get_action_strength("climb") - Input.get_action_strength("descend")
+	if locked:
+		raw_throttle = 0.0
+		raw_strafe = 0.0
+		raw_lift = 0.0
+	# Input lag when tired / furious: controls follow the keys sluggishly.
+	var follow := 1.0 - exp(-lerpf(40.0, 3.0, input_lag) * delta)
+	_in = _in.lerp(Vector3(raw_throttle, raw_strafe, raw_lift), follow)
+	var throttle := _in.x
+	var strafe := _in.y
+	var lift := _in.z
+	# Wobble: slow random drift sideways and up/down.
+	if wobble > 0.0:
+		_t += delta
+		strafe += sin(_t * 1.7) * sin(_t * 0.43) * wobble
+		lift += sin(_t * 1.1 + 2.0) * wobble * 0.5
+	var boosting := Input.is_action_pressed("boost") and not locked and (throttle > 0.0 or absf(lift) > 0.0)
 
 	var yaw_step := 0.0
 	if grid_turning:
-		if Input.is_action_just_pressed("yaw_left"):
+		if Input.is_action_just_pressed("yaw_left") and not locked:
 			_target_yaw += PI / 2.0
-		if Input.is_action_just_pressed("yaw_right"):
+		if Input.is_action_just_pressed("yaw_right") and not locked:
 			_target_yaw -= PI / 2.0
 		var diff := wrapf(_target_yaw - rotation.y, -PI, PI)
 		yaw_step = diff * (1.0 - exp(-turn_sharpness * delta))
@@ -68,17 +93,20 @@ func _physics_process(delta: float) -> void:
 	var forward := -global_transform.basis.z
 	var right := global_transform.basis.x
 	var mult := boost_multiplier if boosting else 1.0
-	# Sideways (Q/E) is handled on its own so it reacts quickly; forward and vertical keep their weight.
 	# Sideways (Q/E) and up/down react quickly on their own; forward keeps its weight.
 	var lateral := velocity.dot(right)
 	var vertical := velocity.y
 	var flat := velocity - right * lateral
 	flat.y = 0.0
-	var target := forward * throttle * max_speed * mult
-	var rate := acceleration if target.length() > flat.length() else braking
-	flat = flat.move_toward(target, rate * delta)
-	lateral = move_toward(lateral, strafe * strafe_speed, strafe_acceleration * delta)
-	vertical = move_toward(vertical, lift * climb_speed * mult, vertical_acceleration * delta)
+	if not locked:   # blacked out: the car just drifts on
+		var target := forward * throttle * max_speed * mult * thrust_scale
+		var rate := acceleration if target.length() > flat.length() else braking
+		flat = flat.move_toward(target, rate * delta)
+	lateral = move_toward(lateral, strafe * strafe_speed * thrust_scale, strafe_acceleration * delta)
+	var climb_target := lift * climb_speed * mult * thrust_scale - sink
+	if sink > 0.0:
+		climb_target = minf(climb_target, -sink)   # out of fuel: you can't climb, you sink
+	vertical = move_toward(vertical, climb_target, vertical_acceleration * delta)
 	velocity = flat + right * lateral + Vector3.UP * vertical
 
 	var before := velocity
@@ -100,6 +128,12 @@ func reset_car() -> void:
 	velocity = Vector3.ZERO
 	_yaw_rate = 0.0
 	_target_yaw = rotation.y
+	_in = Vector3.ZERO
+
+
+func is_at_garage() -> bool:
+	var p := global_position
+	return absf(p.x) < 15.0 and p.z > 13.0 and p.z < World.HOME_PAD_Z + 8.0 and absf(p.y - World.HOME_PAD_Y) < 6.0
 
 
 func speed_kmh() -> float:

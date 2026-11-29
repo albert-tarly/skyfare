@@ -10,7 +10,11 @@ const SAVE_PATH := "user://save.json"
 const LOCALES := ["en", "uk", "ru"]
 
 var car: Node
+var needs: Node                      # set by main; saved with the game
+var loaded: Dictionary = {}          # raw save data (Needs reads its part from here)
+var paused := false                  # e.g. while choosing traits: the clock stops
 var money := float(Economy.START_MONEY)
+var debt := 0.0                      # e.g. a totalled car; paid off with the morning lease
 var total_minutes := 0.0             # in-game minutes since day 1, 06:00
 var strikes := 0                     # missed lease payments in a row
 var ratings: Array[float] = []
@@ -39,16 +43,22 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
-	if over:
+	if over or paused:
 		return
+	advance_minutes(delta * time_scale * Economy.GAME_MINUTES_PER_SECOND)
+
+
+## Moves the clock forward (also used for sleeping); charges the lease for every new morning.
+func advance_minutes(minutes: float) -> void:
 	var before := day()
-	total_minutes += delta * time_scale * Economy.GAME_MINUTES_PER_SECOND
-	if day() > before:
-		_charge_lease()
+	total_minutes += minutes
+	for d in range(before + 1, day() + 1):
+		_charge_lease(d)
 		if over:
 			return
-		if day() == 8:
+		if d == 8:
 			say(tr("MSG_WEEK"))
+	if day() > before:
 		save_game()
 
 
@@ -76,7 +86,7 @@ func rating() -> float:
 
 func earn(amount: float) -> void:
 	money += amount
-	if money >= Economy.GOAL:
+	if money - debt >= Economy.GOAL:
 		_end(tr("END_WIN_TITLE"), tr("END_WIN_TEXT") % [Economy.money(money), day()])
 
 
@@ -114,16 +124,20 @@ func new_game() -> void:
 	get_tree().reload_current_scene()
 
 
-func _charge_lease() -> void:
-	money -= Economy.LEASE
+func _charge_lease(for_day := -1) -> void:
+	var d := day() if for_day < 0 else for_day
+	var instalment := minf(debt, Economy.DEBT_INSTALMENT)   # a totalled car is paid off bit by bit
+	debt -= instalment
+	var due := Economy.LEASE + instalment
+	money -= due
 	if money < 0.0:
 		strikes += 1
-		say(tr("MSG_LEASE_MISSED") % [day(), strikes, Economy.MAX_STRIKES])
+		say(tr("MSG_LEASE_MISSED") % [d, strikes, Economy.MAX_STRIKES])
 		if strikes >= Economy.MAX_STRIKES:
 			_end(tr("END_FIRED_TITLE"), tr("END_FIRED_LEASE"))
 	else:
 		strikes = 0
-		say(tr("MSG_LEASE_PAID") % [day(), Economy.money(Economy.LEASE)])
+		say(tr("MSG_LEASE_PAID") % [d, Economy.money(due)])
 
 
 func _end(title: String, text: String) -> void:
@@ -142,12 +156,14 @@ func save_game() -> void:
 	var data := {
 		"version": 1,
 		"money": money,
+		"debt": debt,
 		"total_minutes": total_minutes,
 		"strikes": strikes,
 		"ratings": ratings,
 		"rides": rides,
 		"locale": locale,
 		"damage": car.get("damage") if car else 0.0,
+		"needs": needs.call("to_dict") if needs else loaded.get("needs", {}),
 	}
 	var f := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
 	if f:
@@ -164,7 +180,9 @@ func load_game() -> bool:
 	if typeof(data) != TYPE_DICTIONARY:
 		return false
 	var d: Dictionary = data
+	loaded = d
 	money = float(d.get("money", Economy.START_MONEY))
+	debt = float(d.get("debt", 0.0))
 	total_minutes = float(d.get("total_minutes", 0.0))
 	strikes = int(d.get("strikes", 0))
 	rides = int(d.get("rides", 0))

@@ -74,7 +74,9 @@ static func generate(cell: Vector2i, kind: int, keep_clear: Array[AABB], skip_ce
 	var data := CellData.new()
 	data.cell = cell
 	data.kind = kind
-	data.keep_clear = keep_clear
+	var zones: Array[AABB] = keep_clear.duplicate()
+	zones.append_array(Stations.zones_for_cell(cell))   # no obstacles in service stations
+	data.keep_clear = zones
 	if cell in skip_cells:
 		return data
 	var t := tower_spec(cell)
@@ -135,6 +137,9 @@ static func _details(data: CellData, t: Dictionary) -> void:
 		_crossing(data, t, rng.randf_range(12.0, World.SMOG_TOP - 12.0))
 	for i in rng.randi_range(8, 12):
 		_hanging_cable(data, t)
+	# Floors 1-20: a chaotic rubble landscape, so the bottom is no shortcut.
+	for i in rng.randi_range(35, 55):
+		_rubble(data, t)
 	# Above the smog: a few lane-safe protrusions.
 	for i in rng.randi_range(2, 4):
 		_face_obstacle(data, t, rng.randf_range(World.SMOG_TOP + 5.0, h - 8.0), false)
@@ -314,6 +319,52 @@ static func _crossing(data: CellData, t: Dictionary, y: float) -> void:
 					var seg := p - prev
 					data.box(Transform3D(_basis_along(seg), (p + prev) / 2.0), Vector3(seg.length() + 0.6, 1.2, 2.0), mat)
 				prev = p
+
+
+const RUBBLE_TOP := 70.0   # floors 1-20
+
+
+## One piece of ground-level wreckage somewhere in this block (streets included), randomly tilted.
+static func _rubble(data: CellData, t: Dictionary) -> void:
+	var rng := data.rng
+	var c: Vector3 = t.centre
+	var half := World.BLOCK / 2.0
+	var p := c + Vector3(rng.randf_range(-half, half), 0.0, rng.randf_range(-half, half))
+	var mats := ["rust", "metal", t.wall, "rust", "warning"]
+	var mat: String = mats[rng.randi() % mats.size()]
+	match rng.randi() % 6:
+		0:  # debris mound: a cluster of half-buried chunks
+			for k in rng.randi_range(3, 6):
+				var s := Vector3(rng.randf_range(6, 20), rng.randf_range(4, 14), rng.randf_range(6, 20))
+				var off := Vector3(rng.randf_range(-8, 8), rng.randf_range(0, 6), rng.randf_range(-8, 8))
+				data.box(Transform3D(_random_basis(rng), p + off), s, mat)
+		1:  # fallen beam / girder at a steep or shallow angle
+			var length := rng.randf_range(30.0, 70.0)
+			var b := Basis(Vector3.UP, rng.randf() * TAU) * Basis(Vector3.RIGHT, rng.randf_range(-0.7, 0.7))
+			data.box(Transform3D(b, p + Vector3(0, rng.randf_range(5.0, RUBBLE_TOP - 10.0), 0)),
+				Vector3(1.6, 1.6, length), "rust")
+		2:  # leaning slab
+			var b2 := Basis(Vector3.UP, rng.randf() * TAU) * Basis(Vector3.RIGHT, rng.randf_range(0.3, 1.2))
+			data.box(Transform3D(b2, p + Vector3(0, rng.randf_range(4.0, 25.0), 0)),
+				Vector3(rng.randf_range(10, 25), 0.8, rng.randf_range(8, 18)), mat)
+		3:  # broken pillar stump
+			var h := rng.randf_range(10.0, RUBBLE_TOP)
+			var w := rng.randf_range(2.0, 5.0)
+			var tilt := Basis(Vector3.UP, rng.randf() * TAU) * Basis(Vector3.RIGHT, rng.randf_range(-0.25, 0.25))
+			data.box(Transform3D(tilt, p + Vector3(0, h / 2.0, 0)), Vector3(w, h, w), t.wall)
+		4:  # pile of wrecked cars
+			for k in rng.randi_range(2, 6):
+				var off2 := Vector3(rng.randf_range(-4, 4), 1.0 + k * 1.3, rng.randf_range(-4, 4))
+				data.box(Transform3D(_random_basis(rng), p + off2), Vector3(2.4, 1.4, 4.8), mat)
+		_:  # tangle of pipes at random angles
+			var centre := p + Vector3(0, rng.randf_range(8.0, RUBBLE_TOP - 8.0), 0)
+			for k in rng.randi_range(3, 6):
+				data.box(Transform3D(_random_basis(rng), centre + Vector3(rng.randf_range(-5, 5), rng.randf_range(-5, 5), rng.randf_range(-5, 5))),
+					Vector3(0.9, 0.9, rng.randf_range(12.0, 30.0)), "rust")
+
+
+static func _random_basis(rng: RandomNumberGenerator) -> Basis:
+	return Basis.from_euler(Vector3(rng.randf() * TAU, rng.randf() * TAU, rng.randf() * TAU))
 
 
 ## Long vertical cable hanging from high up into the street, so diving isn't safe either.

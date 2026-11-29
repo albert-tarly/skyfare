@@ -20,7 +20,10 @@ Read this file first; open only the scripts the task needs (see the map below) t
 
 - Script errors: `& $g --headless --path . --quit-after 240` (after adding a class_name or editing the CSV, run `--import` first)
 - Ride loop: `& $g --headless --path . --quit-after 1500 -- --new-game --test-fare` -> check `[game]` lines
-- Days/lease/firing: `... -- --new-game --fast-clock=1000` (headless frames run faster than real time)
+- Days/lease/firing: `... -- --new-game --fast-clock=1000 --auto-traits` (headless frames run faster than real time)
+- Needs: `& $g --path . --quit-after 700 -- --new-game --test-needs` -> `[test]` lines (refuel, eat, sleep, nap, tow, totalled)
+- Balance: `& $g --headless --path . --script res://tools/econ_sim.gd` (net/day, days to goal per strategy)
+- New games open a trait picker that pauses the game; any test flag (or `--auto-traits`) skips it.
 - Lag: `& $g --path . --quit-after 900 -- --new-game --autopilot --perf --spawn-y=1300` (16.7 ms = 60 fps; first 2 s is startup)
 - Screenshots: `& $g --path . --write-movie <scratchpad>\x\f.png --fixed-fps 30 --quit-after 100 -- <flags>`, then Read a few frames
 - Other flags: `--spawn-y=<m>` (smog <1050, Lanes 1050-1925, Crown above), `--lang=en|uk|ru`
@@ -38,7 +41,9 @@ Read this file first; open only the scripts the task needs (see the map below) t
 | economy.gd | `Economy`: ALL balance numbers + money/distance formatting |
 | game_state.gd | `GameState`: money, clock, lease, strikes, rating, win/lose, save/load, language |
 | fares.gd | Ride offers, stops (wall pad / roof / air), patience, pay/tips/stars, markers, --test-fare |
-| stop_names.gd | `StopNames`: stop names (by layer), tower names, grid street addresses |
+| stop_names.gd | `StopNames`: EN/UK/RU name tables (by layer, owners+shops, towers, food), grid street addresses |
+| needs.gd | Fuel (altitude burn, climb cost), fatigue/hunger/rage + effects on car and screen, traits picker, sleep/nap/eat/tow, totalled car, Crown toll, --test-needs |
+| stations.gd / services.gd | `Stations`: PURE placement of fuel/food/pod stations at intersections (CityGen keeps them clear) / their visuals |
 | navigator.gd | Route line, flowing arrowheads, guide arrow, `hint()` text |
 | phone.gd / hud.gd | Hailr app UI / HUD, ride panel, toasts, help, end screen |
 | car.gd | Hover-car controller (90° grid turns), damage, passenger seat, `set_passenger`, `repair` |
@@ -82,13 +87,14 @@ For small updates use `update_content` / `insert_content`; the pages use `<b>` f
 
 ## Status (update this when a milestone closes)
 
-- Done: M0 setup, M1 flight feel, M2 core loop (Hailr offers, wall/roof/air stops with names and
-  addresses, patience/pay/tips/rating, $600 daily lease, 3 strikes or rating <3.5 -> fired, $100k win,
-  day/night, save/load, EN/UK/RU, repairs), sonar, dense smog obstacles, traffic, neon sign names.
-- Waiting on owner: M2 playtest ("survive 7 days"), Ukrainian proofreading, balance feedback
-  (Crown fares ~$800-1000 may be too generous).
-- Next (M3): fuel + altitude economy (climb cost, burn by height, Crown fee, hard ceiling done),
-  fatigue/hunger/rage, sleep at home / pods / street-nap fines, food stalls, totalled car (+$10k debt),
-  trait picker, economy simulator. Later: M4 smog extras (sonar damage/upgrades, old-city landmarks),
-  M5 passenger archetypes, police, upgrades, Crown permit; M6 story arcs; M7 art/audio; M8 Steam page.
-- Known gaps: no suburbs yet; AI cars pass through each other; wrecked car still flies.
+- Done: M0 setup, M1 flight feel, M2 core loop (Hailr offers, wall/roof/air stops with translated names
+  and addresses, patience/pay/tips/rating, $600 daily lease, 3 strikes or rating <3.5 -> fired, $100k
+  win, day/night, save/load, EN/UK/RU, repairs), sonar, dense smog obstacles, rubble on floors 1-20,
+  traffic, neon sign names, night windows. M3 built (needs playtest): fuel + altitude economy, fatigue/
+  hunger/rage, stations, sleep/naps, tow, totalled car as debt, traits, economy simulator.
+- Waiting on owner: M3 playtest, Ukrainian proofreading, balance decisions. Simulator says: avoiding the
+  smog is the best strategy (x1.5 pay < x1.6 slower), nobody gets fired, goal takes 38-67 days.
+- Next: balance pass, then M4 smog extras (sonar damage/upgrades, old-city landmarks), M5 passenger
+  archetypes, police, upgrades, Crown permit; M6 story arcs; M7 art/audio; M8 Steam page.
+- Known gaps: no suburbs yet; AI cars pass through each other; station signs and neon brand signs stay
+  in English (in-world signage).
