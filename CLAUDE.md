@@ -60,7 +60,7 @@ Read this file first; open only the scripts the task needs (see the map below) t
 | city_streamer.gd | Runs CityGen on WorkerThreadPool, builds merged meshes/collision/Label3D, keep-clear zones |
 | traffic.gd | 6 vehicle types, varied heights/offsets, turns at intersections (AnimatableBody3D, layer 2) |
 | atmosphere.gd | Sky, sun, day/night from the game clock, smog fog by player height |
-| sonar.gd + shaders/sonar_pass.gdshader | `Sonar`: red ring via global shader params + next_pass overlay |
+| sonar.gd + shaders/sonar_pass.gdshader | `Sonar`: red ring via global shader params + next_pass overlay. `car.sonar_health` (hard crashes knock it down, garage repair fixes it): <70 % shorter reach + patchy ring (`sonar_range`/`sonar_glitch` globals), <30 % misfires, 0 = offline |
 | shaders/tower_wall.gdshader | Tower wall material with procedural night windows (global `city_night`, set in atmosphere.gd) |
 | rear_view.gd, chase_camera.gd, input_setup.gd | Mirror (M; shown flipped like a real mirror, places the mirror-only driver so a slice of his face shows at the left edge, crack overlay), chase cam with wall collision, all key/pad bindings |
 | car_fx.gd | `CarFx` (child of the car): sparks on contact, soot/scratch Decals (cull mask = taxi layer 2), partition crack at 50 %, blood decals at 75 %. Render layers: 4 = driver (mirror only), 8 = passenger |

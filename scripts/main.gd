@@ -87,6 +87,7 @@ func _ready() -> void:
 	var sonar: Node = SonarScript.new()
 	sonar.name = "Sonar"
 	sonar.set("car", car)
+	sonar.set("state", _state)
 	add_child(sonar)
 
 	var fares: Node3D = FaresScript.new()
@@ -183,10 +184,12 @@ func _process(delta: float) -> void:
 func _garage(_delta: float) -> void:
 	var at_garage := World.at_home_garage(_car.global_position) and float(_car.call("speed_kmh")) < 15.0
 	var dmg: float = _car.get("damage")
-	if not at_garage or dmg < 1.0:
+	var sonar_loss := 100.0 - float(_car.get("sonar_health"))
+	if not at_garage or (dmg < 1.0 and sonar_loss < 1.0):
 		_hud.set("garage_hint", "")
 		return
-	var cost := ceilf(dmg) * Economy.REPAIR_PER_PERCENT
+	# One repair fixes the body and the sonar.
+	var cost := ceilf(dmg) * Economy.REPAIR_PER_PERCENT + ceilf(sonar_loss) * Economy.SONAR_REPAIR_PER_PERCENT
 	if _state.money >= cost:
 		_hud.set("garage_hint", tr("HUD_REPAIR") % Economy.money(cost))
 		if Input.is_action_just_pressed("use") and _state.spend(cost):

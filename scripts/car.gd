@@ -22,6 +22,7 @@ const USE_MODELS := Models.ENABLED
 @export var max_altitude := World.CEILING
 
 var damage := 0.0                    # 0..100 %
+var sonar_health := 100.0            # 0 = sonar broken (see Sonar); knocked down by hard crashes
 var mirror_y := 0.95                 # rear-view camera height inside the cab
 var plate := ""                      # rear number plate text (Plates); a new car gets a new one
 var scripted := false                # a cut-in scene moves the car: no physics, no input
@@ -226,6 +227,8 @@ func _check_impacts(before: Vector3) -> void:
 		if impact > 6.0 and now - _last_hit_msec >= 250:
 			damage = minf(100.0, damage + (impact - 6.0) * 1.2)
 			var strength := clampf(impact / 40.0, 0.1, 1.0)
+			if strength >= Economy.SONAR_HIT_MIN:
+				sonar_health = maxf(0.0, sonar_health - Economy.SONAR_HIT * strength)
 			_last_hit_msec = now
 			_last_spark_msec = now
 			fx.contact(hit.get_position(), n, before, strength, true)
@@ -388,6 +391,7 @@ func set_passenger(on: bool, shirt := Color.WHITE, skin := Color(0.85, 0.65, 0.5
 
 func repair() -> void:
 	damage = 0.0
+	sonar_health = 100.0
 	if fx:
 		fx.clear()
 

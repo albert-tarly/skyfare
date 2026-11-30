@@ -171,6 +171,7 @@ func save_game() -> void:
 		"rides": rides,
 		"locale": locale,
 		"damage": car.get("damage") if car else 0.0,
+		"sonar": car.get("sonar_health") if car else 100.0,
 		"plate": car.get("plate") if car else "",
 		"needs": needs.call("to_dict") if needs else loaded.get("needs", {}),
 	}
@@ -201,6 +202,7 @@ func load_game() -> bool:
 		ratings.append(float(r))
 	if car:
 		car.set("damage", float(d.get("damage", 0.0)))
+		car.set("sonar_health", float(d.get("sonar", 100.0)))
 		if str(d.get("plate", "")) != "":
 			car.call("set_plate", str(d.plate))
 	return true

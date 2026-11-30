@@ -75,9 +75,17 @@ func _process(_delta: float) -> void:
 		tr("HUD_FLIGHT") % [car.call("speed_kmh"), World.floor_at(y), tr("LAYER_" + World.layer_name(y).to_upper()),
 			car.call("heading_name"), car.get("damage")],
 	]
-	var gauges := lines.size()
+	var raw: Array[int] = []   # lines that are already BBCode
 	if needs:
+		raw.append(lines.size())
 		lines.append(needs.call("gauges_text"))
+	var sonar := float(car.get("sonar_health"))
+	if sonar < 99.5:
+		var band := Sonar.band_of(sonar)
+		var key: String = ["HUD_SONAR", "HUD_SONAR", "HUD_SONAR_FAILING", "HUD_SONAR_OFFLINE"][band]
+		raw.append(lines.size())
+		lines.append("[color=%s]%s[/color]" % ["#ff4a3d" if band >= 2 else "#ffd84a",
+			(tr(key) % roundi(sonar)).replace("[", "[lb]")])
 	if state.debt > 0.0:
 		lines.append(tr("HUD_DEBT") % [Economy.money(state.debt), Economy.money(Economy.DEBT_INSTALMENT)])
 	if state.strikes > 0:
@@ -90,8 +98,8 @@ func _process(_delta: float) -> void:
 		for h in needs.call("hints"):
 			lines.append(h)
 	lines.append(tr("HUD_HELP_HINT"))
-	for i in lines.size():   # plain text everywhere but the gauges: no stray "[" read as BBCode
-		if not (needs and i == gauges):
+	for i in lines.size():   # plain text everywhere else: no stray "[" read as BBCode
+		if not i in raw:
 			lines[i] = lines[i].replace("[", "[lb]")
 	var text := "\n".join(lines)
 	if text != _status.text:

@@ -23,6 +23,11 @@ const RATING_MIN_RIDES := 10         # no firing for rating before this many rid
 const RATING_WINDOW := 20            # rating = average of the last N rides
 
 const REPAIR_PER_PERCENT := 30
+# Sonar (health 0..100): a hard hit (crash strength >= SONAR_HIT_MIN) knocks off SONAR_HIT x strength,
+# so a 20 m/s smash costs ~20 %. Fixed at the garage together with the body.
+const SONAR_HIT_MIN := 0.25
+const SONAR_HIT := 40.0
+const SONAR_REPAIR_PER_PERCENT := 6   # dead sonar = $600 (a day's lease)
 const TOTALLED_DEBT := 10000         # 100% damage: car written off, this is added to your debt
 const DEBT_INSTALMENT := 500         # debt is paid off with the morning lease, this much per day
 
