@@ -38,8 +38,8 @@ const CRASH_FADE_AT := 4.2
 const CRASH_SWAP_AT := 5.0
 const CRASH_END := 5.8
 const LEAVE_WAIT := 0.5                   # leaving a garage: pause, float out, settle
-const LEAVE_TIME := 2.4
-const LEAVE_END := 3.5
+const LEAVE_TIME := 3.2
+const LEAVE_END := 4.2
 
 var car: CharacterBody3D
 var state: GameState
@@ -284,8 +284,9 @@ func _board_person() -> void:
 		# and pulls it shut on the way, letting go once it's closed.
 		var u := _phase("slide", SLIDE_TIME)
 		_door_pose(1.0, u)
-		_car_door(1.0 - _ease(clampf((u - 0.45) / 0.4, 0.0, 1.0)))
-		var w := _ease(clampf((u - 0.25) / 0.2, 0.0, 1.0)) * (1.0 - _ease(clampf((u - 0.85) / 0.15, 0.0, 1.0)))
+		# The door only swings in once the knees are past the sill (long legs used to poke through it).
+		_car_door(1.0 - _ease(clampf((u - 0.62) / 0.33, 0.0, 1.0)))
+		var w := _ease(clampf((u - 0.4) / 0.2, 0.0, 1.0)) * (1.0 - _ease(clampf((u - 0.92) / 0.08, 0.0, 1.0)))
 		_arms(0.0, w, _inner_grip())
 	elif _t >= float(_times.sit):
 		_door_pose(_ease(_phase("sit", SIT_TIME)), 0.0)
@@ -562,7 +563,7 @@ func _door_pose(sit: float, slide: float) -> void:
 	var consts: Dictionary = car.get_script().get_script_constant_map()
 	var seat_scale := float(consts.PASSENGER_SCALE)
 	var s := _ease(slide)                                  # turning round, ducking, leaning back
-	var h := _ease(clampf(slide / 0.75, 0.0, 1.0))         # across the seat, shrinking to the cab size
+	var h := _ease(clampf(slide / 0.6, 0.0, 1.0))          # across the seat, shrinking to the cab size
 	var duck := lerpf(sit * 0.3, 0.0, s) + sin(PI * s) * 0.7
 	_anim = "pose"
 	Models.pose(_person, sit, duck, lerpf(1.0, 0.3, s), "Idle_Neutral", float(consts.PASSENGER_RECLINE) * s * s)
@@ -720,11 +721,13 @@ func play_leave_garage(inside: Transform3D, outside: Transform3D, fade_in: bool,
 
 
 func _leave_frame() -> void:
-	var g := _ease(clampf((_t - LEAVE_WAIT) / LEAVE_TIME, 0.0, 1.0))
+	var r := clampf((_t - LEAVE_WAIT) / LEAVE_TIME, 0.0, 1.0)
+	# Two moves, like a driver would do it: straight out of the garage mouth and stop, then a
+	# sideways strafe over to the street centre (only a short overlap so it doesn't jerk).
+	var g := _ease(clampf(r / 0.55, 0.0, 1.0))
 	var xf := _from.interpolate_with(_to, g)
-	# Straight out of the garage mouth first, then drift over to the street centre.
-	xf.origin.z = lerpf(_from.origin.z, _to.origin.z, _ease(clampf((g - 0.3) / 0.7, 0.0, 1.0)))
-	xf.origin.y += sin(_t * 2.4) * 0.12 * g   # hovering
+	xf.origin.z = lerpf(_from.origin.z, _to.origin.z, _ease(clampf((r - 0.5) / 0.5, 0.0, 1.0)))
+	xf.origin.y += sin(_t * 2.4) * 0.12 * r   # hovering
 	car.global_transform = xf
 	_look = _look.lerp(car.global_position, 0.08)
 	_place_cam(_cam.global_position)

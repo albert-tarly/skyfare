@@ -329,13 +329,31 @@ func _trait_mult(id: String, value: float) -> float:
 	return value if strength == id or flaw == id else 1.0
 
 
+## BBCode for the HUD's RichTextLabel: each bar turns yellow where its effects start and red where
+## they get dangerous (same thresholds as _apply_effects / hints).
 func gauges_text() -> String:
-	return tr("HUD_NEEDS") % [_bar(fuel), _bar(fatigue), _bar(hunger), _bar(rage)]
+	return tr("HUD_NEEDS").replace("[", "[lb]") % [
+		_bar(fuel, _level(100.0 - fuel, 75.0, 90.0)),
+		_bar(fatigue, _level(fatigue, 60.0, 80.0)),
+		_bar(hunger, _level(hunger, 70.0, 85.0)),
+		_bar(rage, _level(rage, 60.0, 80.0)),
+	]
 
 
-func _bar(v: float) -> String:
+## 0 fine, 1 warning, 2 danger.
+static func _level(v: float, warn: float, danger: float) -> int:
+	return 2 if v >= danger else (1 if v >= warn else 0)
+
+
+func _bar(v: float, level := 0) -> String:
 	var n := clampi(roundi(v / 10.0), 0, 10)
-	return "■".repeat(n) + "·".repeat(10 - n)
+	var s := "■".repeat(n) + "·".repeat(10 - n)
+	match level:
+		1:
+			return "[color=#ffd84a]" + s + "[/color]"
+		2:
+			return "[color=#ff4a3d]" + s + "[/color]"
+	return s
 
 
 ## Context hints for the HUD.

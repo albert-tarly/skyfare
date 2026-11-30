@@ -9,7 +9,7 @@ var navigator: Node
 var needs: Node
 var garage_hint := ""                # set by main when the taxi is at the garage
 
-var _status: Label
+var _status: RichTextLabel            # BBCode: the needs gauges are coloured
 var _ride: Label
 var _toasts: Label
 var _help: Label
@@ -20,7 +20,16 @@ var _show_help := false
 
 
 func _ready() -> void:
-	_status = _label(20)
+	_status = RichTextLabel.new()
+	_status.bbcode_enabled = true
+	_status.fit_content = true
+	_status.autowrap_mode = TextServer.AUTOWRAP_OFF
+	_status.scroll_active = false
+	_status.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_status.add_theme_font_size_override("normal_font_size", 20)
+	_status.add_theme_color_override("font_outline_color", Color.BLACK)
+	_status.add_theme_constant_override("outline_size", 6)
+	add_child(_status)
 	_status.position = Vector2(20, 16)
 	_ride = _label(20)
 	_toasts = _label(20)
@@ -66,6 +75,7 @@ func _process(_delta: float) -> void:
 		tr("HUD_FLIGHT") % [car.call("speed_kmh"), World.floor_at(y), tr("LAYER_" + World.layer_name(y).to_upper()),
 			car.call("heading_name"), car.get("damage")],
 	]
+	var gauges := lines.size()
 	if needs:
 		lines.append(needs.call("gauges_text"))
 	if state.debt > 0.0:
@@ -80,8 +90,13 @@ func _process(_delta: float) -> void:
 		for h in needs.call("hints"):
 			lines.append(h)
 	lines.append(tr("HUD_HELP_HINT"))
-	_status.text = "\n".join(lines)
-	_status.reset_size()
+	for i in lines.size():   # plain text everywhere but the gauges: no stray "[" read as BBCode
+		if not (needs and i == gauges):
+			lines[i] = lines[i].replace("[", "[lb]")
+	var text := "\n".join(lines)
+	if text != _status.text:
+		_status.text = text
+		_status.reset_size()
 
 	_help.visible = _show_help
 	_help.text = tr("HUD_HELP_1") + "\n" + tr("HUD_HELP_2") + "\n" + tr("HUD_HELP_3")

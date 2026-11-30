@@ -52,7 +52,7 @@ Read this file first; open only the scripts the task needs (see the map below) t
 | fares.gd | Ride offers, stops (wall pad / roof / air), patience, pay/tips/stars, markers, --test-fare |
 | stop_names.gd | `StopNames`: EN/UK/RU name tables (by layer, owners+shops, towers, food), grid street addresses |
 | needs.gd | Fuel (altitude burn, climb cost), fatigue/hunger/rage + effects on car and screen, traits picker, sleep/nap/eat/tow, totalled car, Crown toll, --test-needs |
-| stations.gd / services.gd | `Stations`: PURE placement of fuel/food/pod stations at intersections (CityGen keeps them clear) / their visuals |
+| stations.gd / services.gd | `Stations`: PURE placement of fuel/food/pod stations at intersections (CityGen keeps them clear) / their visuals: filling station (canopy, pumps, totem), noodle bar (kiosk, awning, lanterns), capsule hostel (pod wall, booth); building on the pad's back half, front half open to land, random quarter turn, details hidden past 400 m |
 | navigator.gd | Route line, flowing arrowheads, guide arrow, `hint()` text; H = route home with no ride (orange beam at the garage mouth, off on arrival or when a ride starts, `home_text()` for the HUD) |
 | phone.gd / hud.gd | Hailr app UI / HUD, ride panel, toasts, help, end screen |
 | car.gd | Hover-car controller (90° grid turns), damage, passenger seat, `set_passenger`, `repair` |

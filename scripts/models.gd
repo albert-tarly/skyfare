@@ -387,7 +387,9 @@ static func give_phone(person_node: Node3D, hand_turns: Dictionary, hand := "R")
 	var screen_up := Vector3(0, 1, -0.2).normalized()         # up, a little back towards the face (rig faces +Z)
 	var along := (Vector3.BACK - screen_up * screen_up.dot(Vector3.BACK)).normalized()
 	var want := Basis(along.cross(screen_up), along, screen_up)   # x, y (long side), z (screen)
-	var palm := wrist.origin.lerp(finger.origin, 0.5) + screen_up * 0.02
+	# Out towards the fingers and up on top of the palm (centred at the half-way point, its back end
+	# sank into the forearm).
+	var palm := wrist.origin.lerp(finger.origin, 0.85) + screen_up * 0.035
 	phone.transform = wrist.affine_inverse() * Transform3D(want, palm)
 	var case := MeshInstance3D.new()
 	var cm := BoxMesh.new()
