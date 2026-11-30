@@ -35,7 +35,7 @@ class CellData:
 	var kind: int
 	var surfaces := {}                      # material key -> Accum
 	var faces := PackedVector3Array()       # collision triangles
-	var labels: Array = []                  # [Transform3D, text, pixel_size] for sign text
+	var labels: Array = []                  # [Transform3D, brand data (StopNames.brand), width, height]
 	var keep_clear: Array[AABB] = []
 	var rng := RandomNumberGenerator.new()
 
@@ -228,15 +228,20 @@ static func _face_obstacle(data: CellData, t: Dictionary, y: float, smog: bool) 
 			data.box(Transform3D(rot, fp + n * arm - Vector3(0, 3.0, 0)), Vector3(4.0, 5.0, 4.0), "rust")
 
 
-## Sign text that fits a `width` x `height` panel. Most signs above the smog get text; few in the
-## smog (you can't see them there anyway, and it keeps the label count low).
+## A sign panel (`width` x `height`) that gets a brand name. Most signs above the smog get text; few
+## in the smog (you can't see them there anyway, and it keeps the label count low). The name is
+## stored as data (StopNames.brand_text) and written out by CityStreamer in the current language.
 static func _label(data: CellData, xform: Transform3D, width: float, height: float, smog: bool) -> void:
 	var rng := data.rng
 	if rng.randf() > (0.12 if smog else 0.9):
 		return
-	var text := brand(rng)
+	data.labels.append([xform, StopNames.brand(rng), width, height])
+
+
+## Text and Label3D pixel size that fit `text` on a `width` x `height` panel: one line, or one word
+## per line, whichever gives bigger letters.
+static func fit_label(text: String, width: float, height: float) -> Array:
 	# Label3D at font size 64: a character is ~0.62 x 1.25 (line height) of the font size in pixels.
-	# Try one line and one word per line; use whichever gives bigger letters.
 	var one_line := minf(height * 0.6 / 64.0, width * 0.9 / (text.length() * 0.62 * 64.0))
 	var words := text.split(" ")
 	var longest := 0
@@ -244,27 +249,8 @@ static func _label(data: CellData, xform: Transform3D, width: float, height: flo
 		longest = maxi(longest, w.length())
 	var stacked := minf(height * 0.8 / (words.size() * 1.25 * 64.0), width * 0.9 / (longest * 0.62 * 64.0))
 	if words.size() > 1 and stacked > one_line:
-		data.labels.append([xform, "\n".join(words), stacked])
-	else:
-		data.labels.append([xform, text, one_line])
-
-
-const BRAND_FIRST := ["NEO", "ULTRA", "HYPER", "LUCKY", "GOLDEN", "RED", "ZEN", "OMNI", "SKY", "CLOUD",
-	"NEON", "ATOM", "PIXEL", "NOVA", "ORBIT", "QUANTA", "VELVET", "MIDNIGHT", "IRON", "CHROME",
-	"JADE", "TIGER", "PHOENIX", "SPARK", "VOLT", "ECHO", "MOON", "STAR", "DRAGON", "TURBO"]
-const BRAND_SECOND := ["NOODLES", "DUMPLINGS", "PHARMA", "LOANS", "SUSHI", "KARAOKE", "CLINIC", "MOTEL",
-	"PAWN", "REPAIR", "IMPLANTS", "TEA", "FILTERS", "AIR", "SYNTHS", "PARTS", "RAMEN", "BURGERS",
-	"PODS", "DATA", "OPTICS", "TATTOO", "BAR", "ARCADE", "DINER", "CREDIT", "TOWING", "FITNESS"]
-const BRAND_FIXED := ["MAMA LINH'S NOODLES", "OLD WU'S DUMPLINGS", "BIOLATTICE", "HAILR",
-	"FIVE STARS ONLY", "SMOGBUSTER", "OPEN 25 HOURS", "SYNTH-O-MATIC", "CAPSULE HOTEL", "BREATHE+",
-	"FLOOR 600 CLUB", "NO PARKING", "VACANCY", "HOT RAMEN", "KARAOKE", "PAWN", "LUCKY 7", "24/7"]
-
-
-## A made-up shop or company name for a sign.
-static func brand(rng: RandomNumberGenerator) -> String:
-	if rng.randf() < 0.3:
-		return BRAND_FIXED[rng.randi() % BRAND_FIXED.size()]
-	return BRAND_FIRST[rng.randi() % BRAND_FIRST.size()] + " " + BRAND_SECOND[rng.randi() % BRAND_SECOND.size()]
+		return ["\n".join(words), stacked]
+	return [text, one_line]
 
 
 static func _scaffold(data: CellData, rot: Basis, fp: Vector3, n: Vector3, tng: Vector3) -> void:

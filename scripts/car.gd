@@ -27,6 +27,9 @@ var plate := ""                      # rear number plate text (Plates); a new ca
 var scripted := false                # a cut-in scene moves the car: no physics, no input
 var driver: Node3D                   # the driver, seen only in the mirror (placed by rear_view.gd)
 var fx: CarFx                        # sparks, stains, cracks, blood
+## How the people inside lean (radians; see _update_sway).
+var lean := Vector2.ZERO
+var doors: Array[Node3D] = []        # rear door pivots [right, left] (TaxiDoors.open to swing them)
 
 # Set by Needs (fuel, fatigue, rage):
 var thrust_scale := 1.0              # engine power (out of fuel = weak)
@@ -47,6 +50,18 @@ var _spawn: Transform3D
 var _shirt_mat: StandardMaterial3D
 var _skin_mat: StandardMaterial3D
 var _passenger_parts: Array = []
+var _prev_vel := Vector3.ZERO
+var _lean_vel := Vector2.ZERO
+
+const LEAN_PER_ACCEL := 0.008        # rad of lean per m/s² of acceleration
+const LEAN_UPRIGHT := 0.8            # share of the body's bank/pitch they lean against
+const LEAN_MAX := 0.32
+const PASSENGER_RECLINE := 0.4       # leaning back against the backrest
+const DRIVER_RECLINE := 0.25
+const PASSENGER_SCALE := 0.72                         # people are small next to the cab; 0.72 sits right on the bench
+## Feet origin of the seated passenger: hips on the cushion (TaxiInterior bench), far enough forward
+## that the head stays under the roof (behind z ~0.9 it slopes down into the rear window).
+const PASSENGER_SEAT := Vector3(0.37, -0.75, 0.92)
 
 
 func _ready() -> void:
@@ -65,6 +80,7 @@ func _ready() -> void:
 
 
 func _physics_process(delta: float) -> void:
+	_update_sway(delta)
 	if scripted:
 		return
 	if Input.is_action_just_pressed("reset_car"):
@@ -151,7 +167,10 @@ func place(xf: Transform3D) -> void:
 	_yaw_rate = 0.0
 	_target_yaw = rotation.y
 	_in = Vector3.ZERO
+	_prev_vel = Vector3.ZERO
 	_body.transform = Transform3D.IDENTITY
+	for d in doors:
+		TaxiDoors.open(d, 0.0)
 
 
 ## The leasing company's replacement after a total loss: no damage, new plate, at their depot.
@@ -224,6 +243,33 @@ func _tilt_body(throttle: float, strafe: float, lift: float, delta: float) -> vo
 	var pitch := -throttle * 0.07 + lift * 0.12
 	_body.rotation.z = lerpf(_body.rotation.z, roll, t)
 	_body.rotation.x = lerpf(_body.rotation.x, pitch, t)
+
+
+## How the people in the cab lean (radians, relative to the car; x: torso towards the car's right,
+## y: towards the back). Two parts, on a damped spring so they overshoot a little and settle:
+## - staying upright: when the body banks or pitches, they tip the other way (LEAN_UPRIGHT of it);
+## - inertia: speeding up pushes the torso back, braking forward, strafes and corners outwards.
+##   The world-space velocity change includes the turn (velocity is rotated with the car).
+## Applied through the skeleton (Models.pose `lean`): the torso tips at the hips, the knees stay
+## put and the shins swing the other way; nobody slides on the seat.
+func _update_sway(delta: float) -> void:
+	var target := Vector2.ZERO
+	if not scripted:
+		var acc := global_transform.basis.inverse() * ((velocity - _prev_vel) / maxf(delta, 0.001))
+		target = Vector2(_body.rotation.z, -_body.rotation.x) * LEAN_UPRIGHT \
+			- Vector2(acc.x, acc.z) * LEAN_PER_ACCEL
+		target = target.limit_length(LEAN_MAX)
+	_prev_vel = velocity
+	_lean_vel += ((target - lean) * 70.0 - _lean_vel * 10.0) * delta
+	lean += _lean_vel * delta
+	lean = lean.limit_length(LEAN_MAX * 1.3)
+	var p := passenger()
+	if p:
+		# Leaning back is stopped by the backrest; forward is free.
+		Models.pose(p, 1.0, 0.0, 0.3, "Idle_Neutral", PASSENGER_RECLINE, Vector2(lean.x, minf(lean.y, 0.04)))
+	if driver:
+		# He holds the wheel and braces; his head is right at the mirror, so a little goes a long way.
+		Models.pose(driver, 1.0, 0.0, 0.3, "Idle_Neutral", DRIVER_RECLINE, lean * 0.15)
 
 
 func _build_collider() -> void:
@@ -300,6 +346,7 @@ func _build_passenger() -> void:
 	if USE_MODELS:
 		# Back cabin for the mirror (taxi_interior.gd); the person model is made in set_passenger.
 		TaxiInterior.build(_body, _body.get_node("Model"))
+		doors = TaxiDoors.build(_body, [_body.get_node("Model"), _body.get_node("CabShell"), _body.get_node("CabGlass")])
 		set_passenger(false)
 		return
 	_add_part(Vector3(1.8, 0.25, 0.6), Vector3(0, 0.45, 1.15), seat)       # seat cushion
@@ -325,11 +372,12 @@ func set_passenger(on: bool, shirt := Color.WHITE, skin := Color(0.85, 0.65, 0.5
 		if on:
 			# Same character as the one who waited at the pickup (picked from the fare's shirt colour).
 			var p := Models.person(Models.pick_for(shirt), "Idle")
-			p.scale = Vector3.ONE * 0.6
-			p.position = Vector3(0.37, -0.56, 1.04)   # hips on the seat, legs hidden in the bench
+			p.scale = Vector3.ONE * PASSENGER_SCALE
+			p.position = PASSENGER_SEAT   # seated: hips on the cushion, feet on the floor, facing forward
 			for mi in p.find_children("*", "MeshInstance3D", true, false):
 				(mi as MeshInstance3D).layers = 1 | CarFx.LAYER_PASSENGER   # blood decals hit only them
 			_body.add_child(p)
+			Models.pose(p, 1.0, 0.0, 0.3, "Idle_Neutral", PASSENGER_RECLINE)
 			_passenger_parts = [p]
 		return
 	_shirt_mat.albedo_color = shirt
@@ -355,6 +403,12 @@ func _build_driver() -> void:
 		(mi as MeshInstance3D).layers = CarFx.LAYER_DRIVER
 		(mi as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_body.add_child(driver)
+	# Seated at the wheel. rear_view.gd frames his eye using where the head is when standing (the
+	# measured cut) and when seated, still; the lean then moves the head within the frame.
+	Models.pose(driver, 0.0)
+	driver.set_meta("head_standing", driver.get_meta("head"))
+	Models.pose(driver, 1.0, 0.0, 0.3, "Idle_Neutral", DRIVER_RECLINE)
+	driver.set_meta("head_seated", driver.get_meta("head"))
 
 
 ## Rear number plate under the boot (render layer 2: hidden from the mirror, which sits inside).

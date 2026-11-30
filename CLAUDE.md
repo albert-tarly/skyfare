@@ -66,8 +66,9 @@ Read this file first; open only the scripts the task needs (see the map below) t
 | car_fx.gd | `CarFx` (child of the car): sparks on contact, soot/scratch Decals (cull mask = taxi layer 2), partition crack at 50 %, blood decals at 75 %. Render layers: 4 = driver (mirror only), 8 = passenger |
 | cutscenes.gd | Cut-ins (game paused, car `scripted`, HUD/mirror/phone/navigator hidden, Enter skips): electric stairs board/alight through a building doorway with a sliding door (Fares builds it: wall stops, rooftop huts), leaving a garage, scenes chained via `_pending`, totalled car sinking slowly in flames (fixed camera, scene fades to black) -> `car.new_car()` at the leasing depot (Needs) |
 | plates.gd | `Plates`: punny/random number plates; new car = new plate (saved) |
-| models.gd | `Models` (vice-look experiment, switch `Models.ENABLED`): Quaternius cars/buses/trucks on hover pads, animated people, paints |
-| taxi_interior.gd + shaders/cab_inner.gdshader | `TaxiInterior`: mirror-view back cabin; walls = shrunk inside-out copy of the taxi body (measured cab: roof 0.66, sills 0.23) |
+| models.gd | `Models` (vice-look experiment, switch `Models.ENABLED`): Quaternius cars/buses/trucks on hover pads, animated people, paints; `pose()` = procedural bone pose (sit/duck/recline/lean, call every frame OK), `hold()` = arm/head holds over any animation (bone_tweak.gd, a SkeletonModifier3D), `mirrored()` = same turns for the other side, `arm_ik()` = TwoBoneIK3D hand-to-target (handrail, door edge), `give_phone()` |
+| taxi_interior.gd + shaders/cab_inner.gdshader | `TaxiInterior`: mirror-view back cabin; walls = shrunk inside-out copy of the taxi body (measured cab: roof 0.66, sills 0.23), smoked tinted glass in the windows |
+| taxi_doors.gd | `TaxiDoors`: rear doors clipped out of the taxi mesh + cab lining + glass (outline z 0.22..0.8, y -0.42..0.6, side x 0.95), hinged at the front; `car.doors`, `TaxiDoors.open(pivot, 0..1)` |
 
 Text: `i18n/strings.csv` (keys, en, uk, ru). Assets licence log: `LICENSES.md`. Player docs: `README.md`.
 
@@ -112,8 +113,8 @@ For small updates use `update_content` / `insert_content`; the pages use `<b>` f
 - Feel pass (built, needs playtest): driver's face slice in a flipped mirror, damage look (sparks,
   soot/scratches, cracks at 50 %, blood at 75 %), stairs board/alight cut-ins, burning crash cut-in +
   Fly-By-Night Leasing depot (floor 400, north face of the home tower), punny number plates.
-- Waiting on owner: M3 + feel-pass playtest, Ukrainian proofreading.
+- Waiting on owner: M3 + feel-pass playtest, cab lean (car.lean: bones, torso tips at the hips against the body's bank + inertia, knees stay; mirror camera fixed to the tilting body), boarding with door/phone/handrail, translated neon signs, Ukrainian proofreading.
 - Next: M4 smog extras (sonar damage/upgrades, old-city landmarks), M5 passenger
   archetypes, police, upgrades, Crown permit; M6 story arcs; M7 art/audio; M8 Steam page.
-- Known gaps: no suburbs yet; AI cars pass through each other; station signs and neon brand signs stay
-  in English (in-world signage).
+- Known gaps: no suburbs yet; AI cars pass through each other. Neon signs are brand data
+  (StopNames.brand / brand_text) written out by CityStreamer and rewritten on F2.

@@ -63,6 +63,9 @@ func _physics_process(delta: float) -> void:
 	if not target:
 		return
 	var p := target.global_position
+	# Vertical range is measured from the nearest traffic height: high in the Crown (or deep in the
+	# smog) every car is far below/above the player, and must not be respawned every frame.
+	p.y = clampf(p.y, World.TRAFFIC_MIN, World.TRAFFIC_MAX)
 	for car in _cars:
 		var node: AnimatableBody3D = car.node
 		var dir: Vector3 = car.dir

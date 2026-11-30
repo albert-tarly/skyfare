@@ -105,6 +105,59 @@ const TOWER_SECOND := [
 ]
 const AIR_KEYS := ["STOP_AIR_PLATFORM", "STOP_AIR_BUOY", "STOP_AIR_SKYSTOP"]
 
+# Neon sign brands (CityGen signs): a made-up name + a trade, or a fixed slogan. EN / UK / RU.
+# Cyrillic signs read "TRADE «NAME»", so the names are nouns that don't need to agree in gender.
+const BRAND_FIRST := [
+	["NEO", "ULTRA", "HYPER", "LUCKY", "GOLDEN", "RED", "ZEN", "OMNI", "SKY", "CLOUD",
+	"NEON", "ATOM", "PIXEL", "NOVA", "ORBIT", "QUANTA", "VELVET", "MIDNIGHT", "IRON", "CHROME",
+	"JADE", "TIGER", "PHOENIX", "SPARK", "VOLT", "ECHO", "MOON", "STAR", "DRAGON", "TURBO"],
+	["НЕО", "УЛЬТРА", "ГІПЕР", "ФОРТУНА", "ЗОЛОТО", "РУБІН", "ДЗЕН", "ОМНІ", "НЕБО", "ХМАРА",
+	"НЕОН", "АТОМ", "ПІКСЕЛЬ", "НОВА", "ОРБІТА", "КВАНТ", "ОКСАМИТ", "ПІВНІЧ", "ЗАЛІЗО", "ХРОМ",
+	"НЕФРИТ", "ТИГР", "ФЕНІКС", "ІСКРА", "ВОЛЬТ", "ЕХО", "МІСЯЦЬ", "ЗІРКА", "ДРАКОН", "ТУРБО"],
+	["НЕО", "УЛЬТРА", "ГИПЕР", "ФОРТУНА", "ЗОЛОТО", "РУБИН", "ДЗЕН", "ОМНИ", "НЕБО", "ОБЛАКО",
+	"НЕОН", "АТОМ", "ПИКСЕЛЬ", "НОВА", "ОРБИТА", "КВАНТ", "БАРХАТ", "ПОЛНОЧЬ", "ЖЕЛЕЗО", "ХРОМ",
+	"НЕФРИТ", "ТИГР", "ФЕНИКС", "ИСКРА", "ВОЛЬТ", "ЭХО", "ЛУНА", "ЗВЕЗДА", "ДРАКОН", "ТУРБО"],
+]
+const BRAND_SECOND := [
+	["NOODLES", "DUMPLINGS", "PHARMA", "LOANS", "SUSHI", "KARAOKE", "CLINIC", "MOTEL",
+	"PAWN", "REPAIR", "IMPLANTS", "TEA", "FILTERS", "AIR", "SYNTHS", "PARTS", "RAMEN", "BURGERS",
+	"PODS", "DATA", "OPTICS", "TATTOO", "BAR", "ARCADE", "DINER", "CREDIT", "TOWING", "FITNESS"],
+	["ЛОКШИНА", "ВАРЕНИКИ", "ФАРМА", "ПОЗИКИ", "СУШІ", "КАРАОКЕ", "КЛІНІКА", "МОТЕЛЬ",
+	"ЛОМБАРД", "РЕМОНТ", "ІМПЛАНТИ", "ЧАЙ", "ФІЛЬТРИ", "ПОВІТРЯ", "СИНТИ", "ЗАПЧАСТИНИ", "РАМЕН", "БУРГЕРИ",
+	"КАПСУЛИ", "ДАНІ", "ОПТИКА", "ТАТУ", "БАР", "АРКАДА", "ЗАКУСОЧНА", "КРЕДИТ", "ЕВАКУАТОР", "ФІТНЕС"],
+	["ЛАПША", "ПЕЛЬМЕНИ", "ФАРМА", "ЗАЙМЫ", "СУШИ", "КАРАОКЕ", "КЛИНИКА", "МОТЕЛЬ",
+	"ЛОМБАРД", "РЕМОНТ", "ИМПЛАНТЫ", "ЧАЙ", "ФИЛЬТРЫ", "ВОЗДУХ", "СИНТЫ", "ЗАПЧАСТИ", "РАМЕН", "БУРГЕРЫ",
+	"КАПСУЛЫ", "ДАННЫЕ", "ОПТИКА", "ТАТУ", "БАР", "АРКАДА", "ЗАКУСОЧНАЯ", "КРЕДИТ", "ЭВАКУАТОР", "ФИТНЕС"],
+]
+const BRAND_FIXED := [
+	["MAMA LINH'S NOODLES", "OLD WU'S DUMPLINGS", "BIOLATTICE", "HAILR",
+	"FIVE STARS ONLY", "SMOGBUSTER", "OPEN 25 HOURS", "SYNTH-O-MATIC", "CAPSULE HOTEL", "BREATHE+",
+	"FLOOR 600 CLUB", "NO PARKING", "VACANCY", "HOT RAMEN", "KARAOKE", "PAWN", "LUCKY 7", "24/7"],
+	["ЛОКШИНА МАМИ ЛІНЬ", "ВАРЕНИКИ СТАРОГО ВУ", "БІОЛАТИС", "HAILR",
+	"ТІЛЬКИ П'ЯТЬ ЗІРОК", "СМОГОБОРЕЦЬ", "ВІДЧИНЕНО 25 ГОДИН", "СИНТ-О-МАТ", "КАПСУЛЬНИЙ ГОТЕЛЬ", "ДИХАЙ+",
+	"КЛУБ 600-ГО ПОВЕРХУ", "НЕ ПАРКУВАТИСЯ", "Є МІСЦЯ", "ГАРЯЧИЙ РАМЕН", "КАРАОКЕ", "ЛОМБАРД", "ЩАСЛИВА 7", "24/7"],
+	["ЛАПША МАМЫ ЛИНЬ", "ПЕЛЬМЕНИ СТАРОГО ВУ", "БИОЛАТИС", "HAILR",
+	"ТОЛЬКО ПЯТЬ ЗВЁЗД", "СМОГОБОРЕЦ", "ОТКРЫТО 25 ЧАСОВ", "СИНТ-О-МАТ", "КАПСУЛЬНЫЙ ОТЕЛЬ", "ДЫШИ+",
+	"КЛУБ 600-ГО ЭТАЖА", "НЕ ПАРКОВАТЬСЯ", "ЕСТЬ МЕСТА", "ГОРЯЧИЙ РАМЕН", "КАРАОКЕ", "ЛОМБАРД", "СЧАСТЛИВАЯ 7", "24/7"],
+]
+
+
+## Brand data for a neon sign: (0, slogan, 0) or (1, name, trade). Thread-safe (CityGen).
+static func brand(rng: RandomNumberGenerator) -> Vector3i:
+	if rng.randf() < 0.3:
+		return Vector3i(0, rng.randi() % BRAND_FIXED[0].size(), 0)
+	return Vector3i(1, rng.randi() % BRAND_FIRST[0].size(), rng.randi() % BRAND_SECOND[0].size())
+
+
+## Sign text for brand data, in the current language.
+static func brand_text(bd: Vector3i) -> String:
+	var l := _lang()
+	if bd.x == 0:
+		return BRAND_FIXED[l][bd.y]
+	var first: String = BRAND_FIRST[l][bd.y]
+	var second: String = BRAND_SECOND[l][bd.z]
+	return first + " " + second if l == 0 else second + " «" + first + "»"
+
 
 ## 0 = English, 1 = Ukrainian, 2 = Russian.
 static func _lang() -> int:

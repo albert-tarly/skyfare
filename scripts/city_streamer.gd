@@ -27,6 +27,23 @@ class Job:
 	var data: CityGen.CellData
 
 
+const SIGN_GROUP := "neon_sign"
+
+
+## Neon sign text in the current language, sized to its panel.
+static func _write_sign(label: Label3D) -> void:
+	var panel: Vector2 = label.get_meta("panel")
+	var fit := CityGen.fit_label(StopNames.brand_text(label.get_meta("brand")), panel.x, panel.y)
+	label.text = fit[0]
+	label.pixel_size = fit[1]
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_TRANSLATION_CHANGED and is_inside_tree():
+		for label in get_tree().get_nodes_in_group(SIGN_GROUP):
+			_write_sign(label as Label3D)
+
+
 func _ready() -> void:
 	var wall_shader: Shader = load("res://shaders/tower_wall.gdshader")
 	for i in 5:
@@ -197,9 +214,12 @@ func _instantiate(data: CityGen.CellData) -> void:
 		root.add_child(body)
 	for l in data.labels:
 		var label := Label3D.new()
-		label.text = l[1]
+		label.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED   # we write the text ourselves
+		label.set_meta("brand", l[1])
+		label.set_meta("panel", Vector2(l[2], l[3]))
+		label.add_to_group(SIGN_GROUP)
+		_write_sign(label)
 		label.font_size = 64
-		label.pixel_size = l[2]
 		label.outline_size = 14
 		label.modulate = Color(1.0, 1.0, 0.95)
 		label.outline_modulate = Color(0.05, 0.02, 0.08)

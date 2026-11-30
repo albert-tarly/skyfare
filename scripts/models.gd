@@ -210,51 +210,85 @@ static func person(pick: int, anim := "Idle") -> Node3D:
 	return holder
 
 
-## Switches a person() to another looping animation ("Walk", "Idle", "Run"...).
+## Switches a person() to another looping animation ("Walk", "Idle", "Run"...). Ends a pose() hold.
 static func play(person_node: Node3D, anim: String) -> void:
 	var ap := person_node.find_child("AnimationPlayer", true, false) as AnimationPlayer
 	if ap and ap.has_animation(anim):
-		person_node.remove_meta("base_pose")   # leave a pose() hold, the animation takes over again
 		ap.get_animation(anim).loop_mode = Animation.LOOP_LINEAR
 		ap.play(anim, 0.2)
 
 
-## Holds a person() in a procedural pose, built on one still frame of `base_anim`
-## (feet side by side for "Idle_Neutral"):
-## - `sit` 0..1: hips and knees bend to sitting, the back and head lean forward;
-##   the feet rise by SIT_DROP * sit, so lower the person by that to keep them on the floor;
+## Holds a person() in a procedural pose, built on one still frame of "Idle_Neutral" (feet side
+## by side). Cheap enough to call every frame (the cab passengers are re-posed each physics step).
+## - `sit` 0..1: hips and knees bend to sitting, the back and head lean forward, hands go onto the
+##   thighs; the feet rise by SIT_DROP * sit, so lower the person by that to keep them on the floor;
 ## - `duck` 0..1: extra forward lean of the back and head (getting under a car roof);
-## - `together` 0..1: feet closer together.
+## - `together` 0..1: feet closer together;
+## - `recline` (rad): leans the back and head back instead (a passenger against the backrest);
+## - `lean` (rad, person space: x = torso towards their right, y = towards their back): sway in a
+##   moving car. Sideways the pelvis rolls on the seat, the thighs hold the knees where they are and
+##   the shins swing the other way, the head stays half level; forwards/back only the spine bends.
 ## Model space of the rig: +Y up, the person faces +Z, their left is +X. play() ends the hold.
+## Leaves the head bone's transform (person space) in meta "head".
 const SIT_DROP := 0.42
-static func pose(person_node: Node3D, sit: float, duck := 0.0, together := 0.0, base_anim := "Idle_Neutral") -> void:
-	var skels := person_node.find_children("*", "Skeleton3D", true, false)
-	if skels.is_empty():
+static func pose(person_node: Node3D, sit: float, duck := 0.0, together := 0.0, _base_anim := "Idle_Neutral",
+		recline := 0.0, lean := Vector2.ZERO) -> void:
+	var sk := _skeleton(person_node)
+	if not sk:
 		return
-	var sk := skels[0] as Skeleton3D
-	if not person_node.has_meta("base_pose"):
+	var ap := person_node.find_child("AnimationPlayer", true, false) as AnimationPlayer
+	var base_pose := neutral(person_node)
+	if ap and ap.is_playing():
+		ap.pause()
+	var x := Vector3.RIGHT
+	var z := Vector3.BACK
+	var spread := 0.07 * together
+	var bend := 0.25 * sit + 0.35 * duck - recline
+	var inward := Vector3.FORWARD   # model -Z: rolls the arms in towards the body
+	var turns := {   # model-space rotation for each bone, about its own joint
+		"Hips": Basis(z, lean.x),
+		"UpperArm.L": Basis(x, -0.4 * sit) * Basis(inward, 0.15 * sit),
+		"UpperArm.R": Basis(x, -0.4 * sit) * Basis(inward, -0.15 * sit),
+		"LowerArm.L": Basis(x, -0.4 * sit),
+		"LowerArm.R": Basis(x, -0.4 * sit),
+		"UpperLeg.L": Basis(x, -1.45 * sit) * Basis(z, -spread),   # thighs hang off the body root, not the hips: knees stay
+		"UpperLeg.R": Basis(x, -1.45 * sit) * Basis(z, spread),
+		"LowerLeg.L": Basis(z, 0.6 * lean.x) * Basis(x, 1.5 * sit),
+		"LowerLeg.R": Basis(z, 0.6 * lean.x) * Basis(x, 1.5 * sit),
+		"Abdomen": Basis(x, bend - 0.5 * lean.y),
+		"Chest": Basis(x, bend - 0.5 * lean.y),
+		"Head": Basis(z, -0.5 * lean.x) * Basis(x, 0.15 * sit + 0.3 * duck + recline * 0.6 + 0.4 * lean.y),
+	}
+	var globals := _globals(sk, base_pose, turns)
+	for b in sk.get_bone_count():
+		var parent := sk.get_bone_parent(b)
+		var local := globals[b] if parent < 0 else globals[parent].affine_inverse() * globals[b]
+		sk.set_bone_pose_position(b, base_pose[b].origin)
+		sk.set_bone_pose_rotation(b, local.basis.get_rotation_quaternion())
+	var head := sk.find_bone("Head")
+	if head >= 0:
+		person_node.set_meta("head", _local_xform(sk, person_node) * globals[head])
+
+
+## The "Idle_Neutral" frame's bone poses (captured once per person; pauses the animation).
+static func neutral(person_node: Node3D) -> Array[Transform3D]:
+	if not person_node.has_meta("neutral"):
+		var sk := _skeleton(person_node)
 		var ap := person_node.find_child("AnimationPlayer", true, false) as AnimationPlayer
-		if ap and ap.has_animation(base_anim):
-			ap.play(base_anim, 0.0)
+		if ap and ap.has_animation("Idle_Neutral"):
+			ap.play("Idle_Neutral", 0.0)
 			ap.seek(0.5, true)   # apply that frame now
 			ap.pause()
 		var base: Array[Transform3D] = []
 		for b in sk.get_bone_count():
 			base.append(sk.get_bone_pose(b))
-		person_node.set_meta("base_pose", base)
-	var base_pose: Array[Transform3D] = person_node.get_meta("base_pose")
-	var x := Vector3.RIGHT
-	var spread := 0.07 * together
-	var lean := 0.25 * sit + 0.35 * duck
-	var turns := {   # model-space rotation for each bone, about its own joint
-		"UpperLeg.L": Basis(x, -1.45 * sit) * Basis(Vector3.BACK, -spread),
-		"UpperLeg.R": Basis(x, -1.45 * sit) * Basis(Vector3.BACK, spread),
-		"LowerLeg.L": Basis(x, 1.5 * sit),
-		"LowerLeg.R": Basis(x, 1.5 * sit),
-		"Abdomen": Basis(x, lean),
-		"Chest": Basis(x, lean),
-		"Head": Basis(x, 0.15 * sit + 0.3 * duck),
-	}
+		person_node.set_meta("neutral", base)
+	return person_node.get_meta("neutral")
+
+
+## Bone globals (skeleton space) from local poses, with model-space `turns` (bone name -> Basis)
+## applied about each turned bone's own joint.
+static func _globals(sk: Skeleton3D, base_pose: Array[Transform3D], turns: Dictionary) -> Array[Transform3D]:
 	var globals: Array[Transform3D] = []
 	for b in sk.get_bone_count():
 		var parent := sk.get_bone_parent(b)
@@ -263,5 +297,123 @@ static func pose(person_node: Node3D, sit: float, duck := 0.0, together := 0.0, 
 		if turns.has(bone_name):
 			g.basis = (turns[bone_name] as Basis) * g.basis
 		globals.append(g)
-		var local := g if parent < 0 else globals[parent].affine_inverse() * g
-		sk.set_bone_pose_rotation(b, local.basis.get_rotation_quaternion())
+	return globals
+
+
+static func _skeleton(person_node: Node3D) -> Skeleton3D:
+	var skels := person_node.find_children("*", "Skeleton3D", true, false)
+	return skels[0] as Skeleton3D if not skels.is_empty() else null
+
+
+## Arm (and head) holds layered on top of whatever the person is doing, walking included, via a
+## BoneTweak modifier: e.g. a phone held up in front, a hand on a handrail, reaching for a door.
+## `turns` are model-space rotations (as in pose) from the neutral frame; `weight` 0..1 blends in.
+static func hold(person_node: Node3D, group: String, turns: Dictionary, weight := 1.0) -> void:
+	var sk := _skeleton(person_node)
+	if not sk:
+		return
+	var tw := sk.get_node_or_null("BoneTweak") as BoneTweak
+	if not tw:
+		tw = BoneTweak.new()
+		tw.name = "BoneTweak"
+		sk.add_child(tw)
+	if not turns.is_empty() or not tw.groups.has(group):
+		var base_pose := neutral(person_node)
+		var globals := _globals(sk, base_pose, turns)
+		var bones := {}
+		for bone_name: String in turns:
+			var b := sk.find_bone(bone_name)
+			if b < 0:
+				continue
+			var parent := sk.get_bone_parent(b)
+			var local := globals[b] if parent < 0 else globals[parent].affine_inverse() * globals[b]
+			bones[b] = local.basis.get_rotation_quaternion()
+		tw.groups[group] = {"bones": bones, "w": weight}
+	else:
+		tw.groups[group].w = weight
+
+
+## Changes how much of a hold() group shows (0 = off).
+static func hold_weight(person_node: Node3D, group: String, weight: float) -> void:
+	hold(person_node, group, {}, weight)
+
+
+## The same hold()/pose turns for the other side of the body (left <-> right).
+static func mirrored(turns: Dictionary) -> Dictionary:
+	var m := Basis(Vector3.LEFT, Vector3.UP, Vector3.BACK)   # x -> -x
+	var out := {}
+	for bone_name: String in turns:
+		var other := bone_name.replace(".L", ".#").replace(".R", ".L").replace(".#", ".R")
+		out[other] = m * (turns[bone_name] as Basis) * m
+	return out
+
+
+## Two-bone IK on one arm (`hand` "L" or "R"), run after the hold() tweaks (call hold() first):
+## the wrist goes to `target` and the elbow bends towards `pole` (Node3Ds the caller moves every
+## frame). Blend it in with the returned modifier's `influence` (0..1); it starts at 0.
+static func arm_ik(person_node: Node3D, hand: String, target: Node3D, pole: Node3D) -> SkeletonModifier3D:
+	var sk := _skeleton(person_node)
+	if not sk:
+		return null
+	var ik := TwoBoneIK3D.new()
+	ik.name = "ArmIK" + hand
+	sk.add_child(ik)
+	ik.setting_count = 1
+	ik.set_root_bone_name(0, "UpperArm." + hand)
+	ik.set_middle_bone_name(0, "LowerArm." + hand)
+	ik.set_end_bone_name(0, "Wrist." + hand)
+	ik.set_target_node(0, ik.get_path_to(target))
+	ik.set_pole_node(0, ik.get_path_to(pole))
+	ik.influence = 0.0
+	return ik
+
+
+## A phone in the person's palm (`hand` "R" or "L") with a glowing screen (and a little light on
+## their face). `hand_turns`: the hold() turns that bring that hand up (palm up); the phone is laid
+## on the palm of that pose, long side pointing ahead, screen tilted towards the face.
+static func give_phone(person_node: Node3D, hand_turns: Dictionary, hand := "R") -> Node3D:
+	var sk := _skeleton(person_node)
+	if not sk:
+		return null
+	var att := BoneAttachment3D.new()
+	att.bone_name = "Wrist." + hand
+	sk.add_child(att)
+	var phone := Node3D.new()
+	phone.name = "Phone"
+	att.add_child(phone)
+	var globals := _globals(sk, neutral(person_node), hand_turns)
+	var wrist: Transform3D = globals[sk.find_bone("Wrist." + hand)]
+	var finger: Transform3D = globals[sk.find_bone("Middle1." + hand)]
+	var screen_up := Vector3(0, 1, -0.2).normalized()         # up, a little back towards the face (rig faces +Z)
+	var along := (Vector3.BACK - screen_up * screen_up.dot(Vector3.BACK)).normalized()
+	var want := Basis(along.cross(screen_up), along, screen_up)   # x, y (long side), z (screen)
+	var palm := wrist.origin.lerp(finger.origin, 0.5) + screen_up * 0.02
+	phone.transform = wrist.affine_inverse() * Transform3D(want, palm)
+	var case := MeshInstance3D.new()
+	var cm := BoxMesh.new()
+	cm.size = Vector3(0.075, 0.15, 0.012)
+	var case_mat := StandardMaterial3D.new()
+	case_mat.albedo_color = Color(0.06, 0.06, 0.08)
+	case_mat.roughness = 0.3
+	cm.material = case_mat
+	case.mesh = cm
+	phone.add_child(case)
+	var screen := MeshInstance3D.new()
+	var sm := QuadMesh.new()
+	sm.size = Vector2(0.065, 0.135)
+	var screen_mat := StandardMaterial3D.new()
+	screen_mat.albedo_color = Color(0.55, 0.85, 1.0)
+	screen_mat.emission_enabled = true
+	screen_mat.emission = Color(0.55, 0.85, 1.0)
+	screen_mat.emission_energy_multiplier = 5.0
+	sm.material = screen_mat
+	screen.mesh = sm
+	screen.position.z = 0.0065
+	phone.add_child(screen)
+	var glow := OmniLight3D.new()
+	glow.light_color = Color(0.55, 0.85, 1.0)
+	glow.light_energy = 1.2
+	glow.omni_range = 0.8
+	glow.position.z = 0.06
+	phone.add_child(glow)
+	return phone

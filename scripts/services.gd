@@ -13,6 +13,15 @@ var _colors := {Stations.Type.FUEL: Color(0.25, 0.6, 1.0), Stations.Type.FOOD: C
 	Stations.Type.POD: Color(0.7, 0.35, 1.0)}
 
 
+const FOOD_SIGNS := "food_sign"
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_TRANSLATION_CHANGED and is_inside_tree():
+		for label: Label3D in get_tree().get_nodes_in_group(FOOD_SIGNS):
+			label.text = StopNames.name_text(label.get_meta("name_data"))
+
+
 func _ready() -> void:
 	_pad_mat = StandardMaterial3D.new()
 	_pad_mat.albedo_color = Color(0.2, 0.21, 0.24)
@@ -94,7 +103,15 @@ func _build(st: Dictionary) -> Node3D:
 	_mesh(root, beacon, pillar_col.position + Vector3(0, 35.0, 0))
 
 	var label := Label3D.new()
-	label.text = st.name
+	var nd: Dictionary = st.name_data
+	if nd.is_empty():
+		label.text = "SIGN_FUEL" if st.name == "FUEL" else "SIGN_PODS"   # Label3D translates keys itself
+	else:
+		# Food stall names are data: written out here, and again when the language changes.
+		label.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+		label.set_meta("name_data", nd)
+		label.add_to_group(FOOD_SIGNS)
+		label.text = StopNames.name_text(nd)
 	label.font_size = 64
 	label.pixel_size = 0.03
 	label.outline_size = 14

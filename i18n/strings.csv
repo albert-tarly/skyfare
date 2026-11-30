@@ -129,3 +129,5 @@ NAV_UP,"climb %d floors","підніміться на %d поверхів","по
 NAV_DOWN,"descend %d floors","спустіться на %d поверхів","спуститесь на %d этажей"
 DIST_M,"%d m","%d м","%d м"
 DIST_KM,"%.1f km","%.1f км","%.1f км"
+SIGN_FUEL,"FUEL","ЗАПРАВКА","ЗАПРАВКА"
+SIGN_PODS,"SLEEP PODS","КАПСУЛИ ДЛЯ СНУ","КАПСУЛЫ ДЛЯ СНА"

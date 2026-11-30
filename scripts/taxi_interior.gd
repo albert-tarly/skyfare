@@ -15,6 +15,7 @@ const SKIP_SURFACES := ["Windows", "Headlights", "TailLights"]
 ## `exterior`: the taxi model from Models.car() (already added under `parent`).
 static func build(parent: Node3D, exterior: Node3D) -> void:
 	_build_shell(parent, exterior)
+	_build_glass(parent, exterior)
 
 	var leather := _mat(Color(0.34, 0.12, 0.1), 0.45)
 	var leather_dark := _mat(Color(0.2, 0.07, 0.06), 0.5)
@@ -32,22 +33,26 @@ static func build(parent: Node3D, exterior: Node3D) -> void:
 	# z -0.2..0.8, rear window sloping from (0.65 at z 0.8) down to (0.3 at z 1.5), width ±0.85.
 	# Everything must stay inside, or it pokes through the opaque exterior.
 
-	# Floor and rear bench (the base also hides the passenger's legs).
-	_box(parent, Vector3(1.5, 0.04, 2.0), Vector3(0, -0.33, 0.5), carpet)
-	_box(parent, Vector3(1.48, 0.26, 0.52), Vector3(0, -0.2, 1.0), leather_dark)         # bench base
+	# Floor (sunk low, just above the underside) and rear bench, set low and forward so a seated
+	# passenger's head clears the roof (it slopes down into the rear window behind z ~0.9);
+	# Car.PASSENGER_SEAT sits on it. The base also hides the passenger's legs.
+	_box(parent, Vector3(1.5, 0.04, 2.0), Vector3(0, -0.42, 0.5), carpet)
+	_box(parent, Vector3(1.48, 0.24, 0.44), Vector3(0, -0.28, 0.84), leather_dark)       # bench base (shallow: shins hang clear)
 	for x in [-0.37, 0.37]:
 		# Seat pad: flat top with a rounded front roll, like a stuffed cushion.
-		_box(parent, Vector3(0.7, 0.1, 0.42), Vector3(x, -0.04, 1.0), leather)
-		_cyl(parent, 0.065, 0.7, Vector3(x, -0.05, 0.78), Vector3.RIGHT, leather)
-		# Backrest pad, leaning back under the rear window, rounded top roll, stitched centre panel.
-		var back := _box(parent, Vector3(0.7, 0.36, 0.1), Vector3(x, 0.15, 1.25), leather)
+		_box(parent, Vector3(0.7, 0.1, 0.34), Vector3(x, -0.14, 0.84), leather)
+		_cyl(parent, 0.065, 0.7, Vector3(x, -0.15, 0.66), Vector3.RIGHT, leather)
+		# Backrest pad, leaning back towards the rear window, rounded top roll, stitched centre panel.
+		var back := _box(parent, Vector3(0.7, 0.4, 0.1), Vector3(x, 0.07, 1.06), leather)
 		back.rotation.x = -0.3
-		_cyl(parent, 0.055, 0.7, Vector3(x, 0.32, 1.3), Vector3.RIGHT, leather)
-		var tuft := _box(parent, Vector3(0.46, 0.26, 0.02), Vector3(x, 0.15, 1.195), leather_dark)
+		_cyl(parent, 0.055, 0.7, Vector3(x, 0.26, 1.12), Vector3.RIGHT, leather)
+		var tuft := _box(parent, Vector3(0.46, 0.3, 0.02), Vector3(x, 0.07, 1.005), leather_dark)
 		tuft.rotation.x = -0.3
+	# Behind the backrest, filling the gap down to the parcel shelf.
+	_box(parent, Vector3(1.4, 0.5, 0.3), Vector3(0, 0.0, 1.3), leather_dark)
 	for x in [-0.73, 0.73]:
-		_cap(parent, 0.06, 0.36, Vector3(x, 0.14, 1.2), Vector3.UP, leather_dark)         # side bolsters
-	_cap(parent, 0.045, 0.36, Vector3(0, 0.04, 1.06), Vector3.BACK, leather_dark)         # fold-down armrest
+		_cap(parent, 0.06, 0.36, Vector3(x, 0.04, 1.0), Vector3.UP, leather_dark)         # side bolsters
+	_cap(parent, 0.045, 0.36, Vector3(0, -0.06, 0.86), Vector3.BACK, leather_dark)        # fold-down armrest
 	for x in [-0.76, 0.76]:
 		_cap(parent, 0.05, 0.5, Vector3(x, 0.08, 0.85), Vector3.BACK, leather_dark)       # door armrests
 
@@ -69,7 +74,7 @@ static func build(parent: Node3D, exterior: Node3D) -> void:
 	parent.add_child(lamp)
 
 	# Taxi partition: lower panel with a payment tray, rounded chrome frame, plexiglass window.
-	_box(parent, Vector3(1.48, 0.38, 0.04), Vector3(0, -0.14, 0.35), trim)
+	_box(parent, Vector3(1.48, 0.47, 0.04), Vector3(0, -0.185, 0.35), trim)
 	_box(parent, Vector3(0.22, 0.025, 0.07), Vector3(0.3, 0.06, 0.39), trim)              # payment tray
 	_cyl(parent, 0.02, 1.36, Vector3(0, 0.58, 0.35), Vector3.RIGHT, chrome)               # top rail
 	_cyl(parent, 0.018, 1.48, Vector3(0, 0.06, 0.35), Vector3.RIGHT, chrome)              # sill
@@ -82,10 +87,33 @@ static func build(parent: Node3D, exterior: Node3D) -> void:
 ## Copies the taxi body (minus windows and lights) into car-body space, shrunk a little, drawn
 ## from the inside with the cab shader.
 static func _build_shell(parent: Node3D, exterior: Node3D) -> void:
-	var shrink := Transform3D(Basis.from_scale(SHRINK), Vector3.ZERO)
-	var to_centre := Transform3D(Basis.IDENTITY, SHRINK_CENTRE)
 	var mat := ShaderMaterial.new()
 	mat.shader = load("res://shaders/cab_inner.gdshader")
+	var shell := _inner_copy(parent, exterior, mat, func(nm: String) -> bool: return not nm in SKIP_SURFACES)
+	shell.name = "CabShell"
+
+
+## Tinted glass in the window openings: the taxi's own window surfaces, shrunk like the shell, dark
+## smoked tint with a glossy sheen. Transparent, so the mirror still shows the road behind.
+static func _build_glass(parent: Node3D, exterior: Node3D) -> void:
+	var glass := StandardMaterial3D.new()
+	glass.albedo_color = Color(0.02, 0.035, 0.05, 0.47)   # 40 % lighter than the first try (0.78)
+	glass.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	glass.cull_mode = BaseMaterial3D.CULL_DISABLED
+	glass.metallic = 0.3
+	glass.roughness = 0.04
+	glass.metallic_specular = 1.0
+	glass.rim_enabled = true      # a faint edge glare sells the glass from inside
+	glass.rim = 0.25
+	glass.rim_tint = 0.9
+	var pane := _inner_copy(parent, exterior, glass, func(nm: String) -> bool: return nm == "Windows")
+	pane.name = "CabGlass"
+
+
+## Shrunk copy (in car-body space) of the exterior surfaces whose material name passes `keep`.
+static func _inner_copy(parent: Node3D, exterior: Node3D, mat: Material, keep: Callable) -> MeshInstance3D:
+	var shrink := Transform3D(Basis.from_scale(SHRINK), Vector3.ZERO)
+	var to_centre := Transform3D(Basis.IDENTITY, SHRINK_CENTRE)
 	var mesh := ArrayMesh.new()
 	for mi: MeshInstance3D in exterior.find_children("*", "MeshInstance3D", true, false):
 		if mi.mesh is CylinderMesh:
@@ -94,8 +122,8 @@ static func _build_shell(parent: Node3D, exterior: Node3D) -> void:
 		var nb := xf.basis.inverse().transposed()
 		for s in mi.mesh.get_surface_count():
 			var src := mi.mesh.surface_get_material(s)
-			if src and src.resource_name in SKIP_SURFACES:
-				continue   # window openings stay open
+			if not keep.call(src.resource_name if src else ""):
+				continue
 			var arrays := mi.mesh.surface_get_arrays(s)
 			var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
 			for i in verts.size():
@@ -110,10 +138,10 @@ static func _build_shell(parent: Node3D, exterior: Node3D) -> void:
 			mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 			mesh.surface_set_material(mesh.get_surface_count() - 1, mat)
 	var shell := MeshInstance3D.new()
-	shell.name = "CabShell"
 	shell.mesh = mesh
 	shell.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	parent.add_child(shell)
+	return shell
 
 
 static func _box(parent: Node3D, size: Vector3, pos: Vector3, mat: Material) -> MeshInstance3D:

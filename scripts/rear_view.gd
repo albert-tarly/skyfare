@@ -72,9 +72,11 @@ func _process(_delta: float) -> void:
 		_apply_mode()
 	if not car or mode == Mode.OFF:
 		return
-	var t := car.global_transform
-	# Front of the cab, at head height, looking backwards.
-	_cam.global_transform = Transform3D(t.basis.rotated(t.basis.y, PI), t * Vector3(0, float(car.get("mirror_y")), -0.55))
+	# The mirror is fixed to the (tilting) body: the cab stays still in the frame and the horizon
+	# rolls instead. Front of the cab, at head height, looking backwards.
+	var body: Node3D = car.call("body")
+	var t := body.global_transform
+	_cam.global_transform = Transform3D(t.basis.rotated(t.basis.y.normalized(), PI), t * Vector3(0, float(car.get("mirror_y")), -0.55))
 	_place_driver(t)
 	var fx: CarFx = car.get("fx")
 	var cracked := fx != null and fx.cracked
@@ -99,7 +101,15 @@ func _place_driver(t: Transform3D) -> void:
 	var edge_world := _cam.global_transform * edge
 	var to_cam := -(_cam.global_transform.basis * edge).normalized()
 	var b := Basis.looking_at(to_cam, t.basis.y.normalized())   # face (-Z) towards the mirror
-	driver.global_transform = Transform3D(b.scaled(Vector3.ONE * DRIVER_SCALE), edge_world - b * (DRIVER_CUT * DRIVER_SCALE))
+	# He sits (Car._build_driver): frame his eye where it is in the still seated pose, with the head
+	# turned as the standing measurement had it. The lean (car.gd poses him every step) then moves
+	# the head inside the frame, pivoting at the hips with the knees still.
+	var h0: Transform3D = driver.get_meta("head_standing", Transform3D())
+	var h1: Transform3D = driver.get_meta("head_seated", Transform3D())
+	var eye := h1 * (h0.affine_inverse() * DRIVER_CUT)
+	var turn := h1.basis.orthonormalized() * h0.basis.orthonormalized().inverse()
+	var hb := b * turn.inverse()
+	driver.global_transform = Transform3D(hb.scaled(Vector3.ONE * DRIVER_SCALE), edge_world - hb * (eye * DRIVER_SCALE))
 
 
 func _draw_crack() -> void:
