@@ -179,8 +179,7 @@ func set_plate(text: String) -> void:
 
 
 func is_at_garage() -> bool:
-	var p := global_position
-	return absf(p.x) < 15.0 and p.z > 13.0 and p.z < World.HOME_PAD_Z + 8.0 and absf(p.y - World.HOME_PAD_Y) < 6.0
+	return World.at_home_garage(global_position)
 
 
 func speed_kmh() -> float:

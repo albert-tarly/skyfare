@@ -45,7 +45,7 @@ Read this file first; open only the scripts the task needs (see the map below) t
 
 | File | What it does |
 |---|---|
-| main.gd | Wires everything; home tower + two garages (home floor 203 south, leasing depot floor 400 north; open to the east); garage repair (G); leave-the-garage intro (skipped with test flags); test flags --autopilot/--perf |
+| main.gd | Wires everything; home tower + two garages, open to the east: home = one-car box on floor 203 south face (windowless band round the tower there), leasing depot = parking hall on floor 400 north (bays A1-B8, 6 parked cars, office booth); garage repair (G); leave-the-garage intro (skipped with test flags); test flags --autopilot/--perf |
 | world.gd | `World`: scale (BLOCK 70 m, 3.5 m/floor), layer heights, ceiling, physics layers |
 | economy.gd | `Economy`: ALL balance numbers + money/distance formatting |
 | game_state.gd | `GameState`: money, clock, lease, strikes, rating, win/lose, save/load, language |
@@ -53,7 +53,7 @@ Read this file first; open only the scripts the task needs (see the map below) t
 | stop_names.gd | `StopNames`: EN/UK/RU name tables (by layer, owners+shops, towers, food), grid street addresses |
 | needs.gd | Fuel (altitude burn, climb cost), fatigue/hunger/rage + effects on car and screen, traits picker, sleep/nap/eat/tow, totalled car, Crown toll, --test-needs |
 | stations.gd / services.gd | `Stations`: PURE placement of fuel/food/pod stations at intersections (CityGen keeps them clear) / their visuals |
-| navigator.gd | Route line, flowing arrowheads, guide arrow, `hint()` text |
+| navigator.gd | Route line, flowing arrowheads, guide arrow, `hint()` text; H = route home with no ride (orange beam at the garage mouth, off on arrival or when a ride starts, `home_text()` for the HUD) |
 | phone.gd / hud.gd | Hailr app UI / HUD, ride panel, toasts, help, end screen |
 | car.gd | Hover-car controller (90° grid turns), damage, passenger seat, `set_passenger`, `repair` |
 | city_gen.gd | `CityGen`: PURE, thread-safe tower + obstacle + sign-label generation per grid cell |

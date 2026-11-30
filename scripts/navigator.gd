@@ -5,14 +5,20 @@ extends Node3D
 ## - a big guide arrow in front of the taxi pointing at the next corner of the route
 ## - a plain-words hint for the HUD (turn left / climb 40 floors / ahead 300 m / turn around)
 ## Advisory only: you don't have to follow it.
+## With no ride, H ("home") routes to the home garage instead, with an orange beam over its mouth;
+## it switches off on arrival or when a ride is accepted.
 
 const CHEVRON_SPACING := 9.0         # metres between flowing arrowheads
 const CHEVRON_SPEED := 14.0          # m/s they flow towards the target
 const MAX_CHEVRONS := 160
 const COLOR := Color(1.0, 0.85, 0.2)
+const HOME_COLOR := Color(1.0, 0.6, 0.2)
+const HOME_FRONT_X := World.HOME_GARAGE_HALF_LEN + 7.5   # the route ends in the street in front of the garage mouth
 
 var car: Node3D
 var fares: Node
+var home := false                    # routing to the home garage (H)
+var _home_beam: MeshInstance3D
 
 var _route: Array[Vector3] = []
 var _line: MeshInstance3D
@@ -51,6 +57,20 @@ func _ready() -> void:
 	_guide.visible = false
 	add_child(_guide)
 
+	var beam := CylinderMesh.new()   # like the pickup beams, in the home neon colour
+	beam.top_radius = 1.0
+	beam.bottom_radius = 1.0
+	beam.height = 500.0
+	var beam_mat := _glow_material(0.22)
+	beam_mat.albedo_color = Color(HOME_COLOR, 0.22)
+	beam.material = beam_mat
+	_home_beam = MeshInstance3D.new()
+	_home_beam.mesh = beam
+	_home_beam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_home_beam.visible = false
+	add_child(_home_beam)
+	_home_beam.global_position = _home_info().pos
+
 
 func _glow_material(alpha: float) -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
@@ -64,6 +84,10 @@ func _glow_material(alpha: float) -> StandardMaterial3D:
 
 func _process(delta: float) -> void:
 	var info: Variant = fares.call("target_info")
+	_update_home(info != null)
+	if info == null and home:
+		info = _home_info()
+	_home_beam.visible = home
 	if info == null:
 		_route.clear()
 		_line.mesh = null
@@ -78,6 +102,48 @@ func _process(delta: float) -> void:
 	_phase = fmod(_phase + CHEVRON_SPEED * delta, CHEVRON_SPACING)
 	_place_chevrons()
 	_place_guide()
+
+
+## H toggles the route home (not during a ride); it ends at the garage or when a ride starts.
+func _update_home(on_ride: bool) -> void:
+	var state: GameState = fares.get("state")
+	if on_ride:
+		if home:
+			home = false
+		if Input.is_action_just_pressed("home") and not state.paused:
+			state.say(tr("HOME_ROUTE_BUSY"))
+		return
+	if Input.is_action_just_pressed("home") and not state.paused and not state.over:
+		home = not home
+		state.say(tr("HOME_ROUTE_ON") if home else tr("HOME_ROUTE_OFF"))
+	if home and World.at_home_garage(car.global_position):
+		home = false
+		state.say(tr("HOME_ARRIVED"))
+
+
+## Route target for the home garage: the street in front of its mouth (facing east), reached
+## along the street south of the home tower.
+func _home_info() -> Dictionary:
+	var y := World.HOME_PAD_Y + 1.5
+	var z := World.TOWER_FACE + World.HOME_GARAGE_DEPTH / 2.0
+	return {"pos": Vector3(HOME_FRONT_X, y, z), "approach": Vector3(HOME_FRONT_X, y, World.HOME_PAD_Z),
+		"kind": "home", "ns": false}
+
+
+## HUD panel text while routing home ("" otherwise).
+func home_text() -> String:
+	if not home:
+		return ""
+	var t: Vector3 = _home_info().pos
+	var p := car.global_position
+	var floors := World.floor_at(t.y) - World.floor_at(p.y)
+	var arrow := "↑ %d" % floors if floors > 0 else ("↓ %d" % -floors if floors < 0 else "=")
+	var text := tr("HOME_PANEL") % World.HOME_FLOOR + "\n" \
+		+ tr("HOME_PANEL_2") % [Economy.distance(Vector2(p.x - t.x, p.z - t.z).length()), arrow]
+	var nav := hint()
+	if nav != "":
+		text += "\n" + tr("NAV_NEXT") + " " + nav
+	return text
 
 
 ## Route along the grid: taxi -> nearest intersection -> corner -> street in front of the target -> target.

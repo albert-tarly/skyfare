@@ -46,6 +46,7 @@ The game autosaves every morning, after each ride and when you quit.
 | Sleep (home / pods) or nap | Z | Right shoulder |
 | Breathe (calm down) | hold V | Left shoulder |
 | Tow (when out of fuel) | T | Left stick click |
+| Route home (no ride active; press again to cancel) | H | Right stick click |
 | Pick trait 1-4 (new game) | 1-4 | D-pad |
 | Mirror layout (inset / split / off) | M | X |
 | Controls help | F1 | |

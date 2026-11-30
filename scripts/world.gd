@@ -27,19 +27,31 @@ const LEASE_FLOOR := 400
 const LEASE_PAD_Y := LEASE_FLOOR * FLOOR_HEIGHT
 const LEASE_PAD_Z := -BLOCK / 2.0
 
-# Garages (home on the south face, leasing depot on the north face of the home tower): boxes from
-# the tower face out past the street centre, open on the east side. The car waits at the street
-# centre inside and leaves 25 m out to the east in a cut-in.
-const GARAGE_INNER := 13.0                   # tower face (|z|)
-const GARAGE_OUTER := BLOCK / 2.0 + 8.0      # outer wall (|z|)
-const GARAGE_HALF_WIDTH := 15.0              # x from -15 (back wall) to +15 (open side)
-const GARAGE_HEIGHT := 7.0
+# Garages, both open on the east side. Home (south face): a one-car box against the tower face.
+# Leasing depot (north face): a parking hall from the tower face out past the street centre.
+# The car waits inside and leaves to the street centre 40 m east in a cut-in.
+const TOWER_FACE := 13.0                     # home tower half size (|z| of its faces)
+const HOME_GARAGE_DEPTH := 5.0               # z from the tower face: 4.4 m inside, the cab is 2.4 m wide
+const HOME_GARAGE_HALF_LEN := 4.5            # x from -4.5 (back wall) to +4.5 (open side); cab is 4.8 m long
+const HOME_GARAGE_HEIGHT := 3.6
+const DEPOT_OUTER := BLOCK / 2.0 + 8.0       # depot outer wall (|z|)
+const DEPOT_HALF_WIDTH := 15.0               # x from -15 (back wall) to +15 (open side)
+const DEPOT_HEIGHT := 7.0
 const GARAGE_EXIT_X := 40.0                  # where the leave-the-garage scene ends
 
 
 ## The car's spot in a garage (`side` 1 = home, -1 = depot), facing east: inside, or out in front.
 static func garage_xf(floor_y: float, side: float, outside: bool) -> Transform3D:
-	return Transform3D(Basis(Vector3.UP, -PI / 2.0), Vector3(GARAGE_EXIT_X if outside else 0.0, floor_y + 1.5, side * BLOCK / 2.0))
+	var z := side * BLOCK / 2.0
+	if not outside and side > 0.0:
+		z = TOWER_FACE + HOME_GARAGE_DEPTH / 2.0
+	return Transform3D(Basis(Vector3.UP, -PI / 2.0), Vector3(GARAGE_EXIT_X if outside else 0.0, floor_y + 1.5, z))
+
+
+## In or just in front of the home garage (repairs, refuelling, sleep).
+static func at_home_garage(p: Vector3) -> bool:
+	return p.x > -HOME_GARAGE_HALF_LEN and p.x < HOME_GARAGE_HALF_LEN + 12.0 and p.z > TOWER_FACE \
+		and p.z < TOWER_FACE + HOME_GARAGE_DEPTH + 9.0 and absf(p.y - HOME_PAD_Y) < 6.0
 
 
 static func floor_at(y: float) -> int:

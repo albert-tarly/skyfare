@@ -524,16 +524,24 @@ func play_leave_garage(inside: Transform3D, outside: Transform3D, fade_in: bool,
 	_fade.color.a = 1.0 if fade_in else 0.0
 	var out := (outside.origin - inside.origin)
 	out = Vector3(out.x, 0, out.z).normalized()
-	var away := Vector3(0, 0, signf(inside.origin.z))   # away from the home tower, along the street
+	var away := Vector3(0, 0, signf(inside.origin.z))   # away from the home tower, across the street
 	_look = inside.origin.lerp(outside.origin, 0.6)
 	# Between the garage and where the car stops, a little off to the side: close enough to see the
 	# garage through the smog.
-	_place_cam(_free(outside.origin, outside.origin - out * 6.0 + away * 9.5 + Vector3.UP * 2.0))
+	var cam := outside.origin - out * 6.0 + away * 9.5 + Vector3.UP * 2.0
+	if absf(outside.origin.z - inside.origin.z) > 1.0:
+		# A small garage against the tower: watch its mouth from along the tower face, then the
+		# car comes out and veers away to the street centre.
+		cam = Vector3(28.0, inside.origin.y + 3.0, inside.origin.z - away.z * 2.0)
+		_look = inside.origin + Vector3(6.0, 0, 0)
+	_place_cam(_free(outside.origin, cam))
 
 
 func _leave_frame() -> void:
 	var g := _ease(clampf((_t - LEAVE_WAIT) / LEAVE_TIME, 0.0, 1.0))
 	var xf := _from.interpolate_with(_to, g)
+	# Straight out of the garage mouth first, then drift over to the street centre.
+	xf.origin.z = lerpf(_from.origin.z, _to.origin.z, _ease(clampf((g - 0.3) / 0.7, 0.0, 1.0)))
 	xf.origin.y += sin(_t * 2.4) * 0.12 * g   # hovering
 	car.global_transform = xf
 	_look = _look.lerp(car.global_position, 0.08)

@@ -110,7 +110,7 @@ func _process(_delta: float) -> void:
 func _ride_text() -> String:
 	var stage := int(fares.get("stage"))
 	if stage == 0:
-		return ""
+		return navigator.call("home_text") if navigator else ""
 	var fare: Dictionary = fares.get("fare")
 	var t: Vector3 = fares.call("target")
 	var p := car.global_position
