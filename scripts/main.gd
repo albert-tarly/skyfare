@@ -51,6 +51,9 @@ const MENU_HOUR := 19.2              # ... at dusk, windows and neon coming on
 func _ready() -> void:
 	InputSetup.register()
 	Career.check_args()   # test flags skip the menu (and play in a hidden test slot)
+	if Career.reel and not Reel.started:   # `-- --reel`: scripted gameplay reel (reel.gd), outlives scene reloads
+		Reel.started = true
+		get_tree().root.add_child.call_deferred(Reel.new())
 	if Career.menu:
 		_build_menu_mode()
 		return

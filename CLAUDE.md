@@ -42,6 +42,8 @@ Read this file first; open only the scripts the task needs (see the map below) t
 - Sound review clips: `powershell -File tools/render_sound_review.ps1 [case ...]` -> `export/sound_review/*.avi`
   (video + sound per case, `--sound-demo=<case>` scenes in sound_demo.gd, ~1 min per clip). Headless runs may print
   ogg "leaked at exit" warnings (dummy audio driver race at quit); windowed runs don't. Ignore them.
+- Gameplay reel (vertical 1080x1920, 60 s, with sound): `powershell -File tools/render_reel.ps1` -> `export/reel/skyfare_reel.avi`
+  (scripts/reel.gd: menu -> new career -> room -> smog -> Lanes ride with an input autopilot; random stops each run)
 - Other flags: `--spawn-y=<m>` (smog <1050, Lanes 1050-1925, Crown above), `--lang=en|uk|ru`
 - Quick one-off checks: write a temporary `extends SceneTree` script in the project, run `--script res://x.gd`, delete it.
 - Saves: `%APPDATA%\Godot\app_userdata\Skyfare\saves\slot1-3.json` are the owner's careers (never delete them);

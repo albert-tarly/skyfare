@@ -20,6 +20,7 @@ static var slot := 1             # career being played
 static var pending := {}         # a new career from the menu: {name, look, strength, flaw}; {} = load the save
 static var look := 0             # the driver's model (Models.PEOPLE index), read by Car
 static var wizard_slot := 0      # open the menu straight at "new career" for this slot (after a game over)
+static var reel := false          # --reel: hide the player's careers from the title screen
 static var _checked_args := false
 
 
@@ -32,6 +33,9 @@ static func check_args() -> void:
 		if a in TEST_FLAGS or a.begins_with("--spawn-y=") or a.begins_with("--sound-demo="):
 			menu = false
 			slot = 0
+		if a == "--reel":   # the gameplay reel (reel.gd) starts at the menu but plays in slot 0
+			slot = 0
+			reel = true
 	migrate()
 
 
@@ -65,6 +69,8 @@ static func delete(s: int) -> void:
 
 ## The slot played most recently (0 if none can be continued).
 static func last_slot() -> int:
+	if reel:
+		return 0
 	var best := 0
 	var best_time := -1.0
 	for s in range(1, SLOTS + 1):
