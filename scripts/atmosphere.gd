@@ -8,6 +8,7 @@ extends Node3D
 
 var target: Node3D
 var state: GameState
+var indoor := false                        # the driver's room: no smog fog indoors (the window shows its own)
 var menu_hour := 12.0                      # the time of day without a game clock (menu backdrop)
 
 const SMOG_COLOR := Color(0.55, 0.5, 0.38)
@@ -176,6 +177,11 @@ func _update(y: float, hour: float, smog := 1.0) -> void:
 	# The fog floor seen from above belongs to the city: none over the suburbs (the bank shows the
 	# city's smog from there).
 	_env.fog_height_density = lerpf(0.0, 0.06, t) * smog
+	if indoor:
+		_env.fog_density = 0.0
+		_env.fog_height_density = 0.0
+	if _sun.visible == indoor:
+		_sun.visible = not indoor   # walls don't block a light without shadows: no sun indoors
 	var smog_light := SMOG_DEEP_COLOR.lerp(SMOG_COLOR, t) * lerpf(0.18, 1.0, daylight)
 	# Out of the city the haze takes the horizon colour, toned down (a softer pink haze).
 	var clear_haze := _horizon.lerp(Color(0.62, 0.6, 0.62) * lerpf(0.2, 1.0, daylight), 0.45)

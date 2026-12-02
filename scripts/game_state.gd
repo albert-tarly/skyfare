@@ -10,6 +10,7 @@ const LOCALES := ["en", "uk", "ru"]
 
 var car: Node
 var needs: Node                      # set by main; saved with the game
+var home: Node                       # the driver's room (main); saved: at home or out in the car
 var loaded: Dictionary = {}          # raw save data (Needs reads its part from here)
 var paused := false                  # e.g. while choosing traits: the clock stops
 var money := float(Economy.START_MONEY)
@@ -182,6 +183,12 @@ func _write_save(extra: Dictionary) -> void:
 		"plate": car.get("plate") if car else "",
 		"needs": needs.call("to_dict") if needs else loaded.get("needs", {}),
 	}
+	# Where the driver is: in their room (the car parked in the garage) or out in the car.
+	if car and home:
+		var p: Vector3 = (car as Node3D).global_position
+		data["where"] = "home" if home and home.get("inside") else "car"
+		data["pos"] = [p.x, p.y, p.z]
+		data["yaw"] = (car as Node3D).rotation.y
 	data.merge(extra, true)
 	Career._write(save_path(), data)
 
@@ -207,6 +214,16 @@ func load_game() -> bool:
 		if str(d.get("plate", "")) != "":
 			car.call("set_plate", str(d.plate))
 	return true
+
+
+## Where a loaded career left the car out in the city, or null (new career, at home, old save).
+func saved_car_spot() -> Variant:
+	if str(loaded.get("where", "home")) != "car" or not loaded.has("pos"):
+		return null
+	var a: Array = loaded.pos
+	if a.size() != 3:
+		return null
+	return Transform3D(Basis(Vector3.UP, float(loaded.get("yaw", -PI / 2.0))), Vector3(float(a[0]), float(a[1]), float(a[2])))
 
 
 func _notification(what: int) -> void:

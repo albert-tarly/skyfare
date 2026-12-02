@@ -13,7 +13,7 @@ const DIR := "user://saves/"
 const OLD_SAVE := "user://save.json"
 const SETTINGS := "user://settings.json"
 const TEST_FLAGS := ["--test-fare", "--test-suburb", "--test-needs", "--autopilot", "--perf",
-	"--auto-traits", "--new-game"]
+	"--auto-traits", "--new-game", "--test-home"]
 
 static var menu := true          # the scene shows the menu (true) or the game (false)
 static var slot := 1             # career being played

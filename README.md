@@ -16,23 +16,31 @@ pay, tips and stars. Keep your rating above 3.5. Save $100,000 (minus any debt) 
 
 Look after yourself and the car:
 - **Fuel** burns faster the higher you fly and when climbing. Hover still on a blue **FUEL** pump
-  (or at your garage) to refuel. Empty tank: the car sinks; press T for a tow home ($300).
-- **Fatigue** makes the controls lag and wobble, then you micro-sleep and black out. Sleep (Z) at
-  home for free, in purple **SLEEP PODS** ($50), or nap anywhere (police may fine you).
+  (the garage fills the car up while you're home) to refuel. Empty tank: the car sinks; press T for a tow home ($300).
+- **Fatigue** makes the controls lag and wobble, then you micro-sleep and black out. Sleep in your
+  bed at home for free, in purple **SLEEP PODS** ($50), or nap anywhere (police may fine you).
 - **Hunger** speeds up fatigue and rage. Eat (G) at orange food stalls (cheap in the smog, pricey up top).
 - **Rage** (no tips, bad ratings, crashes) makes passengers impatient; hold V to breathe.
 - The **Crown** charges an airspace toll per second. A **totalled** car sinks slowly in flames, adds $10,000
   to your debt (paid off $500 each morning with the lease), and the leasing company leaves a new car,
   with a new number plate, at their depot on floor 400 (north side of your home tower, in the Lanes).
 - Damage shows: sparks on every scrape, soot and scratches where you hit, cracked partition glass and
-  mirror from 50 %, blood from 75 %. Repairs (G at the garage) clean it all up.
-- Passengers come out of a doorway with a sliding door (building stops), ride the taxi's electric stairs and sit down in the cab, in a short cut-in scene (Enter skips it). The taxi floats out of its garage at the start.
+  mirror from 50 %, blood from 75 %. A repair at home (at the door: repair first) cleans it all up.
+- **Home**: a tiny room behind your garage on floor 203, with a panoramic window onto the flowing
+  smog and a lamp that never goes off. The game starts there. Fly up to the garage without a
+  passenger and the taxi backs in by itself, then you're in the room. The clock stands still at home.
+  A/D picks a thing, G uses it, each with a short cut-in: the bench bed (sleep 8 h), the teapot
+  (tea: a little less tired and angry), the fridge (a $4 snack: a little less hungry), the TV (calms
+  the rage), the door (down to the car, or repair it first if it's damaged; W/S picks). Keys 1-4 are
+  shortcuts for bed, tea, fridge, TV. The taxi leaves the garage in a smooth S-curve.
+- Passengers come out of a doorway with a sliding door (building stops), ride the taxi's electric stairs and sit down in the cab, in a short cut-in scene (Enter skips it).
 The game opens on a title menu over the live city: Continue, Careers (3 save slots: play, delete,
 start a new one), New career, How to play, Controls, Settings (language), Quit. A new career takes
 four steps: the driver's name, look (from the character models), one strength and one flaw, and the
 Hailr contract. In the game, Esc (gamepad Start) pauses: Resume, How to play, Controls, Settings,
 Save & exit to menu, Quit. A finished career (fired or retired) stays in its slot until you delete it.
-The game autosaves every morning, after each ride, at the garage and when you leave.
+The game autosaves every morning, after each ride, at home and when you leave, including where the
+car is: quit out in the city and you carry on from that spot.
 
 ## Controls
 
@@ -46,7 +54,8 @@ The game autosaves every morning, after each ride, at the garage and when you le
 | Sonar ping | R | Y |
 | Phone (ride offers) | Tab | D-pad up |
 | Accept ride 1 / 2 / 3 | 1 / 2 / 3 | D-pad left / down / right |
-| Use: repair at the garage, eat at a food stall | G | B |
+| Use: eat at a food stall; at home use the picked thing | G | B |
+| At home: pick a thing / bed, tea, fridge, TV | A / D, 1-4 | Left stick, D-pad |
 | Sleep (home / pods) or nap | Z | Right shoulder |
 | Breathe (calm down) | hold V | Left shoulder |
 | Tow (when out of fuel) | T | Left stick click |
@@ -79,7 +88,8 @@ The game autosaves every morning, after each ride, at the garage and when you le
 - `scripts/sonar.gd` + `shaders/sonar_pass.gdshader`: red sonar ring that reveals surfaces through the smog
 - `scripts/rear_view.gd`: rear-view mirror (flipped like a real mirror, a slice of the driver's face, cracks)
 - `scripts/car_fx.gd`: damage look: sparks, soot/scratch decals, cracked glass, blood
-- `scripts/cutscenes.gd`: cut-in scenes: electric stairs on/off board, the totalled car's fall, leaving a garage
+- `scripts/home.gd`: the driver's room (bed, teapot, fridge, TV, door), its cut-ins, flying home; `shaders/home_smog.gdshader` (the view out of the window), `shaders/home_tv.gdshader`
+- `scripts/cutscenes.gd`: cut-in scenes: electric stairs on/off board, the totalled car's fall, leaving a garage, backing into the home garage
 - `scripts/plates.gd`: punny number plates
 - `scripts/atmosphere.gd`: sky, sun, day/night and smog
 - `scripts/car.gd`: arcade hover-car controller (90° grid turns), damage, passenger seat
@@ -103,6 +113,8 @@ in a hidden test slot (`saves/slot0.json`), so the player's careers are never to
 - `--lang=uk`: start in Ukrainian (`en`, `uk`, `ru`)
 - `--auto-traits`: start a game with the default traits (skips the menu)
 - `--test-needs`: refuel, eat, sleep, nap, run out of fuel, tow and total the car automatically
+- `--test-home`: with `--new-game`, uses everything in the room, leaves, parks in the street and
+  saves; then without `--new-game`, loads that spot and flies back home
 
 Economy simulator: `godot --headless --path . --script res://tools/econ_sim.gd` prints net income
 per day and days to the goal for several driving strategies, using the numbers in `economy.gd`.

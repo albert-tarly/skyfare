@@ -20,6 +20,7 @@ var hunger := 0.0
 var rage := 0.0
 var strength := ""
 var flaw := ""
+var at_home := false                 # in the driver's room (home.gd does the actions there)
 
 var _prev_y := 0.0
 var _out_of_fuel_said := false
@@ -156,6 +157,8 @@ func _apply_effects(delta: float) -> void:
 		rage = 70.0
 		car.set("damage", minf(100.0, float(car.get("damage")) + 5.0))
 		state.say(tr("MSG_PUNCH"))
+	if at_home:
+		_blink = 0.0   # no micro-sleeps on the way through the room
 	_blink = maxf(0.0, _blink - delta)
 	car.set("locked", _blink > 0.0)
 	var breathing := Input.is_action_pressed("breathe")
@@ -207,6 +210,8 @@ func _on_station(p: Vector3, type: int) -> bool:
 
 
 func _actions(_speed: float) -> void:
+	if at_home:
+		return
 	var p := car.global_position
 	var slow := float(car.call("speed_kmh")) < 15.0
 	if Input.is_action_just_pressed("use") and slow and _on_station(p, Stations.Type.FOOD):
@@ -237,11 +242,9 @@ func _sleep() -> void:
 		if not car.call("is_at_garage") and not state.spend(Economy.POD_PRICE):
 			state.say(tr("MSG_NO_MONEY"))
 			return
-		fatigue = 0.0
-		hunger = minf(100.0, hunger + 25.0)
 		_blink = 1.5
-		state.say(tr("MSG_SLEPT") % Economy.SLEEP_HOURS)
-		state.advance_minutes(Economy.SLEEP_HOURS * 60.0)
+		sleep_full()
+		return
 	else:
 		# A nap in the air: half the rest, and the police may fine you.
 		fatigue *= 1.0 - Economy.NAP_RESTORE
@@ -260,6 +263,53 @@ func _sleep() -> void:
 		else:
 			state.say(tr("MSG_NAP_OK") % Economy.NAP_HOURS)
 	state.save_game()
+
+
+## A full night's sleep (home bed, garage, sleep pod).
+func sleep_full() -> void:
+	fatigue = 0.0
+	hunger = minf(100.0, hunger + 25.0)
+	state.say(tr("MSG_SLEPT") % Economy.SLEEP_HOURS)
+	state.advance_minutes(Economy.SLEEP_HOURS * 60.0)
+	state.save_game()
+
+
+## The driver's room: tea from the teapot.
+func home_tea() -> void:
+	fatigue = maxf(0.0, fatigue - Economy.HOME_TEA_FATIGUE)
+	rage = maxf(0.0, rage - Economy.HOME_TEA_RAGE)
+	state.advance_minutes(Economy.HOME_TEA_MINUTES)
+	state.say(tr("MSG_HOME_TEA"))
+
+
+## A snack from the fridge (false: no money for it).
+func home_snack() -> bool:
+	if not state.spend(Economy.HOME_SNACK_PRICE):
+		state.say(tr("MSG_NO_MONEY"))
+		return false
+	hunger = maxf(0.0, hunger - Economy.HOME_SNACK_HUNGER)
+	state.advance_minutes(Economy.HOME_SNACK_MINUTES)
+	state.say(tr("MSG_HOME_SNACK") % Economy.money(Economy.HOME_SNACK_PRICE))
+	return true
+
+
+## Zoning out in front of the TV.
+func home_tv() -> void:
+	rage = maxf(0.0, rage - Economy.HOME_TV_RAGE)
+	state.advance_minutes(Economy.HOME_TV_MINUTES)
+	state.say(tr("MSG_HOME_TV"))
+
+
+## The car is parked in the home garage while the driver is upstairs: fill it up (as far as the
+## money goes). The clock stands still at home, so the pump can't run on its own there.
+func refuel_full() -> void:
+	var units := minf(Economy.FUEL_TANK - fuel, maxf(state.money, 0.0) / Economy.FUEL_PRICE)
+	if units < 0.5:
+		return
+	var cost := units * Economy.FUEL_PRICE
+	state.spend(cost)
+	fuel += units
+	state.say(tr("MSG_REFUELED") % [int(units), Economy.money(cost)])
 
 
 func _tow() -> void:
@@ -350,6 +400,8 @@ func _bar(v: float, level := 0) -> String:
 ## Context hints for the HUD.
 func hints() -> Array[String]:
 	var out: Array[String] = []
+	if at_home:
+		return out   # the room shows its own choices
 	var p := car.global_position
 	var st := _station_here(p)
 	if fuel <= 0.0:

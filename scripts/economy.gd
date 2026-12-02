@@ -70,6 +70,16 @@ const MEAL_SMOG := 15
 const MEAL_LANES := 30
 const MEAL_CROWN := 60
 
+# The driver's room (home.gd): each action also passes some game time.
+const HOME_TEA_FATIGUE := 12.0       # a cup of tea: a little less tired, a little calmer
+const HOME_TEA_RAGE := 5.0
+const HOME_TEA_MINUTES := 15
+const HOME_SNACK_HUNGER := 15.0      # a snack from the fridge: a tiny bit less hungry
+const HOME_SNACK_PRICE := 4
+const HOME_SNACK_MINUTES := 5
+const HOME_TV_RAGE := 35.0           # watching TV wears off the anger
+const HOME_TV_MINUTES := 45
+
 # Ride offers: share of pickups / drop-offs in the Crown (rich clients mostly arrive, rarely leave).
 const CROWN_PICKUP_SHARE := 0.03
 const CROWN_DROPOFF_SHARE := 0.12

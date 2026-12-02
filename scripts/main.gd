@@ -1,6 +1,6 @@
 extends Node3D
 ## Wires together the car, game state, endless city, traffic, smog/sky, fares, phone, camera and HUD.
-## The player starts in their garage on floor 203, inside the smog.
+## The player starts in their room behind the garage on floor 203, inside the smog (home.gd).
 ## Test flags: --autopilot, --perf, --spawn-y=<m>, plus GameState / Fares flags.
 
 const CarScript := preload("res://scripts/car.gd")
@@ -21,6 +21,7 @@ const CoastScript := preload("res://scripts/coast.gd")
 const FarLandScript := preload("res://scripts/far_land.gd")
 const SmogVolumeScript := preload("res://scripts/smog_volume.gd")
 const GameMenuScript := preload("res://scripts/menu.gd")
+const HomeScript := preload("res://scripts/home.gd")
 
 var _car: CharacterBody3D
 var _state: GameState
@@ -35,7 +36,8 @@ var _perf_worst := 0.0
 var _perf_frames := 0
 var _needs: Node
 var _cutscenes: Node
-var _intro := false                  # the car floats out of the home garage once the game starts
+var _intro := false                  # the game starts in the driver's room (home.gd)
+var _home: Node3D
 var _menu: CanvasLayer               # pause menu in the game
 var _menu_rig: Node3D                # menu mode: the drifting backdrop camera
 var _menu_time := 0.0
@@ -72,6 +74,17 @@ func _ready() -> void:
 	_state.name = "GameState"
 	_state.car = car
 	add_child(_state)
+	# Test runs move the car themselves; a normal game starts in the driver's room, or where the
+	# car was left out in the city when the career was saved.
+	var test_flags := ["--test-fare", "--test-suburb", "--test-needs", "--autopilot", "--perf", "--auto-traits"]
+	var testing := false
+	for a in args:
+		if a in test_flags or a.begins_with("--spawn-y="):
+			testing = true
+	var spot: Variant = null if testing else _state.saved_car_spot()
+	if spot != null:
+		car.call("place", spot)
+	_intro = not testing and spot == null
 
 	var atmosphere: Node3D = AtmosphereScript.new()
 	atmosphere.set("target", car)
@@ -180,12 +193,19 @@ func _ready() -> void:
 	_menu.set("cutscenes", cutscenes)
 	add_child(_menu)
 	_state.game_over.connect(func(title: String, text: String) -> void: _menu.call("show_game_over", title, text))
-	# Test runs move the car themselves; the intro would only get in their way.
-	var test_flags := ["--test-fare", "--test-suburb", "--test-needs", "--autopilot", "--perf", "--auto-traits"]
-	_intro = true
-	for a in args:
-		if a in test_flags or a.begins_with("--spawn-y="):
-			_intro = false
+
+	# The driver's room behind the garage: where the game starts and where flying home leads.
+	_home = HomeScript.new()
+	_home.name = "Home"
+	_home.set("car", car)
+	_home.set("state", _state)
+	_home.set("needs", needs)
+	_home.set("fares", fares)
+	_home.set("cutscenes", cutscenes)
+	_home.set("atmosphere", atmosphere)
+	_home.set("overlays", [mirror, phone, navigator])
+	add_child(_home)
+	_state.home = _home
 
 
 func _physics_process(delta: float) -> void:
@@ -212,8 +232,7 @@ func _process(delta: float) -> void:
 		return
 	if _intro and not _cutscenes.get("busy"):
 		_intro = false
-		_cutscenes.call("play_leave_garage", World.garage_xf(World.HOME_PAD_Y, 1.0, false),
-			World.garage_xf(World.HOME_PAD_Y, 1.0, true), false)
+		_home.call("enter")
 	if Input.is_action_just_pressed("language"):
 		_state.cycle_language()
 	_garage(delta)
@@ -222,7 +241,7 @@ func _process(delta: float) -> void:
 
 ## At the garage pad: G repairs the car for money.
 func _garage(_delta: float) -> void:
-	var at_garage := World.at_home_garage(_car.global_position) and float(_car.call("speed_kmh")) < 15.0
+	var at_garage: bool = World.at_home_garage(_car.global_position) and float(_car.call("speed_kmh")) < 15.0 		and not _home.get("inside")
 	var dmg: float = _car.get("damage")
 	var sonar_loss := 100.0 - float(_car.get("sonar_health"))
 	if not at_garage or (dmg < 1.0 and sonar_loss < 1.0):

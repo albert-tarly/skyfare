@@ -5,6 +5,8 @@ extends Node3D
 ## - Crash: the totalled taxi loses its lift and sinks slowly, burning, past a still camera; the scene
 ##   fades out and fades back in on the replacement car leaving the leasing depot garage.
 ## - Leaving a garage: the car floats out of the garage and stops in front of it (game start, new car).
+## - Coming home: the car turns in front of the home garage, backs in, and the screen fades out.
+## - Custom: scenes someone else animates frame by frame with their own camera (the driver's room).
 ## Scenes can follow straight on from each other (see _pending).
 ## While a scene plays the game is paused (state.paused), the car is scripted and the HUD, mirror and
 ## phone are hidden. Enter (gamepad Start) skips.
@@ -40,6 +42,10 @@ const CRASH_END := 5.8
 const LEAVE_WAIT := 0.5                   # leaving a garage: pause, float out, settle
 const LEAVE_TIME := 3.2
 const LEAVE_END := 4.2
+const ARRIVE_LINE_UP := 1.8               # coming home: line up in front of the garage mouth ...
+const ARRIVE_BACK_IN := 3.6               # ... back in ...
+const ARRIVE_END := 4.4                   # ... fade out
+const ARRIVE_FRONT_X := 13.0              # where it lines up, east of the garage mouth
 
 var car: CharacterBody3D
 var state: GameState
@@ -60,6 +66,9 @@ var _pending: Callable                    # a scene to play straight after this 
 var _chaining := false
 var _leave_fade := false
 var _look := Vector3.ZERO
+var _length := 0.0                        # custom scenes: how long
+var _frame: Callable                      # custom scenes: frame.call(t) animates everything
+var _custom_cam: Camera3D
 
 # Stairs scene
 var _boarding := true
@@ -722,11 +731,29 @@ func play_leave_garage(inside: Transform3D, outside: Transform3D, fade_in: bool,
 
 func _leave_frame() -> void:
 	var r := clampf((_t - LEAVE_WAIT) / LEAVE_TIME, 0.0, 1.0)
-	# Two moves, like a driver would do it: straight out of the garage mouth and stop, then a
-	# sideways strafe over to the street centre (only a short overlap so it doesn't jerk).
-	var g := _ease(clampf(r / 0.55, 0.0, 1.0))
-	var xf := _from.interpolate_with(_to, g)
-	xf.origin.z = lerpf(_from.origin.z, _to.origin.z, _ease(clampf((r - 0.5) / 0.5, 0.0, 1.0)))
+	# One smooth S: out of the garage mouth, banking into a turn towards the street centre, then
+	# banking back the other way onto the street line (a cubic Bezier whose handles point straight
+	# out of the mouth and straight along the street). If the two are in line, it's just straight.
+	var u := _ease(r)
+	var a := _from.origin
+	var d := _to.origin
+	var fwd := -_from.basis.z
+	fwd = Vector3(fwd.x, 0.0, fwd.z).normalized()
+	var reach := maxf(absf((d - a).dot(fwd)) * 0.45, 1.0)
+	var b := a + fwd * reach
+	var c := d - fwd * reach
+	var w := 1.0 - u
+	var pos := a * (w * w * w) + b * (3.0 * w * w * u) + c * (3.0 * w * u * u) + d * (u * u * u)
+	var tangent := (b - a) * (3.0 * w * w) + (c - b) * (6.0 * w * u) + (d - c) * (3.0 * u * u)
+	var bend := (c - b * 2.0 + a) * (6.0 * w) + (d - c * 2.0 + b) * (6.0 * u)
+	var rot := _from.basis
+	if tangent.length() > 0.01:
+		rot = Basis.looking_at(Vector3(tangent.x, 0.0, tangent.z), Vector3.UP)
+	# Bank into each turn (right side down turning right), none while parked or arriving.
+	var side := bend.dot(rot.x) / maxf((d - a).length(), 1.0)
+	var bank := clampf(-side * 0.09, -0.4, 0.4) * smoothstep(0.0, 0.2, u) * smoothstep(1.0, 0.8, u)
+	rot = rot * Basis(Vector3.BACK, bank)
+	var xf := Transform3D(rot, pos)
 	xf.origin.y += sin(_t * 2.4) * 0.12 * r   # hovering
 	car.global_transform = xf
 	_look = _look.lerp(car.global_position, 0.08)
@@ -735,6 +762,72 @@ func _leave_frame() -> void:
 		_fade.color.a = 1.0 - clampf(_t / 0.8, 0.0, 1.0)
 	if _t >= LEAVE_END:
 		car.call("place", _to)
+		_end_scene()
+
+
+# ---------------------------------------------------------------- coming home
+
+## The car glides to the front of the home garage, turns to face the street and backs in
+## (`inside` = where it parks); the screen fades to black at the end. `done` runs under the black.
+func play_arrive_home(inside: Transform3D, done := Callable()) -> void:
+	if busy:
+		_pending = func() -> void: play_arrive_home(inside, done)
+		return
+	_begin("arrive", done)
+	_from = car.global_transform
+	_from.basis = _from.basis.orthonormalized()
+	_to = inside
+	# The same street-side camera that watches the car leave, along the tower face.
+	_look = _from.origin.lerp(inside.origin, 0.5)
+	_place_cam(_free(inside.origin + Vector3(6.0, 0, 2.0), Vector3(28.0, inside.origin.y + 3.0, inside.origin.z - 2.0)))
+
+
+func _arrive_frame() -> void:
+	var front := Transform3D(_to.basis, Vector3(ARRIVE_FRONT_X, _to.origin.y, _to.origin.z))
+	var xf: Transform3D
+	if _t < ARRIVE_LINE_UP:
+		xf = _from.interpolate_with(front, _ease(_t / ARRIVE_LINE_UP))
+	else:
+		xf = front.interpolate_with(_to, _ease(clampf((_t - ARRIVE_LINE_UP) / (ARRIVE_BACK_IN - ARRIVE_LINE_UP), 0.0, 1.0)))
+	xf.origin.y += sin(_t * 2.4) * 0.1
+	car.global_transform = xf
+	_look = _look.lerp(car.global_position, 0.08)
+	_place_cam(_cam.global_position)
+	_fade.color.a = clampf((_t - ARRIVE_BACK_IN + 0.3) / (ARRIVE_END - ARRIVE_BACK_IN), 0.0, 1.0)
+	if _t >= ARRIVE_END:
+		car.call("place", _to)
+		_fade.color.a = 1.0
+		_end_scene()
+
+
+# ---------------------------------------------------------------- custom scenes
+
+## A scene animated by someone else: `frame.call(t)` each frame (t in seconds from 0 to `length`;
+## it also runs once at 0 and once at `length`, even when skipped), seen through `cam`.
+## set_fade() darkens the screen. Called during another scene, it plays right after it.
+func play_custom(length: float, cam: Camera3D, frame: Callable, done := Callable()) -> void:
+	if busy:
+		_pending = func() -> void: play_custom(length, cam, frame, done)
+		return
+	_begin("custom", done)
+	_length = length
+	_frame = frame
+	_custom_cam = cam
+	cam.make_current()
+	frame.call(0.0)
+
+
+## Screen fade for custom scenes: 0 clear, 1 black.
+func set_fade(a: float) -> void:
+	_fade.color.a = a
+
+
+func _custom_frame() -> void:
+	_custom_cam.make_current()
+	var f := _frame
+	f.call(minf(_t, _length))
+	if _t >= _length:
+		_frame = Callable()
 		_end_scene()
 
 
@@ -868,6 +961,10 @@ func _process(delta: float) -> void:
 			_t = float(_times.end)
 		elif _kind == "leave":
 			_t = LEAVE_END
+		elif _kind == "arrive":
+			_t = ARRIVE_END
+		elif _kind == "custom":
+			_t = _length
 		elif _t < CRASH_SWAP_AT:
 			_t = CRASH_SWAP_AT
 		else:
@@ -885,6 +982,10 @@ func _process(delta: float) -> void:
 			_crash_frame(delta)
 		"leave":
 			_leave_frame()
+		"arrive":
+			_arrive_frame()
+		"custom":
+			_custom_frame()
 
 
 func _physics_process(delta: float) -> void:
