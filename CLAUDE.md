@@ -36,7 +36,7 @@ Read this file first; open only the scripts the task needs (see the map below) t
   (preset in export_presets.cfg: one exe with the game data embedded, ~110 MB; `export/` is git-ignored;
   Windows templates 4.7.2 are installed in `%APPDATA%\Godot\export_templates\4.7.2.stable`).
   Version = semantic `application/config/version` in project.godot (shown on the title screen); for each build you hand out
-  bump it and `application/file_version`/`product_version` in the preset to match (x.y.z.0), and name the exe
+  bump it and `application/file_version`/`product_version` in the preset to match (x.y.z.0; `modify_resources=true` stamps them into the exe), and name the exe
   `export/Skyfare-<x.y.z>.exe`.
 - Language: the Windows display language if it's en/uk/ru, else English, until changed in Settings (one setting for the whole game). No F1/F2 keys any more: help and language live in the menu.
 - Sound review clips: `powershell -File tools/render_sound_review.ps1 [case ...]` -> `export/sound_review/*.avi`
