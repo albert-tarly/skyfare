@@ -35,8 +35,13 @@ Read this file first; open only the scripts the task needs (see the map below) t
 - Build the shareable exe: `& $g --headless --path . --export-release "Windows Desktop" export/Skyfare.exe`
   (preset in export_presets.cfg: one exe with the game data embedded, ~110 MB; `export/` is git-ignored;
   Windows templates 4.7.2 are installed in `%APPDATA%\Godot\export_templates\4.7.2.stable`).
-  Bump `application/file_version` in the preset for each build you hand out.
-- Language: the Windows display language if it's en/uk/ru, else English, until changed in Settings or with F2 (one setting for the whole game).
+  Version = semantic `application/config/version` in project.godot (shown on the title screen); for each build you hand out
+  bump it and `application/file_version`/`product_version` in the preset to match (x.y.z.0), and name the exe
+  `export/Skyfare-<x.y.z>.exe`.
+- Language: the Windows display language if it's en/uk/ru, else English, until changed in Settings (one setting for the whole game). No F1/F2 keys any more: help and language live in the menu.
+- Sound review clips: `powershell -File tools/render_sound_review.ps1 [case ...]` -> `export/sound_review/*.avi`
+  (video + sound per case, `--sound-demo=<case>` scenes in sound_demo.gd, ~1 min per clip). Headless runs may print
+  ogg "leaked at exit" warnings (dummy audio driver race at quit); windowed runs don't. Ignore them.
 - Other flags: `--spawn-y=<m>` (smog <1050, Lanes 1050-1925, Crown above), `--lang=en|uk|ru`
 - Quick one-off checks: write a temporary `extends SceneTree` script in the project, run `--script res://x.gd`, delete it.
 - Saves: `%APPDATA%\Godot\app_userdata\Skyfare\saves\slot1-3.json` are the owner's careers (never delete them);
@@ -75,6 +80,10 @@ Read this file first; open only the scripts the task needs (see the map below) t
 | car_fx.gd | `CarFx` (child of the car): sparks on contact, soot/scratch Decals (cull mask = taxi layer 2), partition crack at 50 %, blood decals at 75 %. Render layers: 4 = driver (mirror only), 8 = passenger |
 | cutscenes.gd | Cut-ins (game paused, car `scripted`, HUD/mirror/phone/navigator hidden, Enter skips): electric stairs board/alight through a building doorway with a sliding door (Fares builds it: wall stops, rooftop huts), leaving a garage (one S-curve Bezier with banking), backing into the home garage (`play_arrive_home`), `play_custom` (someone else animates it frame by frame with their own camera, `set_fade`), scenes chained via `_pending`, totalled car sinking slowly in flames (fixed camera, scene fades to black) -> `car.new_car()` at the leasing depot (Needs) |
 | home.gd + shaders/home_smog.gdshader, home_tv.gdshader | The driver's room inside the home tower behind the garage (x -10.6..-4.7, z 9..12.9, node at the garage floor height; hidden unless `inside`). Game start / loading at home / flying into the garage zone without a passenger (arrive cut-in) -> `enter()`. Upstairs: state paused (clock stops), car scripted in the garage, car refuelled, atmosphere `indoor` (no fog, no sun), Needs `at_home`. A/D pick, G use, 1-4/Z shortcuts; bed/tea/fridge/TV/door, each a `play_custom` scene with the driver (Models.person, IK reach in the fridge); door with a damaged car: W/S go as is / repair first. Window = one quad with parallax smog layers in the shader. `--test-home` |
+| sfx.gd (autoload `Sfx`) | Sound: buses Master <- Effects <- World (low-pass muffle in the smog), Ambience, Interface; volumes in settings.json (`Career.volume`); `play`/`play_at` (3D)/`loop`/`steer`; names `fs/<file>` (assets/audio/fs, Freesound CC0) and `k/<file>` (assets/audio/kenney, CC0); clicks/hovers on every Button automatically; game sounds pause with the tree, Interface doesn't |
+| car_audio.gd | `CarAudio` (child of the car): turbine + rumble engine by speed/throttle, thruster hiss, boost, air brake, impacts (Car.crashed) and scrape loop (Car.scraped), wind, damage alarm >= 70 %, low-fuel beep, engine dies on empty; silent at home and while the wreck burns |
+| ambience.gd | Layer beds (smog / Lanes / Crown, crossfading `Bed`s that loop any file), random 3D events (sirens, falling metal, groans, horns), smog muffle; also in the menu |
+| sound_demo.gd | `SoundDemo`: `--sound-demo=<case>` scripted scenes with captions for the review clips |
 | plates.gd | `Plates`: punny/random number plates; new car = new plate (saved) |
 | models.gd | `Models` (vice-look experiment, switch `Models.ENABLED`): Quaternius cars/buses/trucks on hover pads, animated people, paints; `pose()` = procedural bone pose (sit/duck/recline/lean, call every frame OK), `hold()` = arm/head holds over any animation (bone_tweak.gd, a SkeletonModifier3D), `mirrored()` = same turns for the other side, `arm_ik()` = TwoBoneIK3D hand-to-target (handrail, door edge), `give_phone()` |
 | taxi_interior.gd + shaders/cab_inner.gdshader | `TaxiInterior`: mirror-view back cabin; walls = shrunk inside-out copy of the taxi body (measured cab: roof 0.66, sills 0.23), smoked tinted glass in the windows |
@@ -87,7 +96,7 @@ Text: `i18n/strings.csv` (keys, en, uk, ru). Assets licence log: `LICENSES.md`. 
 - Never touch the scene tree from CityGen (it runs on worker threads). Instantiate in CityStreamer.
 - Every world material needs `Sonar.apply(mat)` or the sonar ring won't show on it.
 - Player-facing text: `tr("KEY")` + add the key to the CSV in all three languages. Addresses/names are
-  formatted at display time (StopNames) so F2 language switch updates them.
+  formatted at display time (StopNames) so a language switch updates them.
 - Balance numbers only in economy.gd. World scale/layers only in world.gd.
 - GDScript: don't name locals `basis`, `scale`, `visible`, `tan`, `load`, `sign` etc. (shadowing warnings).
   Typed `:=` fails on Variant/Dictionary values; give an explicit type.
@@ -132,5 +141,7 @@ For small updates use `update_content` / `insert_content`; the pages use `<b>` f
 - Home (Dec 2026, playtested, owner happy): the driver's room behind the garage (start, sleep, tea,
   snack, TV, repair-or-go at the door), auto fly-in cut-in at the garage, S-curve garage exit, the save
   keeps where the car is (or "at home").
+- Sound first pass (Dec 2026, waiting on owner review of the clips): car, sonar, ambience, traffic, phone/money,
+  garage/fuel, crash, doors, UI, volume sliders. Plan + later items (music, voices) on Notion page "Audio Design".
 - Known gaps: AI cars pass through each other; econ_sim doesn't model suburb fares yet. Neon signs are brand data
-  (StopNames.brand / brand_text) written out by CityStreamer and rewritten on F2.
+  (StopNames.brand / brand_text) written out by CityStreamer and rewritten on a language switch.

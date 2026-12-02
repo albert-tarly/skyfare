@@ -1,6 +1,6 @@
 extends CanvasLayer
 ## HUD: status (day, clock, money, rating, lease strikes, flight data), current ride,
-## message toasts, controls help (F1) and the end-of-game screen.
+## message toasts and the end-of-game screen (controls help lives in the menu).
 
 var car: CharacterBody3D
 var state: GameState
@@ -13,11 +13,9 @@ var _status: RichTextLabel            # BBCode: the needs gauges are coloured
 var _ride: Label
 var _toasts: Label
 var _toast_layer: CanvasLayer
-var _help: Label
 var _end: PanelContainer
 var _end_label: Label
 var _messages: Array[Dictionary] = []   # {text, time}
-var _show_help := false
 
 
 func _ready() -> void:
@@ -40,8 +38,6 @@ func _ready() -> void:
 	visibility_changed.connect(func() -> void: _toast_layer.visible = visible)   # hidden with the HUD in cut-ins
 	_toasts = _label(20, _toast_layer)
 	_toasts.add_theme_color_override("font_color", Color(1.0, 0.92, 0.6))
-	_help = _label(18)
-	_help.visible = false
 
 	_end = PanelContainer.new()
 	var style := StyleBoxFlat.new()
@@ -70,8 +66,6 @@ func _label(size: int, parent: Node = self) -> Label:
 func _process(_delta: float) -> void:
 	if not car:
 		return
-	if Input.is_action_just_pressed("help"):
-		_show_help = not _show_help
 	var vs := get_viewport().get_visible_rect().size
 	var y := car.global_position.y
 
@@ -103,7 +97,6 @@ func _process(_delta: float) -> void:
 	if needs:
 		for h in needs.call("hints"):
 			lines.append(h)
-	lines.append(tr("HUD_HELP_HINT"))
 	for i in lines.size():   # plain text everywhere else: no stray "[" read as BBCode
 		if not i in raw:
 			lines[i] = lines[i].replace("[", "[lb]")
@@ -111,10 +104,6 @@ func _process(_delta: float) -> void:
 	if text != _status.text:
 		_status.text = text
 		_status.reset_size()
-
-	_help.visible = _show_help
-	_help.text = tr("HUD_HELP_1") + "\n" + tr("HUD_HELP_2") + "\n" + tr("HUD_HELP_3")
-	_help.position = Vector2(20, _status.position.y + _status.size.y + 10.0)
 
 	# Ride info sits in the right column, under the rear-view mirror inset.
 	_ride.text = _ride_text()

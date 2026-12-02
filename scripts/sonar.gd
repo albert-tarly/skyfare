@@ -69,10 +69,12 @@ func _process(delta: float) -> void:
 	if car and Input.is_action_just_pressed("sonar") and _cooldown_left <= 0.0:
 		if b == 3:
 			_cooldown_left = cooldown
+			Sfx.play("k/error_004", -10.0, 0.7)   # dead click
 			if state:
 				state.say(tr("MSG_SONAR_OFFLINE"))
 		elif b == 2 and randf() < MISFIRE_CHANCE:
 			_cooldown_left = cooldown
+			Sfx.play("k/computerNoise_000", -12.0, 0.8, "Effects", 0.0, 0.5)   # a sputter, no ping
 			if state:
 				state.say(tr("MSG_SONAR_MISFIRE"))
 		else:
@@ -94,3 +96,14 @@ func ping() -> void:
 	RenderingServer.global_shader_parameter_set("sonar_glitch", glitch)
 	RenderingServer.global_shader_parameter_set("sonar_origin", car.global_position)
 	RenderingServer.global_shader_parameter_set("sonar_time", 0.0)
+	_ping_sound(glitch)
+
+
+## The ping: lower and rougher as the sonar wears down, with crackles when it's damaged.
+func _ping_sound(glitch: float) -> void:
+	Sfx.play("fs/sonar_ping", -4.0 - glitch * 3.0, lerpf(1.0, 0.86, glitch))
+	if glitch > 0.05:
+		for i in 1 + int(glitch * 4.0):
+			var tw := create_tween()
+			tw.tween_interval(randf_range(0.02, 0.6))
+			tw.tween_callback(Sfx.play.bind("k/glitch_00%d" % (1 + randi() % 3), -6.0 + glitch * 4.0, randf_range(0.8, 1.2)))

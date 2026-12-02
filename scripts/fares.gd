@@ -86,7 +86,10 @@ func _physics_process(delta: float) -> void:
 
 	match stage:
 		Stage.TO_PICKUP:
+			var before := ceili(wait_left)
 			wait_left -= delta
+			if wait_left < 15.0 and ceili(wait_left) != before:   # the passenger is about to give up
+				Sfx.play("k/tick_002", -6.0 if wait_left < 6.0 else -10.0, 1.0)
 			if wait_left <= 0.0:
 				_cancelled()
 			elif _arrived(fare.pickup, delta):
@@ -94,13 +97,18 @@ func _physics_process(delta: float) -> void:
 		Stage.ON_BOARD:
 			var dmg: float = car.get("damage")
 			var mood: float = needs.call("patience_multiplier") if needs else 1.0   # rage, traits
+			var was := patience
 			patience = maxf(0.0, patience - float(fare.patience_rate) * delta * (1.0 + dmg / 100.0) * mood)
+			for mark in [50.0, 25.0]:   # the passenger gets fidgety: a nudge from the phone
+				if was >= mark and patience < mark:
+					Sfx.play("k/question_001", -8.0, 0.9 if mark < 30.0 else 1.0)
 			if _arrived(fare.dropoff, delta):
 				_stairs_scene(false)
 
 
 func accept(index: int) -> void:
 	if stage != Stage.NONE:
+		Sfx.play("k/error_001", -10.0)
 		state.say(tr("PHONE_BUSY"))
 		return
 	if index >= offers.size():
@@ -110,6 +118,7 @@ func accept(index: int) -> void:
 	offers_changed.emit()
 	stage = Stage.TO_PICKUP
 	hold = 0.0
+	Sfx.play("k/confirmation_001", -6.0)
 	var to_pickup := _grid_distance(car.global_position, fare.pickup)
 	wait_left = to_pickup / 25.0 * 2.0 + Economy.PICKUP_WAIT_EXTRA
 	_reserve(fare.pickup_info)
@@ -392,8 +401,16 @@ func _complete() -> void:
 		var dmg: float = car.get("damage")
 		tip = roundf(pay * Economy.TIP_MAX * clampf((patience - 50.0) / 50.0, 0.0, 1.0) * (1.0 - dmg / 200.0))
 		state.say(tr("MSG_PAID") % [Economy.money(pay), Economy.money(tip), stars])
+		Sfx.play("fs/cash", -6.0)
+		if tip > 0.0:
+			var tw := create_tween()
+			tw.tween_interval(0.9)
+			tw.tween_callback(Sfx.play.bind("fs/coins", -8.0))
+		if stars <= 2:
+			Sfx.play("k/error_003", -8.0, 0.8)
 	else:
 		state.say(tr("MSG_NOT_PAID"))
+		Sfx.play("k/error_003", -4.0, 0.8)
 	state.earn(pay + tip)
 	state.add_rating(stars)
 	if needs:
@@ -407,12 +424,14 @@ func abort_ride() -> void:
 		return
 	if stage == Stage.ON_BOARD:
 		state.say(tr("MSG_RIDE_ABORTED"))
+		Sfx.play("k/error_003", -4.0, 0.8)
 		state.add_rating(1)
 	_finish()
 
 
 func _cancelled() -> void:
 	state.say(tr("MSG_CANCELLED"))
+	Sfx.play("k/error_003", -4.0, 0.8)
 	state.add_rating(2)
 	_finish()
 

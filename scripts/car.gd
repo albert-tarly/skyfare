@@ -4,6 +4,7 @@ extends CharacterBody3D
 ## No gravity, auto-levelling. The visible body tilts for feel; the collider stays level.
 
 signal crashed(strength: float)
+signal scraped(strength: float)      # light contact / sliding along a wall (sparks, no damage)
 
 const USE_MODELS := Models.ENABLED
 
@@ -31,6 +32,9 @@ var fx: CarFx                        # sparks, stains, cracks, blood
 ## How the people inside lean (radians; see _update_sway).
 var lean := Vector2.ZERO
 var doors: Array[Node3D] = []        # rear door pivots [right, left] (TaxiDoors.open to swing them)
+var controls := Vector3.ZERO         # smoothed (throttle, strafe, lift) this frame (CarAudio reads it)
+var boosting := false
+var audio: CarAudio
 
 # Set by Needs (fuel, fatigue, rage):
 var thrust_scale := 1.0              # engine power (out of fuel = weak)
@@ -76,6 +80,9 @@ func _ready() -> void:
 	fx.car = self
 	fx.body = _body
 	add_child(fx)
+	audio = CarAudio.new()
+	audio.car = self
+	add_child(audio)
 	if plate == "":
 		set_plate(Plates.random())
 
@@ -105,7 +112,8 @@ func _physics_process(delta: float) -> void:
 		_t += delta
 		strafe += sin(_t * 1.7) * sin(_t * 0.43) * wobble
 		lift += sin(_t * 1.1 + 2.0) * wobble * 0.5
-	var boosting := Input.is_action_pressed("boost") and not locked and (throttle > 0.0 or absf(lift) > 0.0)
+	boosting = Input.is_action_pressed("boost") and not locked and (throttle > 0.0 or absf(lift) > 0.0)
+	controls = Vector3(throttle, strafe, lift)
 
 	var yaw_step := 0.0
 	if grid_turning:
@@ -236,7 +244,9 @@ func _check_impacts(before: Vector3) -> void:
 			return
 		if (impact > 1.5 or scrape > 6.0) and now - _last_spark_msec >= 70:
 			_last_spark_msec = now
-			fx.contact(hit.get_position(), n, before, clampf((impact + scrape * 0.3) / 40.0, 0.0, 0.5), false)
+			var s := clampf((impact + scrape * 0.3) / 40.0, 0.0, 0.5)
+			fx.contact(hit.get_position(), n, before, s, false)
+			scraped.emit(s)
 			return
 
 

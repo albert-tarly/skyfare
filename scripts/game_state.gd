@@ -39,7 +39,7 @@ func _ready() -> void:
 	if not loaded:
 		driver_name = str(Career.pending.get("name", "Driver"))
 		look = int(Career.pending.get("look", 0))
-	locale = Career.locale()   # one language for the whole game (menu Settings / F2)
+	locale = Career.locale()   # one language for the whole game (menu Settings)
 	for a in args:
 		if a.begins_with("--fast-clock="):
 			time_scale = a.get_slice("=", 1).to_float()
@@ -128,12 +128,6 @@ static func system_locale() -> String:
 	return lang if lang in LOCALES else "en"
 
 
-func cycle_language() -> void:
-	locale = LOCALES[(LOCALES.find(locale) + 1) % LOCALES.size()]
-	Career.set_locale(locale)
-	say(tr("MSG_LANGUAGE") % tr("LANG_NAME"))
-
-
 func _charge_lease(for_day := -1) -> void:
 	var d := day() if for_day < 0 else for_day
 	var instalment := minf(debt, Economy.DEBT_INSTALMENT)   # a totalled car is paid off bit by bit
@@ -142,6 +136,7 @@ func _charge_lease(for_day := -1) -> void:
 	money -= due
 	if money < 0.0:
 		strikes += 1
+		Sfx.play("k/error_003", -2.0, 0.7)
 		say(tr("MSG_LEASE_MISSED") % [d, strikes, Economy.MAX_STRIKES])
 		if strikes >= Economy.MAX_STRIKES:
 			_end(tr("END_FIRED_TITLE"), tr("END_FIRED_LEASE"))

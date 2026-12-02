@@ -51,6 +51,18 @@ var _tail_mat: StandardMaterial3D
 var _container_mats: Array[StandardMaterial3D] = []
 var _ribs := {}
 
+## Engine sounds: the AUDIO_VOICES nearest moving cars each carry a 3D engine loop (with doppler).
+const AUDIO_VOICES := 6
+const ENGINE_SOUND := {
+	"bike": ["k/spaceEngineSmall_000", 1.35, -4.0], "compact": ["k/spaceEngineSmall_000", 1.0, -4.0],
+	"cab": ["k/engineCircular_000", 1.0, -4.0], "van": ["k/spaceEngineLow_000", 1.0, -2.0],
+	# Big ones: the taxi's own hover hum played much deeper (owner: the Kenney large engine buzzed).
+	"bus": ["fs/engine_hum", 0.45, 11.0], "hauler": ["fs/engine_hum", 0.36, 13.0],
+}
+var _voices: Array[AudioStreamPlayer3D] = []
+var _voice_cars: Array = []           # the car dictionary each voice follows (or null)
+var _voice_timer := 0.0
+
 
 func _ready() -> void:
 	_rng.randomize()
@@ -59,6 +71,17 @@ func _ready() -> void:
 		var car := _make_car(_pick_type())
 		_cars.append(car)
 		_respawn(car, true)
+	for i in AUDIO_VOICES:
+		var v := AudioStreamPlayer3D.new()
+		v.bus = "World"
+		v.doppler_tracking = AudioStreamPlayer3D.DOPPLER_TRACKING_PHYSICS_STEP
+		v.unit_size = 9.0
+		v.max_distance = 220.0
+		v.volume_db = -80.0
+		add_child(v)
+		Sfx.stop_on_exit(v)
+		_voices.append(v)
+		_voice_cars.append(null)
 
 
 func _physics_process(delta: float) -> void:
@@ -90,6 +113,63 @@ func _physics_process(delta: float) -> void:
 		if absf(along) > radius or lateral > radius or absf(off.y) > vertical_range + 60.0 \
 				or node.global_position.z > TRAFFIC_EDGE_Z:
 			_respawn(car, false)
+	_update_voices(delta)
+
+
+## Gives the engine voices to the nearest moving cars (re-picked ~3x a second; a voice that changes
+## car fades out first, then fades in on the new one).
+func _update_voices(delta: float) -> void:
+	var listener := get_viewport().get_camera_3d()
+	if listener == null:
+		return
+	var ear := listener.global_position
+	_voice_timer -= delta
+	if _voice_timer <= 0.0:
+		_voice_timer = 0.3
+		var near: Array = []
+		for car in _cars:
+			if car.get("parked", false):
+				continue
+			var d := (car.node as Node3D).global_position.distance_squared_to(ear)
+			if d < 220.0 * 220.0:
+				near.append([d, car])
+		near.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
+		var wanted: Array = []
+		for i in mini(near.size(), AUDIO_VOICES):
+			wanted.append(near[i][1])
+		for i in AUDIO_VOICES:
+			if _voice_cars[i] != null and not wanted.has(_voice_cars[i]):
+				_voice_cars[i] = null   # fades out below, then is free
+		for car in wanted:
+			if _voice_cars.has(car):
+				continue
+			for i in AUDIO_VOICES:
+				if _voice_cars[i] == null and _voices[i].volume_db <= -60.0:
+					_assign_voice(i, car)
+					break
+	for i in AUDIO_VOICES:
+		var v := _voices[i]
+		var car: Variant = _voice_cars[i]
+		if car == null:
+			v.volume_db = move_toward(v.volume_db, -80.0, 120.0 * delta)
+			if v.volume_db <= -79.0 and v.playing:
+				v.stop()
+			continue
+		v.global_position = ((car as Dictionary).node as Node3D).global_position
+		v.volume_db = move_toward(v.volume_db, float(v.get_meta("db")), 40.0 * delta)
+
+
+func _assign_voice(i: int, car: Dictionary) -> void:
+	var t: Dictionary = car.type
+	var e: Array = ENGINE_SOUND.get(t.name, ENGINE_SOUND["compact"])
+	var v := _voices[i]
+	v.stream = Sfx.looped(e[0])
+	v.pitch_scale = float(e[1]) * _rng.randf_range(0.92, 1.08)
+	v.set_meta("db", float(e[2]))
+	v.volume_db = -60.0
+	v.global_position = (car.node as Node3D).global_position
+	v.play(_rng.randf() * minf(4.0, v.stream.get_length() * 0.9))
+	_voice_cars[i] = car
 
 
 ## When a car passes an intersection centre, it may turn left or right onto the cross street.

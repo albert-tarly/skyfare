@@ -31,6 +31,10 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	if Input.is_action_just_pressed("phone"):
 		_open = not _open
+		if _open:
+			Sfx.ui("k/select_001", -6.0, 1.2)
+		else:
+			Sfx.ui("k/back_001", -6.0, 1.1)
 	_panel.visible = _open
 	_timer -= delta
 	if _timer <= 0.0:
@@ -41,6 +45,8 @@ func _process(delta: float) -> void:
 
 
 func _on_offers_changed() -> void:
+	if int(fares.get("stage")) == 0 and not (fares.get("offers") as Array).is_empty():
+		Sfx.play("fs/phone_offer", -6.0)
 	if not _open and int(fares.get("stage")) == 0 and not (fares.get("offers") as Array).is_empty():
 		(fares.get("state") as GameState).say(tr("MSG_NEW_OFFERS"))
 

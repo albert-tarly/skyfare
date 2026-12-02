@@ -1,0 +1,228 @@
+extends Node
+## Sound manager (autoload "Sfx"): audio buses, volume settings, one-shots, loops, crossfading beds,
+## and the click/hover sounds of every button in the game (hooked up automatically).
+##
+## Buses: Master <- Effects (the taxi, phone, cut-ins) <- World (traffic and things out in the city;
+## muffled inside the smog), Master <- Ambience (layer beds), Master <- Interface (menus, buttons).
+## Volumes (0..1) live in settings.json (Career.volume / set_volume): master, effects, ambience, interface.
+## Sounds are named "fs/<file>" (assets/audio/fs, Freesound CC0) or "k/<file>" (assets/audio/kenney, CC0).
+##
+## Game sounds stop while the game is paused (Esc); menu sounds keep playing.
+
+const BUSES := {"Effects": "Master", "World": "Effects", "Ambience": "Master", "Interface": "Master"}
+const VOLUMES := {"master": "Master", "effects": "Effects", "ambience": "Ambience", "interface": "Interface"}
+const MUFFLE_HZ := Vector2(20000.0, 700.0)   # World low-pass cutoff: clear .. deep in the smog
+const POOL := 16
+
+var _cache := {}
+var _game: Node            # pausable holder for game sounds
+var _ui: Node              # always-on holder for interface sounds
+var _pool: Array[AudioStreamPlayer] = []
+var _ui_pool: Array[AudioStreamPlayer] = []
+var _lowpass: AudioEffectLowPassFilter
+var _hover_quiet_until := 0
+var _last_hover := 0
+
+
+func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	_make_buses()
+	_game = Node.new()
+	_game.name = "Game"
+	_game.process_mode = Node.PROCESS_MODE_PAUSABLE
+	add_child(_game)
+	_ui = Node.new()
+	_ui.name = "Ui"
+	add_child(_ui)
+	for i in POOL:
+		_pool.append(_player(_game, "Effects"))
+	for i in 6:
+		_ui_pool.append(_player(_ui, "Interface"))
+	for key: String in VOLUMES:
+		apply_volume(key, Career.volume(key))
+	get_tree().node_added.connect(_on_node_added)
+
+
+## Quitting: stop everything so no playback outlives the audio server (they leak otherwise).
+func _exit_tree() -> void:
+	for p in _pool + _ui_pool:
+		p.stop()
+		p.stream = null
+	_cache.clear()
+
+
+func _make_buses() -> void:
+	for bus: String in BUSES:
+		if AudioServer.get_bus_index(bus) == -1:
+			AudioServer.add_bus()
+			AudioServer.set_bus_name(AudioServer.bus_count - 1, bus)
+	for bus: String in BUSES:
+		AudioServer.set_bus_send(AudioServer.get_bus_index(bus), BUSES[bus])
+	_lowpass = AudioEffectLowPassFilter.new()
+	_lowpass.cutoff_hz = MUFFLE_HZ.x
+	AudioServer.add_bus_effect(AudioServer.get_bus_index("World"), _lowpass)
+
+
+func _player(parent: Node, bus: String) -> AudioStreamPlayer:
+	var p := AudioStreamPlayer.new()
+	p.bus = bus
+	parent.add_child(p)
+	stop_on_exit(p)
+	return p
+
+
+## A player freed while still playing leaks its playback at quit: stop it as it leaves the tree.
+static func stop_on_exit(p: Node) -> void:
+	p.tree_exiting.connect(p.stop)
+
+
+# ---------------------------------------------------------------- settings
+
+## Sets a volume (0..1) on its bus; 0 mutes it.
+func apply_volume(key: String, v: float) -> void:
+	var idx := AudioServer.get_bus_index(VOLUMES[key])
+	AudioServer.set_bus_volume_db(idx, linear_to_db(maxf(v, 0.0001)))
+	AudioServer.set_bus_mute(idx, v <= 0.001)
+
+
+## 0 = clear, 1 = deep in the smog: muffles traffic and the city's one-shots.
+func set_muffle(amount: float) -> void:
+	var k := clampf(amount, 0.0, 1.0)
+	_lowpass.cutoff_hz = exp(lerpf(log(MUFFLE_HZ.x), log(MUFFLE_HZ.y), k))
+
+
+# ---------------------------------------------------------------- streams
+
+## "fs/cash" -> res://assets/audio/fs/cash.ogg (cached).
+func stream(sound: String) -> AudioStream:
+	if not _cache.has(sound):
+		var parts := sound.split("/")
+		var dir := "fs" if parts[0] == "fs" else "kenney"
+		_cache[sound] = load("res://assets/audio/%s/%s.ogg" % [dir, parts[1]])
+	return _cache[sound]
+
+
+## A random one of `<prefix>0..n-1` (Kenney numbering: impactMetal_heavy_000..004).
+static func variant(prefix: String, n: int) -> String:
+	return "%s%03d" % [prefix, randi() % n]
+
+
+## The stream set to loop. Loop sounds (engines, hiss, wind, fire, pump) are only ever used as
+## loops, so the shared stream is switched (a duplicate leaked its packets at exit).
+func looped(sound: String) -> AudioStream:
+	var s := stream(sound)
+	if s is AudioStreamOggVorbis:
+		(s as AudioStreamOggVorbis).loop = true
+	return s
+
+
+# ---------------------------------------------------------------- playing
+
+## A one-shot (2D). `length` > 0 fades it out over its last 0.3 s and stops it there (long files).
+func play(sound: String, db := 0.0, pitch := 1.0, bus := "Effects", from := 0.0, length := -1.0) -> AudioStreamPlayer:
+	var pool := _ui_pool if bus == "Interface" else _pool
+	var p := _free_player(pool)
+	p.bus = bus
+	p.stream = stream(sound)
+	p.volume_db = db
+	p.pitch_scale = pitch
+	p.play(from)
+	if length > 0.0:
+		var tw := p.create_tween()
+		tw.tween_interval(maxf(0.0, length - 0.3))
+		tw.tween_property(p, "volume_db", -60.0, 0.3)
+		tw.tween_callback(p.stop)
+		p.set_meta("tw", tw)
+	return p
+
+
+## Interface sound (keeps playing in the pause menu).
+func ui(sound: String, db := 0.0, pitch := 1.0) -> void:
+	play(sound, db, pitch, "Interface")
+
+
+func _free_player(pool: Array[AudioStreamPlayer]) -> AudioStreamPlayer:
+	var oldest := pool[0]
+	for p in pool:
+		if not p.playing:
+			_kill_tweens(p)
+			return p
+		if p.get_playback_position() > oldest.get_playback_position():
+			oldest = p
+	_kill_tweens(oldest)
+	return oldest
+
+
+## A fade-out tween from the player's previous sound must not cut the new one.
+func _kill_tweens(p: Node) -> void:
+	if p.has_meta("tw"):
+		var tw: Tween = p.get_meta("tw")
+		if tw and tw.is_valid():
+			tw.kill()
+		p.remove_meta("tw")
+
+
+## A one-shot in the world (3D, heard from the camera). Frees itself when done.
+func play_at(sound: String, pos: Vector3, db := 0.0, pitch := 1.0, bus := "World", reach := 300.0,
+		length := -1.0) -> AudioStreamPlayer3D:
+	var p := AudioStreamPlayer3D.new()
+	p.stream = stream(sound)
+	p.bus = bus
+	p.volume_db = db
+	p.pitch_scale = pitch
+	p.max_distance = reach
+	p.unit_size = reach / 12.0
+	p.attenuation_model = AudioStreamPlayer3D.ATTENUATION_INVERSE_DISTANCE
+	_game.add_child(p)
+	stop_on_exit(p)
+	p.global_position = pos
+	p.finished.connect(p.queue_free)
+	p.play()
+	if length > 0.0:
+		var tw := p.create_tween()
+		tw.tween_interval(maxf(0.0, length - 0.4))
+		tw.tween_property(p, "volume_db", -60.0, 0.4)
+		tw.tween_callback(p.queue_free)
+	return p
+
+
+## A looping player under `parent`, started silent (set volume_db / pitch_scale every frame).
+func loop(sound: String, parent: Node, bus := "Effects", from_random := true) -> AudioStreamPlayer:
+	var p := AudioStreamPlayer.new()
+	p.stream = looped(sound)
+	p.bus = bus
+	p.volume_db = -80.0
+	parent.add_child(p)
+	stop_on_exit(p)
+	p.play(randf() * p.stream.get_length() * 0.9 if from_random else 0.0)
+	return p
+
+
+## Moves a loop's volume towards `db` (fast enough to follow the controls, no clicks).
+static func steer(p: AudioStreamPlayer, db: float, delta: float, speed := 60.0) -> void:
+	p.volume_db = move_toward(p.volume_db, db, speed * delta)
+
+
+# ---------------------------------------------------------------- buttons
+
+func _on_node_added(node: Node) -> void:
+	if node is BaseButton:
+		var b := node as BaseButton
+		b.pressed.connect(_on_button_pressed.bind(b))
+		b.mouse_entered.connect(_on_button_hover.bind(b))
+		b.focus_entered.connect(_on_button_hover.bind(b))
+		# A new screen focuses its first button on its own: no hover sound for that.
+		_hover_quiet_until = Time.get_ticks_msec() + 150
+
+
+func _on_button_pressed(b: BaseButton) -> void:
+	ui("k/click%d" % (1 + randi() % 3), -4.0 if b.toggle_mode else -2.0)
+	_hover_quiet_until = Time.get_ticks_msec() + 150
+
+
+func _on_button_hover(b: BaseButton) -> void:
+	var now := Time.get_ticks_msec()
+	if b.disabled or now < _hover_quiet_until or now - _last_hover < 40:
+		return
+	_last_hover = now
+	ui("k/rollover2", -12.0)   # one sound for hover and keyboard focus

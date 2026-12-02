@@ -29,7 +29,7 @@ static func check_args() -> void:
 		return
 	_checked_args = true
 	for a in OS.get_cmdline_user_args():
-		if a in TEST_FLAGS or a.begins_with("--spawn-y="):
+		if a in TEST_FLAGS or a.begins_with("--spawn-y=") or a.begins_with("--sound-demo="):
 			menu = false
 			slot = 0
 	migrate()
@@ -120,6 +120,17 @@ static func set_locale(lang: String) -> void:
 	s["locale"] = lang
 	_write(SETTINGS, s)
 	TranslationServer.set_locale(lang)
+
+
+## Sound volumes 0..1 (Sfx.VOLUMES keys: master, effects, ambience, interface).
+static func volume(key: String) -> float:
+	return clampf(float(_read(SETTINGS).get("vol_" + key, 0.8 if key == "master" else 1.0)), 0.0, 1.0)
+
+
+static func set_volume(key: String, v: float) -> void:
+	var s := _read(SETTINGS)
+	s["vol_" + key] = snappedf(clampf(v, 0.0, 1.0), 0.01)
+	_write(SETTINGS, s)
 
 
 # ---------------------------------------------------------------- files

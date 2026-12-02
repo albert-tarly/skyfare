@@ -145,6 +145,16 @@ func _build_frame() -> void:
 	_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	pad.add_child(_box)
 	_fit_scroll = scroll   # grows with its content up to the screen height, then scrolls (_show)
+	# Game version (project.godot application/config/version, semantic) in the title screen's corner.
+	if not state:
+		var ver := Label.new()
+		ver.text = "v" + str(ProjectSettings.get_setting("application/config/version", "0.0.0"))
+		ver.add_theme_font_size_override("font_size", 16)
+		ver.add_theme_color_override("font_color", DIM)
+		ver.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT, Control.PRESET_MODE_MINSIZE, 16)
+		ver.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+		ver.grow_vertical = Control.GROW_DIRECTION_BEGIN
+		_root.add_child(ver)
 
 
 func _make_theme() -> Theme:
@@ -613,7 +623,7 @@ const CONTROLS := [
 	["CTRL_PHONE", "Tab", "D-pad ↑"], ["CTRL_ACCEPT", "1 / 2 / 3", "D-pad ← ↓ →"], ["CTRL_MIRROR", "M", "X"],
 	["CTRL_USE", "G", "B"], ["CTRL_SLEEP", "Z", "RB"], ["CTRL_BREATHE", "V", "LB"], ["CTRL_TOW", "T", "L3"],
 	["CTRL_HOME", "H", "R3"], ["CTRL_RESET", "Backspace", "Back"], ["CTRL_SKIP", "Enter", "Start"],
-	["CTRL_MENU", "Esc", "Start"], ["CTRL_HELP", "F1", "—"], ["CTRL_LANG", "F2", "—"],
+	["CTRL_MENU", "Esc", "Start"],
 ]
 
 
@@ -658,7 +668,31 @@ func _screen_settings() -> void:
 		if b.button_pressed:
 			_focus_pref = b
 	_gap()
+	_label(tr("SET_SOUND"), 22, CYAN)
+	for key: String in Sfx.VOLUMES:
+		var r := _row()
+		var name_label := _label(tr("SET_VOL_" + key.to_upper()), 20, TEXT, r)
+		name_label.custom_minimum_size.x = 220
+		name_label.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+		var slider := HSlider.new()
+		slider.min_value = 0.0
+		slider.max_value = 1.0
+		slider.step = 0.05
+		slider.value = Career.volume(key)
+		slider.custom_minimum_size = Vector2(280, 28)
+		slider.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		r.add_child(slider)
+		var pct := _label("%d %%" % roundi(slider.value * 100.0), 20, DIM, r)
+		slider.value_changed.connect(_set_volume.bind(key, pct))
+	_gap()
 	_back_button(_home)
+
+
+func _set_volume(v: float, key: String, pct: Label) -> void:
+	Career.set_volume(key, v)
+	Sfx.apply_volume(key, v)
+	pct.text = "%d %%" % roundi(v * 100.0)
+	Sfx.ui("k/tick_001", -4.0)
 
 
 func _set_language(lang: String) -> void:
@@ -672,12 +706,14 @@ func _set_language(lang: String) -> void:
 func _open_pause() -> void:
 	_root.visible = true
 	get_tree().paused = true
+	Sfx.ui("k/open_001", -4.0)
 	_show(_screen_pause)
 
 
 func _resume() -> void:
 	_root.visible = false
 	get_tree().paused = false
+	Sfx.ui("k/close_001", -4.0)
 
 
 func _screen_pause() -> void:

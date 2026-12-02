@@ -22,6 +22,7 @@ const FarLandScript := preload("res://scripts/far_land.gd")
 const SmogVolumeScript := preload("res://scripts/smog_volume.gd")
 const GameMenuScript := preload("res://scripts/menu.gd")
 const HomeScript := preload("res://scripts/home.gd")
+const AmbienceScript := preload("res://scripts/ambience.gd")
 
 var _car: CharacterBody3D
 var _state: GameState
@@ -79,7 +80,7 @@ func _ready() -> void:
 	var test_flags := ["--test-fare", "--test-suburb", "--test-needs", "--autopilot", "--perf", "--auto-traits"]
 	var testing := false
 	for a in args:
-		if a in test_flags or a.begins_with("--spawn-y="):
+		if a in test_flags or a.begins_with("--spawn-y=") or a.begins_with("--sound-demo="):
 			testing = true
 	var spot: Variant = null if testing else _state.saved_car_spot()
 	if spot != null:
@@ -125,7 +126,9 @@ func _ready() -> void:
 	cam.name = "ChaseCamera"
 	cam.set("target", car)
 	add_child(cam)
+	cam.doppler_tracking = Camera3D.DOPPLER_TRACKING_PHYSICS_STEP   # passing traffic
 	cam.make_current()
+	_state.message.connect(func(_t: String) -> void: Sfx.play("k/pluck_002", -18.0))   # toast pop
 
 	var sonar: Node = SonarScript.new()
 	sonar.name = "Sonar"
@@ -207,6 +210,23 @@ func _ready() -> void:
 	add_child(_home)
 	_state.home = _home
 
+	var ambience: Node = AmbienceScript.new()
+	ambience.name = "Ambience"
+	ambience.set("target", car)
+	ambience.set("home", _home)
+	add_child(ambience)
+	var car_audio: CarAudio = car.get("audio")
+	car_audio.needs = needs
+	car_audio.home = _home
+
+	for a in args:   # `-- --sound-demo=<case>`: a scripted scene for one sound case (see sound_demo.gd)
+		if a.begins_with("--sound-demo="):
+			var demo := SoundDemo.new()
+			demo.which = a.get_slice("=", 1)
+			demo.refs = {"car": car, "state": _state, "needs": needs, "fares": fares, "sonar": sonar,
+				"ambience": ambience, "cutscenes": cutscenes, "menu": _menu}
+			add_child(demo)
+
 
 func _physics_process(delta: float) -> void:
 	# Test helper: `godot -- --autopilot` flies along the street and turns once, for automated screenshots.
@@ -233,8 +253,6 @@ func _process(delta: float) -> void:
 	if _intro and not _cutscenes.get("busy"):
 		_intro = false
 		_home.call("enter")
-	if Input.is_action_just_pressed("language"):
-		_state.cycle_language()
 	_garage(delta)
 	_perf_log(delta)
 
@@ -253,6 +271,7 @@ func _garage(_delta: float) -> void:
 		_hud.set("garage_hint", tr("HUD_REPAIR") % Economy.money(cost))
 		if Input.is_action_just_pressed("use") and _state.spend(cost):
 			_car.call("repair")
+			Sfx.play("fs/repair_wrench", -6.0, 1.0, "Effects", 0.2, 3.0)
 			_state.say(tr("MSG_REPAIRED") % Economy.money(cost))
 			_state.save_game()
 	else:
@@ -309,6 +328,10 @@ func _build_menu_mode() -> void:
 	cam.fov = 68.0
 	_menu_rig.add_child(cam)
 	cam.make_current()
+
+	var ambience: Node = AmbienceScript.new()
+	ambience.set("target", _menu_rig)
+	add_child(ambience)
 
 	var menu: CanvasLayer = GameMenuScript.new()
 	add_child(menu)
@@ -370,7 +393,7 @@ func _garage_neon(city: Node3D, index: int) -> StandardMaterial3D:
 	return edge
 
 
-## A sign from a translation key (Label3D re-translates it on F2), facing +Z turned by `yaw`.
+## A sign from a translation key (Label3D re-translates it on a language switch), facing +Z turned by `yaw`.
 func _garage_sign(key: String, pos: Vector3, yaw: float, color: Color, px: float) -> void:
 	var sign_label := Label3D.new()
 	sign_label.text = key

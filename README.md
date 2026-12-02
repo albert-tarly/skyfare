@@ -35,7 +35,7 @@ Look after yourself and the car:
   shortcuts for bed, tea, fridge, TV. The taxi leaves the garage in a smooth S-curve.
 - Passengers come out of a doorway with a sliding door (building stops), ride the taxi's electric stairs and sit down in the cab, in a short cut-in scene (Enter skips it).
 The game opens on a title menu over the live city: Continue, Careers (3 save slots: play, delete,
-start a new one), New career, How to play, Controls, Settings (language), Quit. A new career takes
+start a new one), New career, How to play, Controls, Settings (language, sound volumes), Quit. A new career takes
 four steps: the driver's name, look (from the character models), one strength and one flaw, and the
 Hailr contract. In the game, Esc (gamepad Start) pauses: Resume, How to play, Controls, Settings,
 Save & exit to menu, Quit. A finished career (fired or retired) stays in its slot until you delete it.
@@ -61,8 +61,6 @@ car is: quit out in the city and you carry on from that spot.
 | Tow (when out of fuel) | T | Left stick click |
 | Route home (no ride active; press again to cancel) | H | Right stick click |
 | Mirror layout (inset / split / off) | M | X |
-| Controls help | F1 | |
-| Language (EN / UK / RU) | F2 | |
 | Skip a cut-in scene | Enter | Start |
 | Reset car | Backspace | Back |
 | Pause menu | Esc | Start |
@@ -74,6 +72,7 @@ car is: quit out in the city and you carry on from that spot.
 - `scripts/main.gd`: wires everything together, builds the home tower and the two garages (home, floor 203; leasing depot, floor 400), garage repair
 - `scripts/economy.gd`: all money and balance numbers in one place
 - `scripts/game_state.gd`: money, clock, lease, rating, win/lose, save/load
+- `scripts/sfx.gd`, `car_audio.gd`, `ambience.gd`: sound (buses, the taxi, layer ambience); sounds in `assets/audio/`
 - `scripts/career.gd`: career save slots and settings; `scripts/menu.gd`: title menu, new career, pause and end screens
 - `scripts/fares.gd`: ride offers, pickup/drop-off, passenger patience, pay and rating
 - `scripts/needs.gd`: fuel, fatigue, hunger, rage, traits, sleep/naps, eating, tow, totalled car, Crown toll

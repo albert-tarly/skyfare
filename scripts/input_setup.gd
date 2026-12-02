@@ -29,8 +29,6 @@ const KEYS := {
 	"pick_2": [KEY_2],
 	"pick_3": [KEY_3],
 	"pick_4": [KEY_4],
-	"help": [KEY_F1],
-	"language": [KEY_F2],
 	"confirm": [KEY_ENTER, KEY_KP_ENTER],
 	"pause": [KEY_ESCAPE],
 }

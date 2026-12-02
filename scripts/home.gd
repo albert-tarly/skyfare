@@ -434,6 +434,7 @@ func _play_tv() -> void:
 ## Repair: the camera goes down to the garage, welding sparks fly over the parked car.
 func _play_repair(cost: float) -> void:
 	var c := to_local(car.global_position)
+	Sfx.play("fs/repair_wrench", -6.0, 1.0, "Effects", 0.2, 3.0)
 	_scene(3.4, func(t: float) -> void:
 		_cam_at(c + Vector3(4.6, 0.7, -1.3), c + Vector3(-0.8, -0.2, 0.2))
 		_weld.position = c + Vector3(randf_range(-1.8, 1.8), randf_range(-0.2, 0.4), -1.25)

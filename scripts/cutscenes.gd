@@ -90,6 +90,8 @@ var _path := PackedVector3Array()        # where the passenger walks (doorway <-
 var _gate: Dictionary = {}
 var _door_shut := Vector3.ZERO
 var _stairs: Node3D
+var _stairs_hum: AudioStreamPlayer        # the stairs' motor (the old engine turbine sound)
+var _stairs_e := 0.0
 var _steps: Array[Node3D] = []
 var _step_at: Array[float] = []           # each step's place along the stairs (0 = door, 1 = foot)
 var _scroll := 0.0                        # escalator run of the treads (0..1 of the stairs length)
@@ -109,6 +111,9 @@ var _drift := Vector3.ZERO
 var _landed := false
 var _swapped := false
 var _burning: Array[Node] = []
+var _door_open := false                   # door sounds: open when it starts to swing, shut when it closes
+var _door_prev := 0.0
+var _fire_sound: AudioStreamPlayer
 var _fire_light: OmniLight3D
 
 static var _soft: Texture2D
@@ -437,6 +442,14 @@ static func _holds() -> Dictionary:
 func _car_door(amount: float) -> void:
 	if _door:
 		TaxiDoors.open(_door, amount)
+		if not _door_open and amount > 0.001:
+			_door_open = true
+			Sfx.play("fs/door_open", 5.0, randf_range(0.95, 1.05))
+		elif _door_open and amount < 0.12 and amount < _door_prev:
+			# The swing eases in slowly at the very end: the slam goes off as it reaches the frame.
+			_door_open = false
+			Sfx.play("fs/door_close", -5.0, randf_range(0.95, 1.05), "Effects", 0.2)   # the file starts with ~0.23 s of quiet
+		_door_prev = amount
 
 
 ## Facing 3/4 round from the car: out towards the stairs and forwards, back to the seat.
@@ -526,6 +539,8 @@ func _build_stairs() -> void:
 	for x in [-STAIR_WIDTH / 2.0, STAIR_WIDTH / 2.0]:
 		_box(_rails, Vector3(0.06, 0.14, length), Vector3(x, -0.08, -length / 2.0), metal)
 		_box(_rails, Vector3(0.035, 0.035, length), rail_at + Vector3(x, 0, 0), glow)   # at hand height
+	_stairs_hum = Sfx.loop("fs/engine_turbine", _stairs)
+	_stairs_e = 0.0
 	_extend_stairs(0.0)
 
 
@@ -544,6 +559,13 @@ func _extend_stairs(e: float) -> void:
 		var phase := _t * 7.0 + (float(i) if _boarding else -float(i)) * 0.9
 		_noses[i].emission_energy_multiplier = 1.0 + 3.0 * maxf(0.0, sin(phase))
 	_rails.scale = Vector3(1.0, 1.0, maxf(e, 0.001))
+	# Motor: a higher whine while the stairs slide out / in, a steady lower hum while they run.
+	var sliding := absf(e - _stairs_e) > 0.0005
+	_stairs_e = e
+	if _stairs_hum:
+		_stairs_hum.pitch_scale = lerpf(_stairs_hum.pitch_scale, 1.15 if sliding else 0.85, 0.15)
+		var db := (-12.0 if sliding else -16.0) if e > 0.01 else -80.0
+		_stairs_hum.volume_db = lerpf(_stairs_hum.volume_db, db, 0.2)
 
 
 func _face(dir: Vector3) -> void:
@@ -625,6 +647,11 @@ func play_crash(done: Callable) -> void:
 	_place_cam(_free(p, p + (b.z * 16.0 + b.x * 9.0 + Vector3.UP * 1.0) * k))
 	var fx: CarFx = car.get("fx")
 	fx.sparks(p, Vector3.UP, 70)
+	Sfx.play("k/lowFrequency_explosion_000", -4.0, 0.9)
+	Sfx.play(Sfx.variant("k/explosionCrunch_", 3), -7.0, 0.75)
+	_fire_sound = Sfx.loop("fs/fire_loop", self)
+	car.set_meta("burning", true)   # CarAudio: the engine is dead
+	_fire_sound.volume_db = -5.0
 	_burning.clear()
 	# Fireball, then flames and smoke trailing behind the falling car.
 	_burning.append(_particles(true, 40, 0.7, 2.2, 4.0, 11.0, 180.0, Vector3.ZERO,
@@ -660,6 +687,7 @@ func _crash_physics(delta: float) -> void:
 		_landed = true
 		var fx: CarFx = car.get("fx")
 		fx.sparks(hit.get_position(), n, 80)
+		Sfx.play(Sfx.variant("k/impactMetal_heavy_", 5), -2.0, 0.7)
 		_fire_light.light_energy = 14.0
 	else:
 		# Against a wall (usually what totalled it): scrape down along it instead of sticking.
@@ -673,6 +701,8 @@ func _crash_frame(delta: float) -> void:
 		_fire_light.light_energy = move_toward(_fire_light.light_energy, randf_range(2.5, 4.5), delta * 20.0)
 	if _t < CRASH_SWAP_AT:
 		_fade.color.a = clampf((_t - CRASH_FADE_AT) / (CRASH_SWAP_AT - CRASH_FADE_AT), 0.0, 1.0)
+		if _fire_sound:   # the fire fades with the picture
+			_fire_sound.volume_db = -5.0 + linear_to_db(maxf(1.0 - _fade.color.a, 0.001))
 	else:
 		if not _swapped:
 			_swap_car()
@@ -689,6 +719,10 @@ func _swap_car() -> void:
 			n.queue_free()
 	_burning.clear()
 	_fire_light = null
+	if _fire_sound:
+		_fire_sound.queue_free()
+		_fire_sound = null
+	car.set_meta("burning", false)
 	var d := _done
 	_done = Callable()
 	if d.is_valid():

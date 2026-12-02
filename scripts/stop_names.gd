@@ -2,7 +2,7 @@ class_name StopNames
 extends RefCounted
 ## Names and street addresses for pickup / drop-off stops and food stalls. All names are made up.
 ## Names and addresses are stored as data ({set, i} / {owner, shop} / {tf, ts}) and turned into
-## text when shown, in the current language, so switching language (F2) updates them.
+## text when shown, in the current language, so switching language (menu Settings) updates them.
 ##
 ## Street grid: north-south streets are numbered Avenues (North/South of the city centre),
 ## east-west streets are numbered Streets (West/East). House numbers count along the street,

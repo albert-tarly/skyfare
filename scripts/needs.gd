@@ -27,6 +27,7 @@ var _out_of_fuel_said := false
 var _in_crown := false
 var _refuel_units := 0.0
 var _refuel_cost := 0.0
+var _pump: AudioStreamPlayer          # fuel pump sound while refuelling
 var _blink := 0.0                    # seconds of black screen left (micro-sleep / blackout / sleeping)
 var _warn_timer := 0.0
 var _overlay_dark: ColorRect
@@ -185,6 +186,13 @@ func _stations(delta: float, p: Vector3, speed: float) -> void:
 				_refuel_units += units
 				_refuel_cost += cost
 				refuelling = true
+	if _pump == null:
+		_pump = Sfx.loop("fs/fuel_pump", self)
+	Sfx.steer(_pump, -2.0 if refuelling else -80.0, delta, 80.0)
+	# Only the steady middle of the recording (it starts quiet and ends in a clunk).
+	var at := _pump.get_playback_position()
+	if at < 7.0 or at > 19.5:
+		_pump.seek(randf_range(7.0, 9.0))
 	if not refuelling and _refuel_units > 0.5:
 		state.say(tr("MSG_REFUELED") % [int(_refuel_units), Economy.money(_refuel_cost)])
 		_refuel_units = 0.0
