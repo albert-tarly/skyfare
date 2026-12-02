@@ -61,6 +61,18 @@ const SETS := {
 		"Штаб-квартира BioLattice", "Клуб «Позолоченная клетка»", "Яхт-клуб «Стратос»", "Обсерватория «Ореол»",
 		"Дом «Нимбус»", "Ресторан «Последний этаж»"],
 	],
+	# Houses in the coastal suburbs (south of the city edge).
+	"suburb": [
+		["Villa Marisol", "Seabreeze House", "Casa Lumen", "The Okafor Residence", "Palm Court Villa",
+		"Driftwood Lodge", "The Lindqvist House", "Saltwind Cottage", "Villa Coralina", "The Glass House",
+		"Bluewater Retreat", "Sunset Terrace", "The Haddad Residence", "Clean Air Estate"],
+		["Вілла «Марісоль»", "Будинок «Морський бриз»", "Каса «Люмен»", "Резиденція Окафорів", "Вілла «Пальмовий двір»",
+		"Котедж «Плавник»", "Будинок Ліндквістів", "Котедж «Солоний вітер»", "Вілла «Кораліна»", "Скляний будинок",
+		"Притулок «Блакитна вода»", "Тераса «Захід сонця»", "Резиденція Хаддадів", "Маєток «Чисте повітря»"],
+		["Вилла «Марисоль»", "Дом «Морской бриз»", "Каса «Люмен»", "Резиденция Окафоров", "Вилла «Пальмовый двор»",
+		"Коттедж «Плавник»", "Дом Линдквистов", "Коттедж «Солёный ветер»", "Вилла «Коралина»", "Стеклянный дом",
+		"Убежище «Голубая вода»", "Терраса «Закат»", "Резиденция Хаддадов", "Поместье «Чистый воздух»"],
+	],
 	"food": [
 		["Mama Linh's Noodles", "Old Wu's Dumplings", "Kebab Kiosk 9", "Sky Ramen", "Hot Pot Hover",
 		"The Floating Wok", "Night Owl Noodles", "Dumpling Drift", "Soup & Smog", "Bao Bar", "Cloud Curry",

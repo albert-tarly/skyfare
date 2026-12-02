@@ -32,6 +32,7 @@ const KEYS := {
 	"help": [KEY_F1],
 	"language": [KEY_F2],
 	"confirm": [KEY_ENTER, KEY_KP_ENTER],
+	"pause": [KEY_ESCAPE],
 }
 
 # action -> [axis, direction]
@@ -65,6 +66,7 @@ const PAD_BUTTONS := {
 	"pick_3": JOY_BUTTON_DPAD_RIGHT,
 	"pick_4": JOY_BUTTON_DPAD_UP,
 	"confirm": JOY_BUTTON_START,
+	"pause": JOY_BUTTON_START,   # skips a cut-in while one plays (confirm), otherwise opens the pause menu
 }
 
 

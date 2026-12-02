@@ -15,6 +15,8 @@ const FARE_BASE := 30.0
 const FARE_PER_METRE := 0.11        # trip distance = horizontal grid distance + half the height change
 const SMOG_MULTIPLIER := 2.0
 const CROWN_MULTIPLIER := 2.2
+const SUBURB_MULTIPLIER := 1.3       # long trips out to the coast (they also pay by distance)
+const SUBURB_OFFER_SHARE := 0.125    # share of city offers that go out to the suburbs
 const TIP_MAX := 0.3                 # up to +30% for a very happy passenger
 
 const CRASH_PATIENCE := 15.0         # patience lost per hard crash (scaled by crash strength)

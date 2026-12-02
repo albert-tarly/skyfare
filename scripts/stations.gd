@@ -15,6 +15,8 @@ const PAD_SIZE := 16.0
 static func at(ix: int, iz: int) -> Dictionary:
 	if ix >= -1 and ix <= 0 and iz >= -1 and iz <= 0:
 		return {}   # keep the area around the home garage clear
+	if (iz + 0.5) * World.BLOCK >= World.CITY_EDGE_Z:
+		return {}   # none past the city's south edge
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash(Vector2i(ix, iz)) ^ 9191
 	var r := rng.randf()

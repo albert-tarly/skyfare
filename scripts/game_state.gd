@@ -1,12 +1,11 @@
 class_name GameState
 extends Node
-## Money, clock, daily lease, driver rating, win/lose and save/load.
+## Money, clock, daily lease, driver rating, win/lose and save/load (into the Career slot).
 ## Test flags: --new-game, --fast-clock=<multiplier>, --lang=en|uk|ru
 
 signal message(text: String)
 signal game_over(title: String, text: String)
 
-const SAVE_PATH := "user://save.json"
 const LOCALES := ["en", "uk", "ru"]
 
 var car: Node
@@ -22,15 +21,24 @@ var rides := 0
 var over := false
 var time_scale := 1.0
 var locale := "en"
+var driver_name := "Driver"
+var look := 0                        # the driver's model (Models.PEOPLE), see Career.look
+
+
+## Saves go to the career slot the menu picked (Career.slot; slot 0 = test runs).
+func save_path() -> String:
+	return Career.path(Career.slot)
 
 
 func _ready() -> void:
 	var args := OS.get_cmdline_user_args()
 	var loaded := false
-	if not "--new-game" in args:
+	if Career.pending.is_empty() and not "--new-game" in args:
 		loaded = load_game()
 	if not loaded:
-		locale = system_locale()   # a saved game keeps the language the player chose (F2)
+		driver_name = str(Career.pending.get("name", "Driver"))
+		look = int(Career.pending.get("look", 0))
+	locale = Career.locale()   # one language for the whole game (menu Settings / F2)
 	for a in args:
 		if a.begins_with("--fast-clock="):
 			time_scale = a.get_slice("=", 1).to_float()
@@ -121,15 +129,8 @@ static func system_locale() -> String:
 
 func cycle_language() -> void:
 	locale = LOCALES[(LOCALES.find(locale) + 1) % LOCALES.size()]
-	TranslationServer.set_locale(locale)
+	Career.set_locale(locale)
 	say(tr("MSG_LANGUAGE") % tr("LANG_NAME"))
-	save_game()
-
-
-func new_game() -> void:
-	if FileAccess.file_exists(SAVE_PATH):
-		DirAccess.remove_absolute(ProjectSettings.globalize_path(SAVE_PATH))
-	get_tree().reload_current_scene()
 
 
 func _charge_lease(for_day := -1) -> void:
@@ -151,52 +152,52 @@ func _charge_lease(for_day := -1) -> void:
 func _end(title: String, text: String) -> void:
 	if over:
 		return
+	# The career stays in its slot, marked as finished (the menu shows how it ended).
+	_write_save({"over": true, "ending": title, "ending_text": text})
 	over = true
 	print("[game] END: ", title, " - ", text)
-	if FileAccess.file_exists(SAVE_PATH):
-		DirAccess.remove_absolute(ProjectSettings.globalize_path(SAVE_PATH))
 	game_over.emit(title, text)
 
 
 func save_game() -> void:
 	if over:
 		return
+	_write_save({})
+
+
+func _write_save(extra: Dictionary) -> void:
 	var data := {
-		"version": 1,
+		"version": 2,
+		"name": driver_name,
+		"look": look,
+		"played": Time.get_unix_time_from_system(),
 		"money": money,
 		"debt": debt,
 		"total_minutes": total_minutes,
 		"strikes": strikes,
 		"ratings": ratings,
 		"rides": rides,
-		"locale": locale,
 		"damage": car.get("damage") if car else 0.0,
 		"sonar": car.get("sonar_health") if car else 100.0,
 		"plate": car.get("plate") if car else "",
 		"needs": needs.call("to_dict") if needs else loaded.get("needs", {}),
 	}
-	var f := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
-	if f:
-		f.store_string(JSON.stringify(data))
+	data.merge(extra, true)
+	Career._write(save_path(), data)
 
 
 func load_game() -> bool:
-	if not FileAccess.file_exists(SAVE_PATH):
+	var d := Career.summary(Career.slot)
+	if d.is_empty():
 		return false
-	var f := FileAccess.open(SAVE_PATH, FileAccess.READ)
-	if not f:
-		return false
-	var data: Variant = JSON.parse_string(f.get_as_text())
-	if typeof(data) != TYPE_DICTIONARY:
-		return false
-	var d: Dictionary = data
 	loaded = d
+	driver_name = str(d.get("name", "Driver"))
+	look = int(d.get("look", 0))
 	money = float(d.get("money", Economy.START_MONEY))
 	debt = float(d.get("debt", 0.0))
 	total_minutes = float(d.get("total_minutes", 0.0))
 	strikes = int(d.get("strikes", 0))
 	rides = int(d.get("rides", 0))
-	locale = str(d.get("locale", "en"))
 	ratings.clear()
 	for r in d.get("ratings", []):
 		ratings.append(float(r))

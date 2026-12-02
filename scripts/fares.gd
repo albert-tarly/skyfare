@@ -38,6 +38,7 @@ var cutscenes: Node                 # boarding / alighting by the taxi's electri
 
 var _rng := RandomNumberGenerator.new()
 var _crown_share := 0.08
+var _suburb_share := Economy.SUBURB_OFFER_SHARE   # city offers that go out to the suburbs (1.0 with --test-suburb)
 var _marker: Node3D
 var _marker_extras: Array[Node3D] = []   # beam, ring, waiting person: hidden during the stairs scene
 var _gate: Dictionary = {}               # doorway at a building stop: {door, slide, inside} (Cutscenes)
@@ -49,6 +50,9 @@ var _test_timer := 0.0
 func _ready() -> void:
 	_rng.randomize()
 	_test = "--test-fare" in OS.get_cmdline_user_args()
+	if "--test-suburb" in OS.get_cmdline_user_args():
+		_test = true
+		_suburb_share = 1.0   # every city offer goes out to the suburbs
 	car.connect("crashed", _on_crashed)
 
 
@@ -126,22 +130,39 @@ func _make_offers() -> void:
 
 
 func _make_offer() -> Dictionary:
-	_crown_share = Economy.CROWN_PICKUP_SHARE    # rich clients rarely leave the Crown by taxi...
-	var pickup := _find_stop(car.global_position, 1, 4)
-	if pickup.is_empty():
-		return {}
-	_crown_share = Economy.CROWN_DROPOFF_SHARE   # ...but often arrive there
-	var dropoff := _find_stop(pickup.pos, 3, 12)
+	var here := car.global_position
+	var pickup: Dictionary
+	var dropoff: Dictionary
+	if here.z > World.CITY_EDGE_Z:
+		# Out in the suburbs: someone near you needs a lift back into the city.
+		pickup = _find_house_stop(here, 1, 4)
+		if pickup.is_empty():
+			return {}
+		_crown_share = Economy.CROWN_DROPOFF_SHARE
+		var edge := Vector3(pickup.pos.x, 0, World.CITY_EDGE_Z - World.BLOCK * 3.0)
+		dropoff = _find_stop(edge, 0, 8)
+	else:
+		_crown_share = Economy.CROWN_PICKUP_SHARE    # rich clients rarely leave the Crown by taxi...
+		pickup = _find_stop(here, 1, 4)
+		if pickup.is_empty():
+			return {}
+		_crown_share = Economy.CROWN_DROPOFF_SHARE   # ...but often arrive there
+		if _rng.randf() < _suburb_share:
+			# A long trip out to the coast: a house somewhere south of roughly the same avenue.
+			var south := Vector3(pickup.pos.x, 0, _rng.randf_range(World.SUBURB_Z + 100.0, World.BEACH_Z - 100.0))
+			dropoff = _find_house_stop(south, 0, 4)
+		else:
+			dropoff = _find_stop(pickup.pos, 3, 12)
 	if dropoff.is_empty():
 		return {}
 	var a: Vector3 = pickup.pos
 	var b: Vector3 = dropoff.pos
 	var trip := _grid_distance(a, b)
-	var mult := maxf(_layer_multiplier(a.y), _layer_multiplier(b.y))
+	var mult := maxf(_layer_multiplier(a), _layer_multiplier(b))
 	var price := roundf((Economy.FARE_BASE + trip * Economy.FARE_PER_METRE) * mult)
 	var horiz := absf(a.x - b.x) + absf(a.z - b.z)
 	var est := horiz / 32.0 + absf(a.y - b.y) / 40.0 + 12.0
-	if a.y < World.SMOG_TOP or b.y < World.SMOG_TOP:
+	if World.in_smog(a) or World.in_smog(b):
 		est *= 1.3   # the smog is slow going
 	return {
 		"pickup": a, "dropoff": b, "pickup_info": pickup, "dropoff_info": dropoff,
@@ -176,6 +197,39 @@ func _find_stop(origin: Vector3, min_blocks: int, max_blocks: int) -> Dictionary
 			continue
 		return stop
 	return {}
+
+
+## A house in the suburbs `min_blocks`..`max_blocks` from `origin` (grid distance), or {}.
+func _find_house_stop(origin: Vector3, min_blocks: int, max_blocks: int) -> Dictionary:
+	var base := Vector2i(roundi(origin.x / World.BLOCK), roundi(origin.z / World.BLOCK))
+	for attempt in 40:
+		var dx := _rng.randi_range(-max_blocks, max_blocks)
+		var dz := _rng.randi_range(-max_blocks, max_blocks)
+		if absi(dx) + absi(dz) < min_blocks:
+			continue
+		var stop := _house_stop(base + Vector2i(dx, dz))
+		if not stop.is_empty() and _is_clear(stop.pos, 2.0):   # 2.8 m up: a bigger sphere would touch the ground
+			return stop
+	return {}
+
+
+## Stop in front of a suburb house: the taxi hovers over the driveway, the passenger comes out of
+## the front door. Built as a "wall" stop (doorway, stairs scene) with `house` set (no landing pad).
+func _house_stop(cell: Vector2i) -> Dictionary:
+	var plots := SuburbGen.plots(cell)
+	if plots.is_empty():
+		return {}
+	var p: Dictionary = plots[_rng.randi() % plots.size()]
+	var n: Vector3 = p.front
+	var wall: Vector3 = (p.door as Vector3) + Vector3.UP * HOVER   # doorway at the taxi's height
+	var pos := wall + n * STOP_OUT
+	var c := Vector3(cell.x * World.BLOCK, pos.y, cell.y * World.BLOCK)
+	var road := c + n * (World.BLOCK / 2.0)                           # the road the house faces
+	var approach := Vector3(road.x, pos.y, pos.z) if absf(n.x) > 0.5 else Vector3(pos.x, pos.y, road.z)
+	var on_avenue := absf(n.x) > 0.5
+	return {"pos": pos, "approach": approach, "ns": on_avenue, "kind": "wall", "normal": n, "wall": wall,
+		"house": true, "name": {"set": "suburb", "i": _rng.randi() % (StopNames.SETS["suburb"][0] as Array).size()},
+		"address": StopNames.address(approach, on_avenue)}
 
 
 func _random_height() -> float:
@@ -232,6 +286,8 @@ func _roof_stop(cell: Vector2i) -> Dictionary:
 
 
 func _air_stop(cell: Vector2i) -> Dictionary:
+	if not World.city_cell(cell):
+		return {}   # air buoys only in the city
 	var y := _random_height()
 	var ns := _rng.randf() < 0.5
 	var pos: Vector3
@@ -386,11 +442,14 @@ func _grid_distance(a: Vector3, b: Vector3) -> float:
 	return absf(a.x - b.x) + absf(a.z - b.z) + absf(a.y - b.y) * 0.5
 
 
-func _layer_multiplier(y: float) -> float:
-	if y < World.SMOG_TOP:
-		return Economy.SMOG_MULTIPLIER
-	if y >= World.CROWN_BOTTOM:
-		return Economy.CROWN_MULTIPLIER
+func _layer_multiplier(p: Vector3) -> float:
+	match World.layer_at(p):
+		"Smog":
+			return Economy.SMOG_MULTIPLIER
+		"Crown":
+			return Economy.CROWN_MULTIPLIER
+		"Suburbs":
+			return Economy.SUBURB_MULTIPLIER
 	return 1.0
 
 
@@ -443,7 +502,7 @@ func _show_marker(stop: Dictionary, color: Color, with_person: bool) -> void:
 	_marker_extras.append(ring_mi)
 
 	var person_spot := _person_spot(stop) - pos
-	match stop.kind:
+	match "house" if stop.get("house", false) else stop.kind:
 		"wall":
 			# Landing pad sticking out of the wall, with a lit edge.
 			var n: Vector3 = stop.normal

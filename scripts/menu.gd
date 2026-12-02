@@ -1,0 +1,730 @@
+extends CanvasLayer
+## The game's menus (mouse, keyboard and gamepad):
+## - Title screen (main.gd's menu mode, over the live city): Continue, Careers (3 slots: play /
+##   delete / new), New career, How to play, Controls, Settings, Quit.
+## - New career, 4 steps: name, look (3D preview), strength + flaw, contract -> starts the game.
+## - In the game (`state` set): Esc / Start opens the pause menu (game paused): Resume, How to play,
+##   Controls, Settings, Save & exit to menu, Quit. A finished career shows the end screen.
+## Starting or leaving a game sets up Career and reloads the scene (main.gd builds the right mode).
+
+const NeedsScript := preload("res://scripts/needs.gd")
+const LOGO := preload("res://assets/ui/skyfare_logo.svg")
+const LOGO_WIDTH := 560.0                # on screen (the texture is imported at 2x, 1280 px, for sharpness)
+
+const ACCENT := Color(1.0, 0.36, 0.74)
+const CYAN := Color(0.35, 0.9, 1.0)
+const TEXT := Color(0.93, 0.93, 0.96)
+const DIM := Color(0.62, 0.62, 0.7)
+const WIDTH := 760.0
+# Random driver names, written the way each language would (same names, same order).
+const NAMES := {
+	"en": ["Alex", "Sasha", "Kai", "Mira", "Jun", "Lena", "Omar", "Ivy", "Taro", "Nadia", "Leo",
+		"Rin", "Bo", "Zara", "Yuri", "Ines", "Max", "Noor", "Eli", "Vera"],
+	"uk": ["Алекс", "Саша", "Кай", "Міра", "Джун", "Лена", "Омар", "Айві", "Таро", "Надія", "Лео",
+		"Рін", "Бо", "Зара", "Юрій", "Інес", "Макс", "Нур", "Елі", "Віра"],
+	"ru": ["Алекс", "Саша", "Кай", "Мира", "Джун", "Лена", "Омар", "Айви", "Таро", "Надя", "Лео",
+		"Рин", "Бо", "Зара", "Юра", "Инес", "Макс", "Нур", "Эли", "Вера"],
+}
+const LANG_NAMES := {"en": "English", "uk": "Українська", "ru": "Русский"}
+
+var state: GameState                 # set in the game; null on the title screen
+var cutscenes: Node
+
+var _root: Control
+var _box: VBoxContainer
+var _logo: Control
+var _current := Callable()           # the screen on show (rebuilt when the language changes)
+var _back := Callable()              # what Esc / B does on this screen
+var _draft := {}                     # the new career being set up
+var _rules_page := 0
+var _preview: Node3D                 # the driver turning in the look step
+var _focus_pref: Control             # the screen's chosen option, focused first
+var _fit_scroll: ScrollContainer
+var _ask_text := ""                  # the yes/no screen
+var _ask_yes := Callable()
+var _ask_no := Callable()
+var _over_title := ""                # the end-of-career screen
+var _over_text := ""
+
+
+func _ready() -> void:
+	layer = 10
+	process_mode = Node.PROCESS_MODE_ALWAYS   # works while the game is paused
+	_build_frame()
+	if state:
+		_root.visible = false
+		_logo.visible = false
+	elif Career.wizard_slot > 0:
+		var s := Career.wizard_slot   # "new career in this slot" after a game over
+		Career.wizard_slot = 0
+		_start_wizard(s)
+	else:
+		_show(_screen_title)
+
+
+func _process(delta: float) -> void:
+	if is_instance_valid(_preview):
+		_preview.rotation.y += delta * 0.6
+
+
+func _input(event: InputEvent) -> void:
+	var pause := event.is_action_pressed("pause")
+	var back := event.is_action_pressed("ui_cancel")
+	if not pause and not back:
+		return
+	if state and not _root.visible:
+		# In the game: Esc / Start opens the pause menu (not during a cut-in, where Start skips it).
+		if pause and not state.over and not (cutscenes and cutscenes.get("busy")):
+			_open_pause()
+			get_viewport().set_input_as_handled()
+		return
+	if _root.visible and _back.is_valid():
+		_back.call()
+		get_viewport().set_input_as_handled()
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_TRANSLATION_CHANGED and _root and _root.visible and _current.is_valid():
+		_show(_current)
+
+
+# ---------------------------------------------------------------- frame and helpers
+
+func _build_frame() -> void:
+	_root = Control.new()
+	_root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_root.theme = _make_theme()
+	add_child(_root)
+	var dim := ColorRect.new()
+	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	dim.color = Color(0.0, 0.0, 0.03, 0.7 if state else 0.25)
+	_root.add_child(dim)
+	var margin := MarginContainer.new()
+	margin.set_anchors_preset(Control.PRESET_FULL_RECT)
+	for side in ["left", "top", "right", "bottom"]:
+		margin.add_theme_constant_override("margin_" + side, 70 if side == "left" else 50)
+	if state:
+		margin.add_theme_constant_override("margin_top", 170)   # below the HUD's status lines
+	_root.add_child(margin)
+	var column := VBoxContainer.new()
+	column.add_theme_constant_override("separation", 18)
+	column.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	margin.add_child(column)
+	# Neon logo (assets/ui/skyfare_logo.svg, drawn for the game), breathing and now and then
+	# flickering like a real neon sign (shaders/neon_flicker.gdshader).
+	var logo := TextureRect.new()
+	logo.texture = LOGO
+	logo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	logo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT
+	logo.custom_minimum_size = Vector2(LOGO_WIDTH, LOGO_WIDTH * LOGO.get_height() / LOGO.get_width())
+	logo.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	logo.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	var flicker := ShaderMaterial.new()
+	flicker.shader = load("res://shaders/neon_flicker.gdshader")
+	logo.material = flicker
+	column.add_child(logo)
+	_logo = logo
+	var panel := PanelContainer.new()
+	panel.custom_minimum_size.x = WIDTH
+	column.add_child(panel)
+	var scroll := ScrollContainer.new()
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.follow_focus = true   # keyboard / gamepad: the focused button scrolls into view
+	scroll.custom_minimum_size = Vector2(WIDTH - 60.0, 0.0)
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	panel.add_child(scroll)
+	# A few pixels of room round the content: the focus outline is drawn just outside a button and
+	# the scroll area would clip it on full-width buttons.
+	var pad := MarginContainer.new()
+	pad.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	for side in ["left", "top", "right", "bottom"]:
+		pad.add_theme_constant_override("margin_" + side, 5)
+	scroll.add_child(pad)
+	_box = VBoxContainer.new()
+	_box.add_theme_constant_override("separation", 12)
+	_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	pad.add_child(_box)
+	_fit_scroll = scroll   # grows with its content up to the screen height, then scrolls (_show)
+
+
+func _make_theme() -> Theme:
+	var th := Theme.new()
+	th.default_font_size = 22
+	# Two different things, two different looks: "chosen" (a toggled tab, language or trait) is a
+	# filled pink button; "focused" (where Enter / A goes; follows the mouse too) is only a cyan
+	# outline drawn on top of whatever the button looks like.
+	var normal := _box_style(Color(0.07, 0.07, 0.11, 0.9), Color(0.3, 0.3, 0.42), 1)
+	var hover := _box_style(Color(0.11, 0.11, 0.17, 0.95), Color(0.45, 0.45, 0.6), 1)
+	var focus := _box_style(Color(0, 0, 0, 0), CYAN, 2)
+	focus.draw_center = false
+	focus.set_expand_margin_all(2.0)
+	var pressed := _box_style(Color(0.42, 0.1, 0.32, 0.95), ACCENT, 1)
+	var disabled := _box_style(Color(0.05, 0.05, 0.07, 0.6), Color(0.2, 0.2, 0.25), 1)
+	for type in ["Button"]:
+		th.set_stylebox("normal", type, normal)
+		th.set_stylebox("hover", type, hover)
+		th.set_stylebox("focus", type, focus)
+		th.set_stylebox("pressed", type, pressed)
+		th.set_stylebox("hover_pressed", type, pressed)
+		th.set_stylebox("disabled", type, disabled)
+		th.set_color("font_color", type, TEXT)
+		th.set_color("font_hover_color", type, Color.WHITE)
+		th.set_color("font_focus_color", type, Color.WHITE)
+		th.set_color("font_pressed_color", type, Color.WHITE)
+		th.set_color("font_disabled_color", type, Color(0.45, 0.45, 0.5))
+	th.set_stylebox("panel", "PanelContainer", _box_style(Color(0.03, 0.03, 0.06, 0.86), Color(ACCENT, 0.45), 1, 26))
+	th.set_stylebox("normal", "LineEdit", _box_style(Color(0.08, 0.08, 0.12, 0.95), CYAN, 1))
+	th.set_stylebox("focus", "LineEdit", _box_style(Color(0.1, 0.08, 0.14, 0.95), ACCENT, 2))
+	th.set_color("font_color", "Label", TEXT)
+	return th
+
+
+static func _box_style(bg: Color, border: Color, width: int, pad := 0) -> StyleBoxFlat:
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = bg
+	sb.border_color = border
+	sb.set_border_width_all(width)
+	sb.set_corner_radius_all(8)
+	if pad > 0:
+		sb.set_content_margin_all(pad)
+	else:
+		sb.content_margin_left = 18
+		sb.content_margin_right = 18
+		sb.content_margin_top = 9
+		sb.content_margin_bottom = 9
+	return sb
+
+
+## Clears the panel and builds `screen` in it.
+func _show(screen: Callable) -> void:
+	for c in _box.get_children():
+		_box.remove_child(c)
+		c.queue_free()
+	_preview = null
+	_current = screen
+	_back = Callable()
+	_focus_pref = null
+	screen.call()
+	_follow_mouse(_box)
+	# Fit the panel to its content (scrolls if it's taller than the screen).
+	await get_tree().process_frame
+	if not is_instance_valid(_fit_scroll):
+		return
+	var room := get_viewport().get_visible_rect().size.y - 230.0
+	_fit_scroll.custom_minimum_size.y = minf(_box.get_combined_minimum_size().y + 10.0, room)   # + the padding
+	# Start on the chosen option (tab, language, trait) if the screen has one, else the first button.
+	if is_instance_valid(_focus_pref):
+		_focus_pref.grab_focus()
+	else:
+		_focus_first(_box)
+
+
+## Pointing at a button moves the focus there, so only one button ever looks highlighted.
+func _follow_mouse(node: Node) -> void:
+	for c in node.get_children():
+		if c is Button:
+			var b := c as Button
+			b.mouse_entered.connect(func() -> void:
+				if not b.disabled:
+					b.grab_focus())
+		_follow_mouse(c)
+
+
+func _focus_first(node: Node) -> bool:
+	for c in node.get_children():
+		if (c is Button and not (c as Button).disabled) or c is LineEdit:
+			(c as Control).grab_focus()
+			return true
+		if _focus_first(c):
+			return true
+	return false
+
+
+func _title(text: String) -> Label:
+	var l := _label(text, 34, ACCENT)
+	return l
+
+
+func _label(text: String, font_size := 22, color := TEXT, parent: Node = null) -> Label:
+	var l := Label.new()
+	l.text = text
+	l.add_theme_font_size_override("font_size", font_size)
+	l.add_theme_color_override("font_color", color)
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	l.custom_minimum_size.x = 200.0
+	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	(parent if parent else _box).add_child(l)
+	return l
+
+
+func _button(text: String, action: Callable, parent: Node = null, disabled := false) -> Button:
+	var b := Button.new()
+	b.text = text
+	b.disabled = disabled
+	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	b.pressed.connect(action)
+	(parent if parent else _box).add_child(b)
+	return b
+
+
+## "← Back": compact, on the left, the same on every screen.
+func _back_button(action: Callable, parent: Node = null) -> Button:
+	var b := _button("←  " + tr("MENU_BACK"), action, parent)
+	b.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	return b
+
+
+func _row(parent: Node = null) -> HBoxContainer:
+	var r := HBoxContainer.new()
+	r.add_theme_constant_override("separation", 12)
+	(parent if parent else _box).add_child(r)
+	return r
+
+
+func _gap(h := 8.0) -> void:
+	var c := Control.new()
+	c.custom_minimum_size.y = h
+	_box.add_child(c)
+
+
+## Back to the menu's root: the title screen, or the pause menu in the game.
+func _home() -> void:
+	_show(_screen_pause if state else _screen_title)
+
+
+# ---------------------------------------------------------------- title and careers
+
+func _screen_title() -> void:
+	_label(tr("MENU_TAGLINE"), 22, DIM)
+	_gap()
+	var last := Career.last_slot()
+	if last > 0:
+		_button(tr("MENU_CONTINUE") + "    " + _slot_line(Career.summary(last)), _play.bind(last))
+	_button(tr("MENU_CAREERS"), _show.bind(_screen_careers))   # the slots: play, delete, new career
+	_button(tr("MENU_RULES"), _rules_go.bind(0))
+	_button(tr("MENU_CONTROLS"), _show.bind(_screen_controls))
+	_button(tr("MENU_SETTINGS"), _show.bind(_screen_settings))
+	_button(tr("MENU_QUIT"), get_tree().quit)
+
+
+## "Alex · Day 12 · $8,450 · ★4.6" (or how a finished career ended).
+func _slot_line(d: Dictionary) -> String:
+	var who := Career.shown_name(str(d.get("name", "")))
+	if d.get("over", false):
+		return who + " · " + tr("MENU_FINISHED") % [str(d.get("ending", "")), Career.day_of(d)]
+	var line := who + " · " + tr("MENU_SLOT_LINE") % [Career.day_of(d), Economy.money(float(d.get("money", 0.0))),
+		Career.rating_of(d)]
+	if float(d.get("debt", 0.0)) > 0.0:
+		line += " · " + tr("MENU_DEBT") % Economy.money(float(d.get("debt", 0.0)))
+	return line
+
+
+func _screen_careers() -> void:
+	_back = _show.bind(_screen_title)
+	_title(tr("MENU_CAREERS"))
+	for s in range(1, Career.SLOTS + 1):
+		var d: Dictionary = Career.summary(s)
+		var card := PanelContainer.new()
+		_box.add_child(card)
+		var col := VBoxContainer.new()
+		card.add_child(col)
+		_label(tr("MENU_SLOT") % s + ("    " + _slot_line(d) if not d.is_empty() else "    " + tr("MENU_EMPTY")),
+			22, CYAN if not d.is_empty() else DIM, col)
+		var played := int(float(d.get("played", 0.0)))   # 0: an old save, not played since the menu came in
+		if played > 0:
+			var when := Time.get_datetime_string_from_unix_time(played, true)
+			_label(tr("MENU_PLAYED") % when.substr(0, 16), 18, DIM, col)
+		var row := _row(col)
+		if d.is_empty():
+			_button(tr("MENU_NEW"), _start_wizard.bind(s), row)
+		else:
+			var who := Career.shown_name(str(d.get("name", "")))
+			if d.get("over", false):
+				_button(tr("MENU_NEW_HERE"), _start_wizard.bind(s), row)
+			else:
+				_button(tr("MENU_PLAY"), _play.bind(s), row)
+			_button(tr("MENU_DELETE"), _confirm.bind(tr("MENU_DELETE_ASK") % who, _delete.bind(s),
+				_show.bind(_screen_careers)), row)
+	_gap()
+	_back_button(_show.bind(_screen_title))
+
+
+func _delete(s: int) -> void:
+	Career.delete(s)
+	_show(_screen_careers)
+
+
+## A yes / no question; Esc / B means no.
+func _confirm(question: String, yes: Callable, no: Callable) -> void:
+	_ask_text = question
+	_ask_yes = yes
+	_ask_no = no
+	_show(_screen_ask)
+
+
+func _screen_ask() -> void:
+	_back = _ask_no
+	_label(_ask_text, 24)
+	var row := _row()
+	_button(tr("MENU_NO"), _ask_no, row)
+	_button(tr("MENU_YES"), _ask_yes, row)
+
+
+func _play(s: int) -> void:
+	var d: Dictionary = Career.summary(s)
+	Career.slot = s
+	Career.pending = {}
+	Career.look = int(d.get("look", 0))
+	Career.menu = false
+	_go()
+
+
+func _go() -> void:
+	get_tree().paused = false
+	get_tree().reload_current_scene()
+
+
+# ---------------------------------------------------------------- new career
+
+func _start_wizard(s: int) -> void:
+	_draft = {"slot": s, "name": _any_name(), "look": randi() % Models.PEOPLE.size(),
+		"strength": NeedsScript.STRENGTHS[0], "flaw": NeedsScript.FLAWS[0]}
+	_show(_wiz_name)
+
+
+## A random name in the current language's spelling.
+func _any_name() -> String:
+	var lang := TranslationServer.get_locale().substr(0, 2)
+	var list: Array = NAMES.get(lang, NAMES["en"])
+	return str(list[randi() % list.size()])
+
+
+func _wiz_header(step: int, what: String) -> void:
+	_title(tr("MENU_NEW"))
+	_label(tr("NEW_STEP") % [step, 4] + "  ·  " + what, 22, CYAN)
+	_gap(4)
+
+
+func _wiz_nav(back: Callable, next: Callable, next_text := "") -> void:
+	_gap()
+	var row := _row()
+	_back_button(back, row)
+	var b := _button(next_text if next_text != "" else tr("MENU_NEXT"), next, row)
+	b.add_theme_color_override("font_color", ACCENT)
+
+
+func _wiz_name() -> void:
+	_back = _show.bind(_screen_title)
+	_wiz_header(1, tr("NEW_NAME"))
+	var row := _row()
+	var edit := LineEdit.new()
+	edit.text = str(_draft.name)
+	edit.max_length = 18
+	edit.custom_minimum_size.x = 360.0
+	edit.text_changed.connect(_set_name)
+	edit.text_submitted.connect(_name_submitted)
+	row.add_child(edit)
+	_button(tr("NEW_RANDOM"), _random_name.bind(edit), row)
+	_wiz_nav(_back, _wiz_name_done)
+
+
+func _set_name(t: String) -> void:
+	_draft.name = t
+
+
+func _name_submitted(_t: String) -> void:
+	_wiz_name_done()
+
+
+func _random_name(edit: LineEdit) -> void:
+	_draft.name = _any_name()
+	edit.text = str(_draft.name)
+
+
+func _wiz_name_done() -> void:
+	if str(_draft.name).strip_edges() == "":
+		_draft.name = _any_name()
+	_draft.name = str(_draft.name).strip_edges()
+	_show(_wiz_look)
+
+
+func _wiz_look() -> void:
+	_back = _show.bind(_wiz_name)
+	_wiz_header(2, tr("NEW_LOOK"))
+	var row := _row()
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	var count := Models.PEOPLE.size()
+	_button("  <  ", _look_step.bind(-1), row).size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(_look_preview(int(_draft.look)))
+	_button("  >  ", _look_step.bind(1), row).size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var n := _label(tr("NEW_LOOK_N") % [int(_draft.look) + 1, count], 20, DIM)
+	n.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_wiz_nav(_back, _show.bind(_wiz_traits))
+
+
+func _look_step(step: int) -> void:
+	_draft.look = posmod(int(_draft.look) + step, Models.PEOPLE.size())
+	_show(_wiz_look)
+
+
+## A little 3D stage of its own (not the city behind the menu) with the driver turning slowly.
+func _look_preview(pick: int) -> SubViewportContainer:
+	var holder := SubViewportContainer.new()
+	holder.stretch = true
+	holder.custom_minimum_size = Vector2(280.0, 380.0)
+	var vp := SubViewport.new()
+	vp.own_world_3d = true
+	vp.transparent_bg = true
+	vp.msaa_3d = Viewport.MSAA_4X
+	holder.add_child(vp)
+	var cam := Camera3D.new()
+	cam.fov = 32.0
+	var env := Environment.new()
+	env.background_mode = Environment.BG_CLEAR_COLOR
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_color = Color(0.55, 0.5, 0.6)
+	env.ambient_light_energy = 0.8
+	cam.environment = env
+	vp.add_child(cam)
+	cam.look_at_from_position(Vector3(0.0, 1.05, 3.9), Vector3(0.0, 0.92, 0.0))
+	var key := DirectionalLight3D.new()
+	key.rotation_degrees = Vector3(-35.0, 35.0, 0.0)
+	key.light_color = Color(1.0, 0.85, 0.8)
+	vp.add_child(key)
+	var rim := DirectionalLight3D.new()
+	rim.rotation_degrees = Vector3(-15.0, 200.0, 0.0)
+	rim.light_color = Color(0.5, 0.8, 1.0)
+	rim.light_energy = 0.8
+	vp.add_child(rim)
+	_preview = Node3D.new()
+	vp.add_child(_preview)
+	var person := Models.person(pick, "Idle")
+	_preview.add_child(person)
+	_preview.rotation.y = PI   # Models.person faces -Z: start facing the camera
+	return holder
+
+
+func _wiz_traits() -> void:
+	_back = _show.bind(_wiz_look)
+	_wiz_header(3, tr("NEW_TRAITS"))
+	var cols := _row()
+	for kind in ["strength", "flaw"]:
+		var col := VBoxContainer.new()
+		col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		cols.add_child(col)
+		_label(tr("NEW_STRENGTH") if kind == "strength" else tr("NEW_FLAW"), 22, CYAN, col)
+		var group := ButtonGroup.new()
+		var list: Array = NeedsScript.STRENGTHS if kind == "strength" else NeedsScript.FLAWS
+		for id in list:
+			var b := Button.new()
+			b.toggle_mode = true
+			b.button_group = group
+			b.text = tr("TRAIT_" + id) + "\n" + tr("TRAIT_" + id + "_DESC")
+			b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+			b.custom_minimum_size.x = 320.0
+			b.add_theme_font_size_override("font_size", 19)
+			b.button_pressed = _draft[kind] == id
+			b.pressed.connect(_pick_trait.bind(kind, id))
+			col.add_child(b)
+			if b.button_pressed and kind == "strength":
+				_focus_pref = b
+	_wiz_nav(_back, _show.bind(_wiz_contract))
+
+
+func _pick_trait(kind: String, id: String) -> void:
+	_draft[kind] = id
+
+
+func _wiz_contract() -> void:
+	_back = _show.bind(_wiz_traits)
+	_wiz_header(4, tr("NEW_CONTRACT"))
+	var s := str(_draft.strength)
+	var f := str(_draft.flaw)
+	_label(tr("NEW_CONTRACT_TEXT") % [str(_draft.name), tr("TRAIT_" + s), tr("TRAIT_" + s + "_DESC"),
+		tr("TRAIT_" + f), tr("TRAIT_" + f + "_DESC"), Economy.money(Economy.START_MONEY),
+		Economy.money(Economy.LEASE), Economy.money(Economy.GOAL), Economy.MAX_STRIKES,
+		Economy.RATING_FIRE_BELOW, Economy.RATING_MIN_RIDES])
+	_wiz_nav(_back, _sign, tr("NEW_SIGN"))
+
+
+func _sign() -> void:
+	var s := int(_draft.slot)
+	Career.delete(s)   # replacing a finished (or chosen) career in this slot
+	Career.slot = s
+	Career.pending = {"name": _draft.name, "look": _draft.look, "strength": _draft.strength, "flaw": _draft.flaw}
+	Career.look = int(_draft.look)
+	Career.menu = false
+	_go()
+
+
+# ---------------------------------------------------------------- rules, controls, settings
+
+const RULES := [
+	["RULES_JOB_T", "RULES_JOB"], ["RULES_MONEY_T", "RULES_MONEY"], ["RULES_RATING_T", "RULES_RATING"],
+	["RULES_BODY_T", "RULES_BODY"], ["RULES_LAYERS_T", "RULES_LAYERS"], ["RULES_COAST_T", "RULES_COAST"],
+]
+
+
+func _rules_text(i: int) -> String:
+	var key: String = RULES[i][1]
+	match key:
+		"RULES_MONEY":
+			return tr(key) % [Economy.money(Economy.LEASE), Economy.MAX_STRIKES, Economy.money(Economy.GOAL),
+				Economy.money(Economy.TOTALLED_DEBT)]
+		"RULES_RATING":
+			return tr(key) % [Economy.RATING_FIRE_BELOW, Economy.RATING_MIN_RIDES]
+		"RULES_LAYERS":
+			return tr(key) % [Economy.SMOG_MULTIPLIER, Economy.CROWN_MULTIPLIER]
+		"RULES_COAST":
+			return tr(key) % Economy.SUBURB_MULTIPLIER
+	return tr(key)
+
+
+func _rules_go(page: int) -> void:
+	_rules_page = page
+	_show(_screen_rules)
+
+
+func _screen_rules() -> void:
+	_back = _home
+	_title(tr("MENU_RULES"))
+	var tabs := HFlowContainer.new()
+	tabs.add_theme_constant_override("h_separation", 8)
+	tabs.add_theme_constant_override("v_separation", 8)
+	_box.add_child(tabs)
+	for i in RULES.size():
+		var b := _button(tr(RULES[i][0]), _rules_go.bind(i), tabs)
+		if i == _rules_page:
+			# The open page: filled pink like a chosen option, and where the focus starts.
+			b.add_theme_stylebox_override("normal", _root.theme.get_stylebox("pressed", "Button"))
+			b.add_theme_stylebox_override("hover", _root.theme.get_stylebox("pressed", "Button"))
+			_focus_pref = b
+	_gap(4)
+	_label(tr(RULES[_rules_page][0]), 26, CYAN)
+	_label(_rules_text(_rules_page))
+	_gap()
+	_back_button(_home)
+
+
+const CONTROLS := [
+	["CTRL_FLY", "W / S", "RT / LT"], ["CTRL_TURN", "A / D", "L-stick ← →"], ["CTRL_STRAFE", "Q / E", "R-stick ← →"],
+	["CTRL_UPDOWN", "Space / Ctrl", "R-stick ↑ ↓"], ["CTRL_BOOST", "Shift", "A"], ["CTRL_SONAR", "R", "Y"],
+	["CTRL_PHONE", "Tab", "D-pad ↑"], ["CTRL_ACCEPT", "1 / 2 / 3", "D-pad ← ↓ →"], ["CTRL_MIRROR", "M", "X"],
+	["CTRL_USE", "G", "B"], ["CTRL_SLEEP", "Z", "RB"], ["CTRL_BREATHE", "V", "LB"], ["CTRL_TOW", "T", "L3"],
+	["CTRL_HOME", "H", "R3"], ["CTRL_RESET", "Backspace", "Back"], ["CTRL_SKIP", "Enter", "Start"],
+	["CTRL_MENU", "Esc", "Start"], ["CTRL_HELP", "F1", "—"], ["CTRL_LANG", "F2", "—"],
+]
+
+
+func _screen_controls() -> void:
+	_back = _home
+	_title(tr("MENU_CONTROLS"))
+	var grid := GridContainer.new()
+	grid.columns = 3
+	grid.add_theme_constant_override("h_separation", 28)
+	grid.add_theme_constant_override("v_separation", 6)
+	_box.add_child(grid)
+	for h in ["CTRL_ACTION", "CTRL_KEYS", "CTRL_PAD"]:
+		var l := Label.new()
+		l.text = tr(h)
+		l.add_theme_color_override("font_color", CYAN)
+		grid.add_child(l)
+	for row in CONTROLS:
+		for i in 3:
+			var l := Label.new()
+			l.text = tr(row[0]) if i == 0 else str(row[i])
+			l.add_theme_font_size_override("font_size", 20)
+			l.add_theme_color_override("font_color", TEXT if i == 0 else Color(1.0, 0.85, 0.5))
+			grid.add_child(l)
+	_gap()
+	_back_button(_home)
+
+
+func _screen_settings() -> void:
+	_back = _home
+	_title(tr("MENU_SETTINGS"))
+	_label(tr("SET_LANGUAGE"), 22, CYAN)
+	var row := _row()
+	var group := ButtonGroup.new()
+	for lang in GameState.LOCALES:
+		var b := Button.new()
+		b.text = LANG_NAMES[lang]
+		b.toggle_mode = true
+		b.button_group = group
+		b.button_pressed = TranslationServer.get_locale().begins_with(lang)
+		b.pressed.connect(_set_language.bind(lang))
+		row.add_child(b)
+		if b.button_pressed:
+			_focus_pref = b
+	_gap()
+	_back_button(_home)
+
+
+func _set_language(lang: String) -> void:
+	Career.set_locale(lang)   # the screen rebuilds itself (_notification)
+	if state:
+		state.locale = lang
+
+
+# ---------------------------------------------------------------- in the game
+
+func _open_pause() -> void:
+	_root.visible = true
+	get_tree().paused = true
+	_show(_screen_pause)
+
+
+func _resume() -> void:
+	_root.visible = false
+	get_tree().paused = false
+
+
+func _screen_pause() -> void:
+	_back = _resume
+	_title(tr("PAUSE_TITLE"))
+	_label(tr("PAUSE_LINE") % [Career.shown_name(state.driver_name), state.day(), state.clock_text(),
+		Economy.money(state.money)], 20, DIM)
+	_gap(4)
+	_button(tr("PAUSE_RESUME"), _resume)
+	_button(tr("MENU_RULES"), _rules_go.bind(0))
+	_button(tr("MENU_CONTROLS"), _show.bind(_screen_controls))
+	_button(tr("MENU_SETTINGS"), _show.bind(_screen_settings))
+	_button(tr("PAUSE_EXIT"), _exit_to_menu)
+	_button(tr("PAUSE_QUIT"), _quit_game)
+
+
+func _exit_to_menu() -> void:
+	if not state.over:
+		state.save_game()
+	Career.menu = true
+	_go()
+
+
+func _quit_game() -> void:
+	state.save_game()
+	get_tree().quit()
+
+
+## The career has ended (win or fired): it stays in its slot as finished.
+func show_game_over(title: String, text: String) -> void:
+	_over_title = title
+	_over_text = text
+	_root.visible = true
+	get_tree().paused = true
+	_show(_screen_over)
+
+
+func _screen_over() -> void:
+	_title(_over_title)
+	_label(_over_text, 24)
+	_gap()
+	_button(tr("OVER_MENU"), _exit_to_menu)
+	if Career.slot > 0:
+		_button(tr("OVER_NEW"), _new_in_this_slot)
+
+
+func _new_in_this_slot() -> void:
+	Career.menu = true
+	Career.wizard_slot = Career.slot
+	_go()

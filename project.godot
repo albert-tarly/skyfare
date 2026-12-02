@@ -42,6 +42,30 @@ sonar_range={
 "type": "float",
 "value": 200.0
 }
+fog_now_density={
+"type": "float",
+"value": 0.0
+}
+fog_now_color={
+"type": "vec3",
+"value": Vector3(0.5, 0.45, 0.4)
+}
+smog_view_color={
+"type": "vec3",
+"value": Vector3(0.45, 0.38, 0.26)
+}
+player_pos={
+"type": "vec3",
+"value": Vector3(0, 0, 0)
+}
+storm_color={
+"type": "vec3",
+"value": Vector3(0.3, 0.31, 0.35)
+}
+sun_dir={
+"type": "vec3",
+"value": Vector3(0, 1, 0)
+}
 sonar_glitch={
 "type": "float",
 "value": 0.0

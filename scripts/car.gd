@@ -401,7 +401,7 @@ func repair() -> void:
 func _build_driver() -> void:
 	if not USE_MODELS:
 		return
-	driver = Models.person(0, "Idle")   # casual guy, no hat (the mirror shows a slice of his face)
+	driver = Models.person(Career.look, "Idle")   # chosen in the menu (the mirror shows a slice of the face)
 	driver.top_level = true
 	for mi in driver.find_children("*", "MeshInstance3D", true, false):
 		(mi as MeshInstance3D).layers = CarFx.LAYER_DRIVER

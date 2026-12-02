@@ -8,9 +8,11 @@ extends Node3D
 
 var target: Node3D
 var state: GameState
+var menu_hour := 12.0                      # the time of day without a game clock (menu backdrop)
 
 const SMOG_COLOR := Color(0.55, 0.5, 0.38)
 const SMOG_DEEP_COLOR := Color(0.36, 0.33, 0.25)
+const BANK_COLOR := Color(0.5, 0.39, 0.24)       # the smog bank seen from outside: dirty ochre-brown
 const SKY_TOP_DAY := Color(0.22, 0.27, 0.42)
 const SKY_TOP_NIGHT := Color(0.02, 0.025, 0.06)
 const SKY_HORIZON_DAY := Color(0.78, 0.6, 0.48)
@@ -27,17 +29,45 @@ const VICE_SUN_DUSK := Color(1.0, 0.66, 0.5)
 
 var _env: Environment
 var _sun: DirectionalLight3D
-var _sky_mat: ProceduralSkyMaterial
+var _sky_mat: ShaderMaterial              # shaders/sky.gdshader (gradient, sun, storm and smog bands)
+var _horizon := SKY_HORIZON_DAY            # current sky horizon colour (also tints the haze)
+var _sky_clock := 0.0
+var _sky_due := true                       # push sky / sun values this frame (see _process)
+var storm_color := Color(0.33, 0.34, 0.38)   # the storm band in the sky; set by Coast (lightning)
+
+const SKY_UPDATE := 0.1
+var _bank: CloudWall                       # billowing smog bank along the city's south edge
+var _stormy := 0.0                         # 0 inland .. 1 out over the sea (haze turns storm-grey)
+
+const STORM_HAZE := Color(0.42, 0.44, 0.48)
+const STORM_SKY_TOP := 1200.0              # the storm's height in the sky (sets how tall it looks from afar)
 
 
 func _ready() -> void:
-	_sky_mat = ProceduralSkyMaterial.new()
-	_sky_mat.sky_top_color = SKY_TOP_DAY
-	_sky_mat.sky_horizon_color = SKY_HORIZON_DAY
-	_sky_mat.ground_horizon_color = Color(0.45, 0.38, 0.3)
-	_sky_mat.ground_bottom_color = Color(0.1, 0.1, 0.1)
+	_sky_mat = ShaderMaterial.new()
+	_sky_mat.shader = load("res://shaders/sky.gdshader")
+	_sky_mat.set_shader_parameter("storm_z", World.STORM_Z)
+	_sky_mat.set_shader_parameter("storm_top", STORM_SKY_TOP)
+	_sky_mat.set_shader_parameter("bank_z", World.CITY_EDGE_Z + 30.0)
+	_sky_mat.set_shader_parameter("bank_top", World.SMOG_TOP + 60.0)
+	var noise := FastNoiseLite.new()
+	noise.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+	noise.frequency = 0.015
+	noise.fractal_octaves = 3
+	var tex := NoiseTexture2D.new()
+	tex.width = 256
+	tex.height = 256
+	tex.seamless = true
+	tex.generate_mipmaps = true
+	tex.noise = noise
+	_sky_mat.set_shader_parameter("noise_tex", tex)
+	_set_sky(SKY_TOP_DAY, SKY_HORIZON_DAY, Color(0.45, 0.38, 0.3))
 	var sky := Sky.new()
 	sky.sky_material = _sky_mat
+	# Changes often (clock, position, lightning): the fast update path. Its values are only pushed
+	# about 10 times a second (_push_sky).
+	sky.radiance_size = Sky.RADIANCE_SIZE_256
+	sky.process_mode = Sky.PROCESS_MODE_REALTIME
 
 	_env = Environment.new()
 	_env.background_mode = Environment.BG_SKY
@@ -63,42 +93,102 @@ func _ready() -> void:
 	_sun.shadow_enabled = true
 	_sun.directional_shadow_max_distance = 500.0
 	add_child(_sun)
+	_build_bank()
 	_update(World.SMOG_TOP + 100.0, 12.0)
 
 
-func _process(_delta: float) -> void:
+## A billowing cloud front just outside the last tower row, the full smog height, seen from the
+## suburbs. Inside the city the distance fog hides it anyway.
+func _build_bank() -> void:
+	_bank = CloudWall.new()
+	_bank.front_z = World.CITY_EDGE_Z + 30.0   # last tower faces are at ~EDGE - 12
+	_bank.facing = 1.0
+	_bank.top = World.SMOG_TOP
+	_bank.top_jitter = 170.0
+	_bank.puff_size = 190.0
+	_bank.salt = 1
+	_bank.target = target
+	add_child(_bank)
+	# Gaps between the puffs show the smog volume behind them (smog_volume.gd), not clear towers.
+
+
+func _process(delta: float) -> void:
 	if target:
-		_update(target.global_position.y, state.hour() if state else 12.0)
+		var p := target.global_position
+		# Anything the sky depends on (its colours, the sun, where you are, the storm colour) is only
+		# updated about 10 times a second: every change re-renders the sky's reflection lighting.
+		_sky_clock += delta
+		_sky_due = _sky_clock >= SKY_UPDATE
+		if _sky_due:
+			_sky_clock = 0.0
+			_sky_mat.set_shader_parameter("player_pos", p)
+			_sky_mat.set_shader_parameter("storm_color", Vector3(storm_color.r, storm_color.g, storm_color.b))
+		_stormy = smoothstep(World.BEACH_Z - 900.0, World.SEA_Z + 200.0, p.z)
+		_update(p.y, state.hour() if state else menu_hour, World.smog_amount(p.z))
 
 
-func _update(y: float, hour: float) -> void:
-	# 0 = inside the smog, 1 = above it.
-	var t := smoothstep(World.SMOG_TOP - 50.0, World.SMOG_TOP + 5.0, y)
+func _set_sky(top: Color, hor: Color, ground_hor: Color) -> void:
+	_horizon = hor
+	if not _sky_due:
+		return
+	_sky_mat.set_shader_parameter("top_color", Vector3(top.r, top.g, top.b))
+	_sky_mat.set_shader_parameter("horizon_color", Vector3(hor.r, hor.g, hor.b))
+	_sky_mat.set_shader_parameter("ground_horizon", Vector3(ground_hor.r, ground_hor.g, ground_hor.b))
+
+
+## `smog`: 1 in the city, 0 out past the south edge (clear air over the suburbs and the sea).
+func _update(y: float, hour: float, smog := 1.0) -> void:
+	# 0 = inside the smog, 1 = above it (or out of the city, where there's no smog).
+	var t := maxf(smoothstep(World.SMOG_TOP - 50.0, World.SMOG_TOP + 5.0, y), 1.0 - smog)
 	# Sun height: 1 at noon, 0 at 06:00 / 18:00, negative at night.
 	var sun_up := sin((hour - 6.0) / 24.0 * TAU)
 	var daylight := clampf(sun_up * 1.6 + 0.5, 0.0, 1.0)   # dawn/dusk already fairly bright
 
-	_sun.rotation_degrees = Vector3(-8.0 - 62.0 * maxf(sun_up, 0.0), -35.0 + (hour - 12.0) * 10.0, 0.0)
-	_sun.light_energy = lerpf(0.35, 1.0, t) * lerpf(0.04, 1.0, daylight)
-	_sky_mat.sky_top_color = SKY_TOP_NIGHT.lerp(SKY_TOP_DAY, daylight)
-	_sky_mat.sky_horizon_color = SKY_HORIZON_NIGHT.lerp(SKY_HORIZON_DAY, daylight)
+	if _sky_due:
+		_sun.rotation_degrees = Vector3(-8.0 - 62.0 * maxf(sun_up, 0.0), -35.0 + (hour - 12.0) * 10.0, 0.0)
+		_sun.light_energy = lerpf(0.35, 1.0, t) * lerpf(0.04, 1.0, daylight)
+	_set_sky(SKY_TOP_NIGHT.lerp(SKY_TOP_DAY, daylight), SKY_HORIZON_NIGHT.lerp(SKY_HORIZON_DAY, daylight),
+		Color(0.45, 0.38, 0.3))
 	if Models.ENABLED:
 		# Dusk peaks around sunrise/sunset (sun near the horizon).
 		var dusk := clampf(1.0 - absf(sun_up) * 3.0, 0.0, 1.0)
 		var top := VICE_TOP_NIGHT.lerp(VICE_TOP_DAY, daylight).lerp(VICE_TOP_DUSK, dusk * 0.8)
 		var hor := VICE_HORIZON_NIGHT.lerp(VICE_HORIZON_DAY, daylight).lerp(VICE_HORIZON_DUSK, dusk)
-		_sky_mat.sky_top_color = top
-		_sky_mat.sky_horizon_color = hor
-		_sky_mat.ground_horizon_color = hor.darkened(0.3)
-		_sun.light_color = VICE_SUN_DAY.lerp(VICE_SUN_DUSK, dusk)
+		_set_sky(top, hor, hor.darkened(0.3))
+		if _sky_due:
+			_sun.light_color = VICE_SUN_DAY.lerp(VICE_SUN_DUSK, dusk)
 		# Richer colour above the smog only; inside the smog it stays brown and murky.
 		_env.adjustment_saturation = lerpf(1.0, 1.25, t)
 		_env.adjustment_contrast = lerpf(1.0, 1.06, t)
+	# The smog bank in the sky (north): only seen from outside the city.
+	if _sky_due:
+		_sky_mat.set_shader_parameter("bank_strength", 1.0 - smog)
+		var bank_sky := BANK_COLOR * lerpf(0.12, 0.9, daylight)
+		_sky_mat.set_shader_parameter("bank_color", Vector3(bank_sky.r, bank_sky.g, bank_sky.b))
 	_env.ambient_light_energy = lerpf(0.3, 1.0, daylight)
 	# Tower windows switch on gradually from dusk (see shaders/tower_wall.gdshader).
 	RenderingServer.global_shader_parameter_set("city_night", 1.0 - smoothstep(0.15, 0.8, daylight))
 
-	_env.fog_density = lerpf(0.11, 0.0012, t)
+	# Clean air out on the coast: much thinner haze than above the city, so the storm and the
+	# smog bank stand out from far away.
+	_env.fog_density = lerpf(0.11, 0.0012, t) * lerpf(0.4, 1.0, smog)
 	_env.fog_sky_affect = lerpf(1.0, 0.25, t)
-	_env.fog_height_density = lerpf(0.0, 0.06, t)
-	_env.fog_light_color = SMOG_DEEP_COLOR.lerp(SMOG_COLOR, t) * lerpf(0.18, 1.0, daylight)
+	# The fog floor seen from above belongs to the city: none over the suburbs (the bank shows the
+	# city's smog from there).
+	_env.fog_height_density = lerpf(0.0, 0.06, t) * smog
+	var smog_light := SMOG_DEEP_COLOR.lerp(SMOG_COLOR, t) * lerpf(0.18, 1.0, daylight)
+	# Out of the city the haze takes the horizon colour, toned down (a softer pink haze).
+	var clear_haze := _horizon.lerp(Color(0.62, 0.6, 0.62) * lerpf(0.2, 1.0, daylight), 0.45)
+	# Near the sea the haze turns storm-grey: no pink glow over the water in front of the storm.
+	clear_haze = clear_haze.lerp(STORM_HAZE * lerpf(0.15, 1.0, daylight), _stormy * 0.85)
+	_env.fog_light_color = smog_light.lerp(clear_haze, 1.0 - smog)
+	# Cloud puffs and haze sheets draw their own fog with these (cloud_puff / haze_sheet shaders).
+	RenderingServer.global_shader_parameter_set("fog_now_density", _env.fog_density)
+	var fc := _env.fog_light_color
+	RenderingServer.global_shader_parameter_set("fog_now_color", Vector3(fc.r, fc.g, fc.b))
+	_bank.set_color(BANK_COLOR * lerpf(0.12, 0.9, daylight))
+	# The city's smog seen from outside (smog_volume.gdshader): the bank's brown, a little deeper.
+	var inner := SMOG_DEEP_COLOR.lerp(BANK_COLOR, 0.5) * lerpf(0.1, 0.85, daylight)
+	RenderingServer.global_shader_parameter_set("smog_view_color", Vector3(inner.r, inner.g, inner.b))
+	# Cloud puffs are lit like balls from this direction (cloud_puff.gdshader).
+	RenderingServer.global_shader_parameter_set("sun_dir", _sun.global_transform.basis.z)

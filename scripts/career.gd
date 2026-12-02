@@ -1,0 +1,140 @@
+class_name Career
+extends RefCounted
+## Career slots and what the menu hands to the game (static: survives the scene reload between the
+## menu and the game).
+##
+## - Saves: user://saves/slot1..3.json (shown in the menu); slot 0 is a hidden slot that test runs
+##   (--test-fare, --new-game, ...) use, so they never touch the player's careers. The old single
+##   user://save.json is moved into slot 1 on first start.
+## - Settings (language): user://settings.json, for the whole game.
+
+const SLOTS := 3
+const DIR := "user://saves/"
+const OLD_SAVE := "user://save.json"
+const SETTINGS := "user://settings.json"
+const TEST_FLAGS := ["--test-fare", "--test-suburb", "--test-needs", "--autopilot", "--perf",
+	"--auto-traits", "--new-game"]
+
+static var menu := true          # the scene shows the menu (true) or the game (false)
+static var slot := 1             # career being played
+static var pending := {}         # a new career from the menu: {name, look, strength, flaw}; {} = load the save
+static var look := 0             # the driver's model (Models.PEOPLE index), read by Car
+static var wizard_slot := 0      # open the menu straight at "new career" for this slot (after a game over)
+static var _checked_args := false
+
+
+## Test runs skip the menu and play in the hidden slot 0. Called once at startup.
+static func check_args() -> void:
+	if _checked_args:
+		return
+	_checked_args = true
+	for a in OS.get_cmdline_user_args():
+		if a in TEST_FLAGS or a.begins_with("--spawn-y="):
+			menu = false
+			slot = 0
+	migrate()
+
+
+static func path(s: int) -> String:
+	return DIR + "slot%d.json" % s
+
+
+static func exists(s: int) -> bool:
+	return FileAccess.file_exists(path(s))
+
+
+static func migrate() -> void:
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(DIR))
+	if FileAccess.file_exists(OLD_SAVE) and not exists(1):
+		var data := _read(OLD_SAVE)
+		if not data.is_empty():
+			data["name"] = "Driver"
+			_write(path(1), data)
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(OLD_SAVE))
+
+
+## What the menu shows for a slot: the save's data, or {} if it's empty.
+static func summary(s: int) -> Dictionary:
+	return _read(path(s)) if exists(s) else {}
+
+
+static func delete(s: int) -> void:
+	if exists(s):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(path(s)))
+
+
+## The slot played most recently (0 if none can be continued).
+static func last_slot() -> int:
+	var best := 0
+	var best_time := -1.0
+	for s in range(1, SLOTS + 1):
+		var d := summary(s)
+		if d.is_empty() or d.get("over", false):
+			continue
+		var t := float(d.get("played", 0.0))
+		if t > best_time:
+			best_time = t
+			best = s
+	return best
+
+
+static func first_empty() -> int:
+	for s in range(1, SLOTS + 1):
+		if not exists(s):
+			return s
+	return 0
+
+
+## Rating from a save's ratings list (5.0 with no rides yet).
+static func rating_of(d: Dictionary) -> float:
+	var rs: Array = d.get("ratings", [])
+	if rs.is_empty():
+		return 5.0
+	var sum := 0.0
+	for r in rs:
+		sum += float(r)
+	return sum / rs.size()
+
+
+## A driver's name for display: the placeholder "Driver" (old saves, tests) is translated.
+static func shown_name(driver_name: String) -> String:
+	if driver_name == "" or driver_name == "Driver":
+		return TranslationServer.translate("DRIVER_DEFAULT")
+	return driver_name
+
+
+static func day_of(d: Dictionary) -> int:
+	return int(float(d.get("total_minutes", 0.0)) / 1440.0) + 1
+
+
+# ---------------------------------------------------------------- settings
+
+## The game's language: the player's choice, or the computer's language if the game has it.
+static func locale() -> String:
+	var lang := str(_read(SETTINGS).get("locale", ""))
+	return lang if lang in GameState.LOCALES else GameState.system_locale()
+
+
+static func set_locale(lang: String) -> void:
+	var s := _read(SETTINGS)
+	s["locale"] = lang
+	_write(SETTINGS, s)
+	TranslationServer.set_locale(lang)
+
+
+# ---------------------------------------------------------------- files
+
+static func _read(file: String) -> Dictionary:
+	if not FileAccess.file_exists(file):
+		return {}
+	var f := FileAccess.open(file, FileAccess.READ)
+	if not f:
+		return {}
+	var data: Variant = JSON.parse_string(f.get_as_text())
+	return data if typeof(data) == TYPE_DICTIONARY else {}
+
+
+static func _write(file: String, data: Dictionary) -> void:
+	var f := FileAccess.open(file, FileAccess.WRITE)
+	if f:
+		f.store_string(JSON.stringify(data))

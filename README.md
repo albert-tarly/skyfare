@@ -27,8 +27,12 @@ Look after yourself and the car:
 - Damage shows: sparks on every scrape, soot and scratches where you hit, cracked partition glass and
   mirror from 50 %, blood from 75 %. Repairs (G at the garage) clean it all up.
 - Passengers come out of a doorway with a sliding door (building stops), ride the taxi's electric stairs and sit down in the cab, in a short cut-in scene (Enter skips it). The taxi floats out of its garage at the start.
-At the start you pick one strength and one flaw for your driver.
-The game autosaves every morning, after each ride and when you quit.
+The game opens on a title menu over the live city: Continue, Careers (3 save slots: play, delete,
+start a new one), New career, How to play, Controls, Settings (language), Quit. A new career takes
+four steps: the driver's name, look (from the character models), one strength and one flaw, and the
+Hailr contract. In the game, Esc (gamepad Start) pauses: Resume, How to play, Controls, Settings,
+Save & exit to menu, Quit. A finished career (fired or retired) stays in its slot until you delete it.
+The game autosaves every morning, after each ride, at the garage and when you leave.
 
 ## Controls
 
@@ -47,13 +51,13 @@ The game autosaves every morning, after each ride and when you quit.
 | Breathe (calm down) | hold V | Left shoulder |
 | Tow (when out of fuel) | T | Left stick click |
 | Route home (no ride active; press again to cancel) | H | Right stick click |
-| Pick trait 1-4 (new game) | 1-4 | D-pad |
 | Mirror layout (inset / split / off) | M | X |
 | Controls help | F1 | |
 | Language (EN / UK / RU) | F2 | |
-| New game (on the end screen) / skip a cut-in scene | Enter | Start |
+| Skip a cut-in scene | Enter | Start |
 | Reset car | Backspace | Back |
-| Save & quit | Esc | |
+| Pause menu | Esc | Start |
+| Menus: move / choose / back | arrows / Enter / Esc (or mouse) | D-pad / A / B |
 
 ## Layout
 
@@ -61,6 +65,7 @@ The game autosaves every morning, after each ride and when you quit.
 - `scripts/main.gd`: wires everything together, builds the home tower and the two garages (home, floor 203; leasing depot, floor 400), garage repair
 - `scripts/economy.gd`: all money and balance numbers in one place
 - `scripts/game_state.gd`: money, clock, lease, rating, win/lose, save/load
+- `scripts/career.gd`: career save slots and settings; `scripts/menu.gd`: title menu, new career, pause and end screens
 - `scripts/fares.gd`: ride offers, pickup/drop-off, passenger patience, pay and rating
 - `scripts/needs.gd`: fuel, fatigue, hunger, rage, traits, sleep/naps, eating, tow, totalled car, Crown toll
 - `scripts/stations.gd` + `scripts/services.gd`: fuel pumps, food stalls, sleep pods (placement / visuals)
@@ -86,7 +91,8 @@ The game autosaves every morning, after each ride and when you quit.
 
 ## Test helpers
 
-Pass after `--`, e.g. `godot --path . -- --new-game --test-fare`:
+Pass after `--`, e.g. `godot --path . -- --new-game --test-fare`. Any of these skips the menu and plays
+in a hidden test slot (`saves/slot0.json`), so the player's careers are never touched:
 
 - `--autopilot`: flies the car automatically (for screenshots)
 - `--spawn-y=1300`: start at a given height instead of the garage
@@ -95,7 +101,7 @@ Pass after `--`, e.g. `godot --path . -- --new-game --test-fare`:
 - `--test-fare`: accept rides and teleport through pickup/drop-off automatically
 - `--fast-clock=200`: run the game clock 200× faster
 - `--lang=uk`: start in Ukrainian (`en`, `uk`, `ru`)
-- `--auto-traits`: skip the trait picker (also implied by the other test flags)
+- `--auto-traits`: start a game with the default traits (skips the menu)
 - `--test-needs`: refuel, eat, sleep, nap, run out of fuel, tow and total the car automatically
 
 Economy simulator: `godot --headless --path . --script res://tools/econ_sim.gd` prints net income

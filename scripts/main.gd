@@ -17,6 +17,10 @@ const PhoneScript := preload("res://scripts/phone.gd")
 const NeedsScript := preload("res://scripts/needs.gd")
 const ServicesScript := preload("res://scripts/services.gd")
 const CutscenesScript := preload("res://scripts/cutscenes.gd")
+const CoastScript := preload("res://scripts/coast.gd")
+const FarLandScript := preload("res://scripts/far_land.gd")
+const SmogVolumeScript := preload("res://scripts/smog_volume.gd")
+const GameMenuScript := preload("res://scripts/menu.gd")
 
 var _car: CharacterBody3D
 var _state: GameState
@@ -32,10 +36,21 @@ var _perf_frames := 0
 var _needs: Node
 var _cutscenes: Node
 var _intro := false                  # the car floats out of the home garage once the game starts
+var _menu: CanvasLayer               # pause menu in the game
+var _menu_rig: Node3D                # menu mode: the drifting backdrop camera
+var _menu_time := 0.0
+
+const MENU_Y := 1260.0               # menu backdrop: a street in the Lanes ...
+const MENU_SPEED := 13.0             # ... drifting east at this speed (m/s) ...
+const MENU_HOUR := 19.2              # ... at dusk, windows and neon coming on
 
 
 func _ready() -> void:
 	InputSetup.register()
+	Career.check_args()   # test flags skip the menu (and play in a hidden test slot)
+	if Career.menu:
+		_build_menu_mode()
+		return
 	var args := OS.get_cmdline_user_args()
 	_autopilot = "--autopilot" in args
 	_perf = "--perf" in args
@@ -62,6 +77,21 @@ func _ready() -> void:
 	atmosphere.set("target", car)
 	atmosphere.set("state", _state)
 	add_child(atmosphere)
+
+	var coast: Node3D = CoastScript.new()
+	coast.name = "Coast"
+	coast.set("car", car)
+	coast.set("state", _state)
+	coast.set("atmosphere", atmosphere)
+	add_child(coast)
+
+	var far_land: MeshInstance3D = FarLandScript.new()
+	far_land.set("target", car)
+	add_child(far_land)
+
+	var smog_volume: MeshInstance3D = SmogVolumeScript.new()
+	smog_volume.set("target", car)
+	add_child(smog_volume)
 
 	var city: Node3D = CityStreamerScript.new()
 	city.set("target", car)
@@ -143,8 +173,15 @@ func _ready() -> void:
 	needs.set("cutscenes", cutscenes)
 	_needs = needs
 	_cutscenes = cutscenes
+
+	# Esc: pause menu (rules, controls, settings, save & exit); the end-of-career screen too.
+	_menu = GameMenuScript.new()
+	_menu.set("state", _state)
+	_menu.set("cutscenes", cutscenes)
+	add_child(_menu)
+	_state.game_over.connect(func(title: String, text: String) -> void: _menu.call("show_game_over", title, text))
 	# Test runs move the car themselves; the intro would only get in their way.
-	var test_flags := ["--test-fare", "--test-needs", "--autopilot", "--perf", "--auto-traits"]
+	var test_flags := ["--test-fare", "--test-suburb", "--test-needs", "--autopilot", "--perf", "--auto-traits"]
 	_intro = true
 	for a in args:
 		if a in test_flags or a.begins_with("--spawn-y="):
@@ -170,7 +207,10 @@ func _physics_process(delta: float) -> void:
 
 
 func _process(delta: float) -> void:
-	if _intro and not _needs.get("picking") and not _cutscenes.get("busy"):
+	if _menu_rig:
+		_fly_menu_camera(delta)
+		return
+	if _intro and not _cutscenes.get("busy"):
 		_intro = false
 		_cutscenes.call("play_leave_garage", World.garage_xf(World.HOME_PAD_Y, 1.0, false),
 			World.garage_xf(World.HOME_PAD_Y, 1.0, true), false)
@@ -217,21 +257,65 @@ func _perf_log(delta: float) -> void:
 		_perf_frames = 0
 
 
-func _unhandled_input(event: InputEvent) -> void:
-	if event.is_action_pressed("ui_cancel"):
-		_state.save_game()
-		get_tree().quit()
+## The menu screen: the real city as a backdrop (no taxi, no gameplay), a camera drifting east
+## along a street in the Lanes at dusk, and the main menu on top.
+func _build_menu_mode() -> void:
+	TranslationServer.set_locale(Career.locale())
+	_build_ground()
+	_menu_rig = Node3D.new()
+	_menu_rig.name = "MenuRig"
+	add_child(_menu_rig)
+	_menu_rig.global_position = Vector3(-200.0, MENU_Y, World.BLOCK / 2.0)
+
+	var atmosphere: Node3D = AtmosphereScript.new()
+	atmosphere.set("target", _menu_rig)
+	atmosphere.set("menu_hour", MENU_HOUR)
+	add_child(atmosphere)
+
+	var city: Node3D = CityStreamerScript.new()
+	city.set("target", _menu_rig)
+	add_child(city)
+	city.call("build_all_now")
+	_build_home(city)
+
+	var traffic: Node3D = TrafficScript.new()
+	traffic.set("target", _menu_rig)
+	add_child(traffic)
+	var services: Node3D = ServicesScript.new()
+	services.set("target", _menu_rig)
+	add_child(services)
+
+	var cam := Camera3D.new()
+	cam.far = 4000.0
+	cam.fov = 68.0
+	_menu_rig.add_child(cam)
+	cam.make_current()
+
+	var menu: CanvasLayer = GameMenuScript.new()
+	add_child(menu)
+
+
+func _fly_menu_camera(delta: float) -> void:
+	_menu_time += delta
+	var p := _menu_rig.global_position
+	p.x += MENU_SPEED * delta
+	p.y = MENU_Y + sin(_menu_time * 0.13) * 40.0
+	_menu_rig.global_position = p
+	# Looking east down the street, swaying a little side to side and up and down.
+	_menu_rig.rotation = Vector3(-0.08 + sin(_menu_time * 0.09) * 0.06, -PI / 2.0 + sin(_menu_time * 0.05) * 0.35, 0.0)
 
 
 func _build_ground() -> void:
+	# The city's dark ground stops at the south edge; FarLand carries the land on from there.
 	var plane := PlaneMesh.new()
-	plane.size = Vector2(8000, 8000)
+	plane.size = Vector2(8000, World.CITY_EDGE_Z + 4000.0)
 	var mat := StandardMaterial3D.new()
 	mat.albedo_color = Color(0.12, 0.12, 0.11)
 	Sonar.apply(mat)
 	plane.material = mat
 	var mi := MeshInstance3D.new()
 	mi.mesh = plane
+	mi.position.z = (World.CITY_EDGE_Z - 4000.0) / 2.0
 	add_child(mi)
 
 	var body := StaticBody3D.new()

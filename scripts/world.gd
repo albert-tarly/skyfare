@@ -17,6 +17,19 @@ const LAYER_TRAFFIC := 2                     # AI cars
 const TRAFFIC_MIN := SMOG_TOP + 50.0         # lowest traffic lane level
 const TRAFFIC_MAX := CROWN_BOTTOM - 45.0     # highest traffic lane level
 
+# South coast. The city is endless in every direction but south (+Z): its last tower row is
+# EDGE_ROW (an abrupt cliff of towers wrapped in a smog bank), then the smog clears over SMOG_FADE,
+# low-rise suburbs stand on the ground up to BEACH_Z, then beach, sea and a storm wall you can't
+# fly through.
+const EDGE_ROW := 35                         # last cell row (cell.y) with towers: ~2.45 km south of home
+const CITY_EDGE_Z := (EDGE_ROW + 0.5) * BLOCK   # 2485 m: street centre just past the last towers
+const SMOG_FADE := 220.0                     # metres past the edge where the smog has cleared
+const SUBURB_Z := CITY_EDGE_Z + 3.0 * BLOCK  # first suburb plots (~2.7 km)
+const BEACH_Z := SUBURB_Z + 19.0 * BLOCK     # end of the suburbs, start of the beach (~4 km)
+const SEA_Z := BEACH_Z + 140.0               # waterline
+const STORM_Z := SEA_Z + 900.0               # storm wall: pushed back here (~5 km)
+const SEA_LEVEL := 0.0
+
 const HOME_FLOOR := 203
 const HOME_PAD_Y := HOME_FLOOR * FLOOR_HEIGHT
 const HOME_PAD_Z := BLOCK / 2.0              # garage pad reaches into the street south of the home tower
@@ -58,12 +71,43 @@ static func floor_at(y: float) -> int:
 	return int(y / FLOOR_HEIGHT)
 
 
+## Layer by height only (inside the city). Use layer_at() when the position is known.
 static func layer_name(y: float) -> String:
 	if y < SMOG_TOP:
 		return "Smog"
 	if y < CROWN_BOTTOM:
 		return "Lanes"
 	return "Crown"
+
+
+## Layer at a position: "Suburbs" (and "Sea") south of the city edge, else by height.
+static func layer_at(p: Vector3) -> String:
+	if p.z > BEACH_Z:
+		return "Sea"
+	if p.z > CITY_EDGE_Z:
+		return "Suburbs"
+	return layer_name(p.y)
+
+
+## Inside the city's smog (below SMOG_TOP and north of the edge).
+static func in_smog(p: Vector3) -> bool:
+	return p.y < SMOG_TOP and p.z < CITY_EDGE_Z + SMOG_FADE * 0.5
+
+
+## 1 inside the city, fading to 0 across SMOG_FADE south of the edge.
+static func smog_amount(z: float) -> float:
+	return 1.0 - smoothstep(CITY_EDGE_Z - 20.0, CITY_EDGE_Z + SMOG_FADE, z)
+
+
+## Cells (cell.y = row) that may hold a city tower.
+static func city_cell(cell: Vector2i) -> bool:
+	return cell.y <= EDGE_ROW
+
+
+## Suburb plot cells (houses).
+static func suburb_cell(cell: Vector2i) -> bool:
+	var z := cell.y * BLOCK
+	return z > SUBURB_Z and z < BEACH_Z
 
 
 ## Centre coordinate of the street nearest to `v` (streets lie halfway between tower centres).

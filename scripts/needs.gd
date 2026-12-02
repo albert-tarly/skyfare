@@ -20,7 +20,6 @@ var hunger := 0.0
 var rage := 0.0
 var strength := ""
 var flaw := ""
-var picking := false                 # trait picker open
 
 var _prev_y := 0.0
 var _out_of_fuel_said := false
@@ -31,8 +30,6 @@ var _blink := 0.0                    # seconds of black screen left (micro-sleep
 var _warn_timer := 0.0
 var _overlay_dark: ColorRect
 var _overlay_red: ColorRect
-var _picker: PanelContainer
-var _picker_label: Label
 var _test := false
 var _test_time := 0.0
 var _test_step := 0
@@ -42,25 +39,19 @@ func _ready() -> void:
 	_build_overlay()
 	_prev_y = car.global_position.y
 	car.connect("crashed", func(_s: float) -> void: add_rage(Economy.RAGE_CRASH))
+	_test = "--test-needs" in OS.get_cmdline_user_args()
 	var saved: Dictionary = state.loaded.get("needs", {})
-	if not saved.is_empty() and not "--new-game" in OS.get_cmdline_user_args():
+	if not saved.is_empty():
 		_from_dict(saved)
 	else:
-		var args := OS.get_cmdline_user_args()
-		_test = "--test-needs" in args
-		if _test or "--test-fare" in args or "--autopilot" in args or "--auto-traits" in args:
-			strength = STRENGTHS[0]
-			flaw = FLAWS[0]
-		else:
-			_open_picker()
+		# A new career: the traits picked in the menu (test runs: the first of each).
+		strength = str(Career.pending.get("strength", STRENGTHS[0]))
+		flaw = str(Career.pending.get("flaw", FLAWS[0]))
 
 
 # ---------------------------------------------------------------- per frame
 
 func _physics_process(delta: float) -> void:
-	if picking:
-		_handle_picker()
-		return
 	if state.over or state.paused:   # paused: a cut-in scene is playing
 		return
 	if _test:
@@ -258,7 +249,7 @@ func _sleep() -> void:
 		_blink = 1.2
 		var crown := p.y >= World.CROWN_BOTTOM
 		var chance := Economy.NAP_FINE_CHANCE_CROWN if crown else Economy.NAP_FINE_CHANCE
-		if p.y < World.SMOG_TOP:
+		if World.in_smog(p):
 			chance *= 0.4   # police rarely patrol the smog
 		state.advance_minutes(Economy.NAP_HOURS * 60.0)
 		if randf() < chance:
@@ -395,55 +386,6 @@ func _nearest_hint(key: String, type: int) -> String:
 	return tr(key) % [Economy.distance(Vector2(sp.x - p.x, sp.z - p.z).length()), World.floor_at(sp.y)]
 
 
-# ---------------------------------------------------------------- traits picker
-
-func _open_picker() -> void:
-	picking = true
-	state.paused = true
-	car.set("locked", true)
-	_picker.visible = true
-	_refresh_picker()
-
-
-func _notification(what: int) -> void:
-	# F2 while the picker is open: rebuild its text in the new language.
-	if what == NOTIFICATION_TRANSLATION_CHANGED and picking and _picker_label:
-		_refresh_picker()
-
-
-func _refresh_picker() -> void:
-	var lines: Array[String] = [tr("TRAIT_TITLE"), ""]
-	var choosing_flaw := strength != ""
-	lines.append(tr("TRAIT_PICK_FLAW") if choosing_flaw else tr("TRAIT_PICK_STRENGTH"))
-	var list := FLAWS if choosing_flaw else STRENGTHS
-	for i in list.size():
-		lines.append("[%d]  %s — %s" % [i + 1, tr("TRAIT_" + list[i]), tr("TRAIT_" + list[i] + "_DESC")])
-	if choosing_flaw:
-		lines.append("")
-		lines.append(tr("TRAIT_CHOSEN") % tr("TRAIT_" + strength))
-	_picker_label.text = "\n".join(lines)
-
-
-func _handle_picker() -> void:
-	var vs := _picker.get_viewport().get_visible_rect().size
-	_picker.reset_size()
-	_picker.position = (vs - _picker.size) / 2.0
-	for i in 4:
-		if Input.is_action_just_pressed("pick_%d" % (i + 1)):
-			if strength == "":
-				strength = STRENGTHS[i]
-				_refresh_picker()
-			else:
-				flaw = FLAWS[i]
-				picking = false
-				_picker.visible = false
-				state.paused = false
-				car.set("locked", false)
-				state.say(tr("MSG_TRAITS") % [tr("TRAIT_" + strength), tr("TRAIT_" + flaw)])
-				state.save_game()
-			return
-
-
 # ---------------------------------------------------------------- test helper
 
 ## `--test-needs`: refuel at a real pump, eat at a real stall, sleep at home, nap in the air,
@@ -528,23 +470,6 @@ func _build_overlay() -> void:
 	_overlay_dark.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_overlay_dark.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	layer.add_child(_overlay_dark)
-
-	var picker_layer := CanvasLayer.new()
-	picker_layer.layer = 4
-	add_child(picker_layer)
-	_picker = PanelContainer.new()
-	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0.04, 0.04, 0.07, 0.95)
-	style.border_color = Color(1.0, 0.8, 0.2)
-	style.set_border_width_all(2)
-	style.set_corner_radius_all(14)
-	style.set_content_margin_all(30)
-	_picker.add_theme_stylebox_override("panel", style)
-	_picker.visible = false
-	picker_layer.add_child(_picker)
-	_picker_label = Label.new()
-	_picker_label.add_theme_font_size_override("font_size", 22)
-	_picker.add_child(_picker_label)
 
 
 func to_dict() -> Dictionary:

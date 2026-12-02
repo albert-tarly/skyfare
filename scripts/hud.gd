@@ -12,6 +12,7 @@ var garage_hint := ""                # set by main when the taxi is at the garag
 var _status: RichTextLabel            # BBCode: the needs gauges are coloured
 var _ride: Label
 var _toasts: Label
+var _toast_layer: CanvasLayer
 var _help: Label
 var _end: PanelContainer
 var _end_label: Label
@@ -32,7 +33,12 @@ func _ready() -> void:
 	add_child(_status)
 	_status.position = Vector2(20, 16)
 	_ride = _label(20)
-	_toasts = _label(20)
+	# Toasts on their own layer above the rear-view mirror (layer 1), so a long one isn't cut off.
+	_toast_layer = CanvasLayer.new()
+	_toast_layer.layer = 2
+	add_child(_toast_layer)
+	visibility_changed.connect(func() -> void: _toast_layer.visible = visible)   # hidden with the HUD in cut-ins
+	_toasts = _label(20, _toast_layer)
 	_toasts.add_theme_color_override("font_color", Color(1.0, 0.92, 0.6))
 	_help = _label(18)
 	_help.visible = false
@@ -72,7 +78,7 @@ func _process(_delta: float) -> void:
 	var lines: Array[String] = [
 		tr("HUD_DAY") % [state.day(), state.clock_text()] + "     " + Economy.money(state.money)
 			+ "     " + tr("HUD_RATING") % state.rating(),
-		tr("HUD_FLIGHT") % [car.call("speed_kmh"), World.floor_at(y), tr("LAYER_" + World.layer_name(y).to_upper()),
+		tr("HUD_FLIGHT") % [car.call("speed_kmh"), World.floor_at(y), tr("LAYER_" + World.layer_at(car.global_position).to_upper()),
 			car.call("heading_name"), car.get("damage")],
 	]
 	var raw: Array[int] = []   # lines that are already BBCode
@@ -124,11 +130,6 @@ func _process(_delta: float) -> void:
 	_toasts.reset_size()
 	_toasts.position = Vector2((vs.x - _toasts.size.x) / 2.0, 130)
 
-	if _end.visible:
-		_end.position = (vs - _end.size) / 2.0
-		if Input.is_action_just_pressed("confirm"):
-			state.new_game()
-
 
 func _ride_text() -> String:
 	var stage := int(fares.get("stage"))
@@ -166,6 +167,6 @@ func _on_message(text: String) -> void:
 		_messages.pop_front()
 
 
-func _on_game_over(title: String, text: String) -> void:
-	_end.visible = true
-	_end_label.text = title + "\n\n" + text + "\n\n" + tr("END_RESTART")
+## The end-of-career screen is the menu's (menu.gd show_game_over); the HUD just steps aside.
+func _on_game_over(_title: String, _text: String) -> void:
+	visible = false

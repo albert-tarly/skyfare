@@ -27,17 +27,18 @@ Read this file first; open only the scripts the task needs (see the map below) t
   `car.damage` / calls `car.fx.contact(...)` (or damage 100 for the crash), rendered with `--write-movie`.
 - The perf test runs ~9 fps on this machine even on old code (Nov 2026): compare against a baseline, not 60 fps.
 - Balance: `& $g --headless --path . --script res://tools/econ_sim.gd` (net/day, days to goal per strategy)
-- New games open a trait picker that pauses the game; any test flag (or `--auto-traits`) skips it.
+- Without flags the game opens the title menu. Any test flag (or `--auto-traits`) skips the menu and plays in the hidden slot 0.
 - Lag: `& $g --path . --quit-after 900 -- --new-game --autopilot --perf --spawn-y=1300` (16.7 ms = 60 fps; first 2 s is startup)
 - Screenshots: `& $g --path . --write-movie <scratchpad>\x\f.png --fixed-fps 30 --quit-after 100 -- <flags>`, then Read a few frames
 - Build the shareable exe: `& $g --headless --path . --export-release "Windows Desktop" export/Skyfare.exe`
   (preset in export_presets.cfg: one exe with the game data embedded, ~110 MB; `export/` is git-ignored;
   Windows templates 4.7.2 are installed in `%APPDATA%\Godot\export_templates\4.7.2.stable`).
   Bump `application/file_version` in the preset for each build you hand out.
-- Language: a new game starts in the Windows display language if it's en/uk/ru, else English; saves keep F2's choice.
+- Language: the Windows display language if it's en/uk/ru, else English, until changed in Settings or with F2 (one setting for the whole game).
 - Other flags: `--spawn-y=<m>` (smog <1050, Lanes 1050-1925, Crown above), `--lang=en|uk|ru`
 - Quick one-off checks: write a temporary `extends SceneTree` script in the project, run `--script res://x.gd`, delete it.
-- Save file: `%APPDATA%\Godot\app_userdata\Skyfare\save.json` (delete after tests so the owner starts fresh).
+- Saves: `%APPDATA%\Godot\app_userdata\Skyfare\saves\slot1-3.json` are the owner's careers (never delete them);
+  tests write only `slot0.json` (fine to delete). Language: `settings.json` there.
 - Git: remote `origin` = github.com/albert-tarly/skyfare (private). Repo-local credential helper uses
   the GitHub CLI, so plain `git push` works. Git is 2.19 (old): no `git init -b`, `git switch`.
 
@@ -45,11 +46,15 @@ Read this file first; open only the scripts the task needs (see the map below) t
 
 | File | What it does |
 |---|---|
-| main.gd | Wires everything; home tower + two garages, open to the east: home = one-car box on floor 203 south face (windowless band round the tower there), leasing depot = parking hall on floor 400 north (bays A1-B8, 6 parked cars, office booth); garage repair (G); leave-the-garage intro (skipped with test flags); test flags --autopilot/--perf |
-| world.gd | `World`: scale (BLOCK 70 m, 3.5 m/floor), layer heights, ceiling, physics layers |
+| career.gd / menu.gd | `Career` (static, survives scene reloads): save slots user://saves/slot1-3.json (slot 0 = hidden test slot, used whenever a test flag is passed), settings.json (language), what the menu hands the game (pending new career, look). Menu: title over the live city (main.gd menu mode), careers, 4-step new career (name, look preview, traits, contract), rules/controls/settings, Esc/Start pause, end screen; starting/leaving reloads the scene |
+| main.gd | Wires everything (or, with `Career.menu`, only the city + a drifting camera + the menu); home tower + two garages, open to the east: home = one-car box on floor 203 south face (windowless band round the tower there), leasing depot = parking hall on floor 400 north (bays A1-B8, 6 parked cars, office booth); garage repair (G); leave-the-garage intro (skipped with test flags); test flags --autopilot/--perf |
+| world.gd | `World`: scale (BLOCK 70 m, 3.5 m/floor), layer heights, ceiling, physics layers; south coast zones (city ends at row EDGE_ROW 35 ~2.5 km south, smog fades, suburbs SUBURB_Z..BEACH_Z, sea, storm wall), `layer_at(pos)`, `in_smog(pos)` |
+| suburb_gen.gd | `SuburbGen`: PURE (called by CityGen for cells past the edge): wasteland strip + white wall, suburb plots (modern houses, pools, palms, hedges, lamps, roads on the same grid), beach; `plots(cell)` describes houses for Fares |
+| coast.gd + shaders/sea.gdshader | Sea: flat far plane + a 640 m wave patch around the camera (Gerstner waves, depth-based shallows, shore/crest foam, ripple normals, reflections of the storm and smog bank done in the shader; the far plane cuts a hole for it); storm front (CloudWall, fades out beyond ~4 km); shaders/storm_horizon.gdshader = dark band on the far southern horizon on a 3.5 km camera-following sphere (hidden in smog); hard stop at the storm with a toast |
+| cloud_wall.gd + shaders/cloud_puff.gdshader | `CloudWall`: MultiMesh of big camera-facing, ball-lit, slowly turning puffs stacked into a billowing front (haboob look), per-world-column layout following the player. Used for the smog bank (atmosphere.gd) and the storm (coast.gd). Global `sun_dir` lights them. `add_sheet()` = soft haze curtain (shaders/haze_sheet.gdshader): inside the bank (in front of the last tower faces) to fill puff gaps, and the grey storm sky behind the storm. Both shaders do the engine fog by hand from globals `fog_now_density`/`fog_now_color` (atmosphere.gd), so they vanish inside the smog |
 | economy.gd | `Economy`: ALL balance numbers + money/distance formatting |
 | game_state.gd | `GameState`: money, clock, lease, strikes, rating, win/lose, save/load, language |
-| fares.gd | Ride offers, stops (wall pad / roof / air), patience, pay/tips/stars, markers, --test-fare |
+| fares.gd | Ride offers, stops (wall pad / roof / air / suburb house = "wall" stop with `house`), patience, pay/tips/stars, markers, --test-fare, --test-suburb (every offer goes to the suburbs) |
 | stop_names.gd | `StopNames`: EN/UK/RU name tables (by layer, owners+shops, towers, food), grid street addresses |
 | needs.gd | Fuel (altitude burn, climb cost), fatigue/hunger/rage + effects on car and screen, traits picker, sleep/nap/eat/tow, totalled car, Crown toll, --test-needs |
 | stations.gd / services.gd | `Stations`: PURE placement of fuel/food/pod stations at intersections (CityGen keeps them clear) / their visuals: filling station (canopy, pumps, totem), noodle bar (kiosk, awning, lanterns), capsule hostel (pod wall, booth); building on the pad's back half, front half open to land, random quarter turn, details hidden past 400 m |
@@ -59,7 +64,9 @@ Read this file first; open only the scripts the task needs (see the map below) t
 | city_gen.gd | `CityGen`: PURE, thread-safe tower + obstacle + sign-label generation per grid cell |
 | city_streamer.gd | Runs CityGen on WorkerThreadPool, builds merged meshes/collision/Label3D, keep-clear zones |
 | traffic.gd | 6 vehicle types, varied heights/offsets, turns at intersections (AnimatableBody3D, layer 2) |
-| atmosphere.gd | Sky, sun, day/night from the game clock, smog fog by player height |
+| atmosphere.gd + shaders/sky.gdshader | Sky (own sky shader: procedural gradient + sun, plus the storm band south and the smog bank band north painted into the sky so the sea reflects them; sky/sun values pushed only ~10x/s, each change re-renders reflections), sun, day/night from the game clock, smog fog by player height |
+| far_land.gd + shaders/far_land.gdshader | Far LOD strip south of the edge (wasteland, painted suburb grid, beach slope) under the streamed cells, following the player east-west |
+| smog_volume.gd + shaders/smog_volume.gdshader | The city's smog seen from outside: depth-buffer fog box over the city below SMOG_TOP, drawn as a full-screen pass (box faces got clipped by the 4 km camera far = hard-edged holes), soft top, fades out 3-3.9 km away (off inside the city) |
 | sonar.gd + shaders/sonar_pass.gdshader | `Sonar`: red ring via global shader params + next_pass overlay. `car.sonar_health` (hard crashes knock it down, garage repair fixes it): <70 % shorter reach + patchy ring (`sonar_range`/`sonar_glitch` globals), <30 % misfires, 0 = offline |
 | shaders/tower_wall.gdshader | Tower wall material with procedural night windows (global `city_night`, set in atmosphere.gd) |
 | rear_view.gd, chase_camera.gd, input_setup.gd | Mirror (M; shown flipped like a real mirror, places the mirror-only driver so a slice of his face shows at the left edge, crack overlay), chase cam with wall collision, all key/pad bindings |
@@ -87,6 +94,7 @@ Text: `i18n/strings.csv` (keys, en, uk, ru). Assets licence log: `LICENSES.md`. 
 - Smog look = thick distance fog when the player is below SMOG_TOP + height fog seen from above.
   The taxi is NOT fog-proof (owner rejected that). Pickup beams, route and sonar ignore fog on purpose.
 - Stops reserve keep-clear AABBs so later-generated obstacles don't fill them; they're removed after the ride.
+  Keep-clear only applies to DETAIL cells: towers/houses (SHELL) must never be dropped (floating stops bug).
 - Commercial release: no film-derived names/characters/scenes (Fifth Element, Blade Runner) and no real
   brands (e.g. Wendy's). Log any third-party asset in LICENSES.md before using it.
 
@@ -116,5 +124,7 @@ For small updates use `update_content` / `insert_content`; the pages use `<b>` f
 - Waiting on owner: M3 + feel-pass playtest, cab lean (car.lean: bones, torso tips at the hips against the body's bank + inertia, knees stay; mirror camera fixed to the tilting body), boarding with door/phone/handrail, translated neon signs, Ukrainian proofreading.
 - Next: M4 smog extras (sonar damage/upgrades, old-city landmarks), M5 passenger
   archetypes, police, upgrades, Crown permit; M6 story arcs; M7 art/audio; M8 Steam page.
-- Known gaps: no suburbs yet; AI cars pass through each other. Neon signs are brand data
+- Suburbs (built Dec 2026, needs playtest): city ends ~2.5 km south in a smog bank, coastal suburbs,
+  beach, sea, storm wall; ~1 in 8 city offers go there (x1.3), suburb pickups go back to the city.
+- Known gaps: AI cars pass through each other; econ_sim doesn't model suburb fares yet. Neon signs are brand data
   (StopNames.brand / brand_text) written out by CityStreamer and rewritten on F2.

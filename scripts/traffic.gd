@@ -13,6 +13,8 @@ extends Node3D
 
 var target: Node3D
 
+const TRAFFIC_EDGE_Z := World.CITY_EDGE_Z - 12.0   # no lanes south of the city's last towers
+
 # name, size (w, h, length), speed range m/s, spawn weight, colours
 const TYPES := [
 	{"name": "bike", "size": Vector3(0.9, 0.9, 2.4), "speed": Vector2(40, 60), "weight": 1.5},
@@ -67,6 +69,10 @@ func _physics_process(delta: float) -> void:
 	# smog) every car is far below/above the player, and must not be respawned every frame.
 	p.y = clampf(p.y, World.TRAFFIC_MIN, World.TRAFFIC_MAX)
 	for car in _cars:
+		if car.get("parked", false):
+			if _rng.randf() < 0.05:   # try a new spot now and then
+				_respawn(car, true)
+			continue
 		var node: AnimatableBody3D = car.node
 		var dir: Vector3 = car.dir
 		var pos := node.global_position
@@ -81,7 +87,8 @@ func _physics_process(delta: float) -> void:
 		var d: Vector3 = car.dir
 		var along := off.dot(d)
 		var lateral := absf(off.dot(Vector3(d.z, 0, -d.x)))
-		if absf(along) > radius or lateral > radius or absf(off.y) > vertical_range + 60.0:
+		if absf(along) > radius or lateral > radius or absf(off.y) > vertical_range + 60.0 \
+				or node.global_position.z > TRAFFIC_EDGE_Z:
 			_respawn(car, false)
 
 
@@ -155,6 +162,14 @@ func _respawn(car: Dictionary, anywhere: bool) -> void:
 
 	var node: AnimatableBody3D = car.node
 	node.global_position = Vector3(along, y, lateral) if east_west else Vector3(lateral, y, along)
+	if node.global_position.z > TRAFFIC_EDGE_Z:
+		# No lanes past the city's south edge: parked out of sight until a spot in the city comes up.
+		node.global_position = Vector3(p.x, -2000.0, p.z)
+		node.visible = false
+		car.parked = true
+		return
+	node.visible = true
+	car.parked = false
 	node.look_at(node.global_position + dir, Vector3.UP)
 	var t: Dictionary = car.type
 	var sp: Vector2 = t.speed

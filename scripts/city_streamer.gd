@@ -19,6 +19,10 @@ var _wanted: Array = [[], []]        # per kind: cells nearest first
 var _wanted_set: Array = [{}, {}]
 var _centre := Vector2i(1 << 20, 0)
 
+const SKYLINE_ROWS := 5              # last tower rows kept built when near/past the south edge
+const SKYLINE_HALF_WIDTH := 20       # ... this many cells east and west (~1.4 km)
+const SUBURB_DETAIL_RADIUS := 6
+
 
 class Job:
 	var cell: Vector2i
@@ -77,8 +81,44 @@ func _ready() -> void:
 	var warning := StandardMaterial3D.new()
 	warning.albedo_color = Color(0.9, 0.7, 0.1)
 	_materials["warning"] = warning
+	_suburb_materials()
 	for key in _materials:
 		Sonar.apply(_materials[key])
+
+
+## Materials for SuburbGen's keys (houses, gardens, roads, the wasteland).
+func _suburb_materials() -> void:
+	var plain := {
+		"lawn": Color(0.32, 0.5, 0.24), "road": Color(0.16, 0.16, 0.17), "walk": Color(0.62, 0.6, 0.56),
+		"drive": Color(0.7, 0.68, 0.63), "house0": Color(0.93, 0.92, 0.88), "house1": Color(0.93, 0.85, 0.7),
+		"house2": Color(0.95, 0.76, 0.73), "house3": Color(0.62, 0.83, 0.8), "trim": Color(0.3, 0.29, 0.28),
+		"door": Color(0.35, 0.22, 0.14), "hedge": Color(0.16, 0.33, 0.14), "pole": Color(0.25, 0.26, 0.28),
+		"trunk": Color(0.45, 0.35, 0.24), "leaf": Color(0.22, 0.45, 0.16), "mark": Color(0.9, 0.88, 0.8),
+		"dirt": Color(0.36, 0.31, 0.24), "sand": Color(0.86, 0.78, 0.6),
+	}
+	for key in plain:
+		var m := StandardMaterial3D.new()
+		m.albedo_color = plain[key]
+		m.roughness = 0.85
+		_materials[key] = m
+	(_materials["leaf"] as StandardMaterial3D).cull_mode = BaseMaterial3D.CULL_DISABLED
+	var pool := StandardMaterial3D.new()
+	pool.albedo_color = Color(0.25, 0.75, 0.9)
+	pool.roughness = 0.05
+	pool.metallic = 0.2
+	pool.emission_enabled = true
+	pool.emission = Color(0.1, 0.45, 0.6)
+	pool.emission_energy_multiplier = 0.6
+	_materials["pool"] = pool
+	var lamp := StandardMaterial3D.new()
+	lamp.albedo_color = Color(1.0, 0.85, 0.6)
+	lamp.emission_enabled = true
+	lamp.emission = Color(1.0, 0.8, 0.5)
+	lamp.emission_energy_multiplier = 4.0
+	_materials["lamp"] = lamp
+	var glass := ShaderMaterial.new()
+	glass.shader = load("res://shaders/house_glass.gdshader")
+	_materials["glass"] = glass
 
 
 func material(index: int) -> Material:
@@ -122,6 +162,8 @@ func _refresh(centre: Vector2i) -> void:
 	_centre = centre
 	for kind in 2:
 		var radius := load_radius if kind == CityGen.Kind.SHELL else detail_radius
+		if kind == CityGen.Kind.DETAIL and centre.y > World.EDGE_ROW + 1:
+			radius = SUBURB_DETAIL_RADIUS   # clear air out there: palms and lamps seen from further
 		var list: Array[Vector2i] = []
 		var lookup := {}
 		for dx in range(-radius, radius + 1):
@@ -129,6 +171,15 @@ func _refresh(centre: Vector2i) -> void:
 				var c := centre + Vector2i(dx, dz)
 				list.append(c)
 				lookup[c] = true
+		# Near or past the south edge: the last tower rows stay built further out, so the skyline
+		# rising out of the smog bank can be seen from the suburbs and the beach.
+		if kind == CityGen.Kind.SHELL and centre.y >= World.EDGE_ROW - SKYLINE_ROWS:
+			for row in range(World.EDGE_ROW - SKYLINE_ROWS, World.EDGE_ROW + 1):
+				for dx in range(-SKYLINE_HALF_WIDTH, SKYLINE_HALF_WIDTH + 1):
+					var c3 := Vector2i(centre.x + dx, row)
+					if not lookup.has(c3):
+						list.append(c3)
+						lookup[c3] = true
 		list.sort_custom(func(a: Vector2i, b: Vector2i) -> bool:
 			return (a - centre).length_squared() < (b - centre).length_squared())
 		_wanted[kind] = list
@@ -138,7 +189,7 @@ func _refresh(centre: Vector2i) -> void:
 		var keep := radius + (2 if kind == CityGen.Kind.SHELL else 1)
 		for cell in store.keys():
 			var c2: Vector2i = cell
-			if absi(c2.x - centre.x) > keep or absi(c2.y - centre.y) > keep:
+			if not lookup.has(c2) and (absi(c2.x - centre.x) > keep or absi(c2.y - centre.y) > keep):
 				(store[c2] as Node).queue_free()
 				store.erase(c2)
 

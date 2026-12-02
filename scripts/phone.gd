@@ -46,7 +46,8 @@ func _on_offers_changed() -> void:
 
 
 func _refresh() -> void:
-	var lines: Array[String] = [tr("PHONE_TITLE")]
+	var st: GameState = fares.get("state")
+	var lines: Array[String] = [tr("PHONE_TITLE") + ("  ·  " + tr("PHONE_DRIVER") % Career.shown_name(st.driver_name) if st else "")]
 	if int(fares.get("stage")) != 0:
 		lines.append(tr("PHONE_BUSY"))
 	else:
@@ -60,10 +61,13 @@ func _refresh() -> void:
 			var dropoff: Vector3 = o.dropoff
 			var to_pickup := absf(p.x - pickup.x) + absf(p.z - pickup.z)
 			var tags := ""
-			if pickup.y < World.SMOG_TOP or dropoff.y < World.SMOG_TOP:
-				tags += "  " + tr("TAG_SMOG")
-			if pickup.y >= World.CROWN_BOTTOM or dropoff.y >= World.CROWN_BOTTOM:
-				tags += "  " + tr("TAG_CROWN")
+			var layers := [World.layer_at(pickup), World.layer_at(dropoff)]
+			if "Smog" in layers:
+				tags += "  " + tr("TAG_SMOG") % Economy.SMOG_MULTIPLIER
+			if "Crown" in layers:
+				tags += "  " + tr("TAG_CROWN") % Economy.CROWN_MULTIPLIER
+			if "Suburbs" in layers:
+				tags += "  " + tr("TAG_SUBURBS") % Economy.SUBURB_MULTIPLIER
 			lines.append(tr("PHONE_OFFER") % [i + 1, Economy.money(o.price),
 				StopNames.display_name(o.pickup_info), StopNames.display_name(o.dropoff_info), o.passenger_rating] + tags)
 			lines.append("      " + tr("PHONE_OFFER_2") % [Economy.distance(to_pickup), World.floor_at(pickup.y),

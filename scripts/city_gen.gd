@@ -74,10 +74,18 @@ static func generate(cell: Vector2i, kind: int, keep_clear: Array[AABB], skip_ce
 	var data := CellData.new()
 	data.cell = cell
 	data.kind = kind
-	var zones: Array[AABB] = keep_clear.duplicate()
-	zones.append_array(Stations.zones_for_cell(cell))   # no obstacles in service stations
-	data.keep_clear = zones
+	# Keep-clear zones (stops, stations, the garage runway) only push out obstacles. Towers and
+	# houses (SHELL) always stand: a stop's zone touching its own tower used to delete the tower
+	# (or its top tier) when the cell was built after the ride was accepted, leaving the stop's
+	# doorway and stairs floating in mid-air.
+	if kind == Kind.DETAIL:
+		var zones: Array[AABB] = keep_clear.duplicate()
+		zones.append_array(Stations.zones_for_cell(cell))   # no obstacles in service stations
+		data.keep_clear = zones
 	if cell in skip_cells:
+		return data
+	if not World.city_cell(cell):
+		SuburbGen.generate(data)   # past the south edge
 		return data
 	var t := tower_spec(cell)
 	if t.is_empty():
@@ -91,6 +99,8 @@ static func generate(cell: Vector2i, kind: int, keep_clear: Array[AABB], skip_ce
 
 ## Tower dimensions for a cell, derived from its coordinate. Returns {} for empty cells.
 static func tower_spec(cell: Vector2i) -> Dictionary:
+	if not World.city_cell(cell):
+		return {}   # past the south edge: smog bank, suburbs, sea
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash(cell) ^ 2049
 	if rng.randf() < 0.06:
