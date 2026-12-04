@@ -33,6 +33,7 @@ var offer_timer := 0.0
 
 var needs: Node                     # rage/traits affect patience; rides affect rage
 var cutscenes: Node                 # boarding / alighting by the taxi's electric stairs
+var police: Node                    # a police chase makes passengers nervous
 
 var _rng := RandomNumberGenerator.new()
 var _crown_share := 0.08
@@ -95,6 +96,8 @@ func _physics_process(delta: float) -> void:
 		Stage.ON_BOARD:
 			var dmg: float = car.get("damage")
 			var mood: float = needs.call("patience_multiplier") if needs else 1.0   # rage, traits
+			if police and int(police.get("heat")) >= 2:
+				mood *= 1.5   # a police chase on board
 			var was := patience
 			patience = maxf(0.0, patience - float(fare.patience_rate) * delta * (1.0 + dmg / 100.0) * mood)
 			for mark in [50.0, 25.0]:   # the passenger gets fidgety: a nudge from the phone

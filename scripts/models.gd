@@ -191,6 +191,9 @@ static func person(pick: int, anim := "Idle") -> Node3D:
 	holder.name = "Person"
 	holder.add_child(model)
 	model.rotation.y = PI
+	var gun := model.find_child("Pistol", true, false) as Node3D   # one suit model comes armed: empty hands
+	if gun:
+		gun.visible = false
 	var ap := model.find_child("AnimationPlayer", true, false) as AnimationPlayer
 	if ap and anim != "":
 		ap.get_animation("Idle").loop_mode = Animation.LOOP_LINEAR
@@ -228,11 +231,13 @@ static func play(person_node: Node3D, anim: String) -> void:
 ## - `lean` (rad, person space: x = torso towards their right, y = towards their back): sway in a
 ##   moving car. Sideways the pelvis rolls on the seat, the thighs hold the knees where they are and
 ##   the shins swing the other way, the head stays half level; forwards/back only the spine bends.
+## - `breath` 0..1: a breath in: the rib cage swells (deeper, a little wider) and lifts, the
+##   shoulders rise, the head goes up with them; 0 = breathed out.
 ## Model space of the rig: +Y up, the person faces +Z, their left is +X. play() ends the hold.
 ## Leaves the head bone's transform (person space) in meta "head".
 const SIT_DROP := 0.42
 static func pose(person_node: Node3D, sit: float, duck := 0.0, together := 0.0, _base_anim := "Idle_Neutral",
-		recline := 0.0, lean := Vector2.ZERO) -> void:
+		recline := 0.0, lean := Vector2.ZERO, breath := 0.0) -> void:
 	var sk := _skeleton(person_node)
 	if not sk:
 		return
@@ -256,18 +261,59 @@ static func pose(person_node: Node3D, sit: float, duck := 0.0, together := 0.0, 
 		"LowerLeg.L": Basis(z, 0.6 * lean.x) * Basis(x, 1.5 * sit),
 		"LowerLeg.R": Basis(z, 0.6 * lean.x) * Basis(x, 1.5 * sit),
 		"Abdomen": Basis(x, bend - 0.5 * lean.y),
-		"Chest": Basis(x, bend - 0.5 * lean.y),
+		"Chest": Basis(x, bend - 0.5 * lean.y - BREATH_OPEN * breath),
+		"Shoulder.L": Basis(z, BREATH_SHRUG * breath),
+		"Shoulder.R": Basis(z, -BREATH_SHRUG * breath),
 		"Head": Basis(z, -0.5 * lean.x) * Basis(x, 0.15 * sit + 0.3 * duck + recline * 0.6 + 0.4 * lean.y),
 	}
 	var globals := _globals(sk, base_pose, turns)
+	var feet := _feet_follow(person_node, sk, base_pose, globals)
 	for b in sk.get_bone_count():
 		var parent := sk.get_bone_parent(b)
 		var local := globals[b] if parent < 0 else globals[parent].affine_inverse() * globals[b]
-		sk.set_bone_pose_position(b, base_pose[b].origin)
+		sk.set_bone_pose_position(b, local.origin if b in feet else base_pose[b].origin)
 		sk.set_bone_pose_rotation(b, local.basis.get_rotation_quaternion())
+	_breathe_chest(sk, base_pose, breath)
 	var head := sk.find_bone("Head")
 	if head >= 0:
 		person_node.set_meta("head", _local_xform(sk, person_node) * globals[head])
+
+
+## The rig's foot bones hang off the root (IK-style), not off the shins: bending the legs would leave
+## the feet where they stand and stretch the shoes down to them (out through the car floor). Each foot
+## keeps its idle-frame offset from its lower leg instead. Changes `globals`; returns the foot bones
+## (their positions change too).
+static func _feet_follow(person_node: Node3D, sk: Skeleton3D, base_pose: Array[Transform3D],
+		globals: Array[Transform3D]) -> Array[int]:
+	if not person_node.has_meta("neutral_globals"):
+		person_node.set_meta("neutral_globals", _globals(sk, base_pose, {}))
+	var rest: Array[Transform3D] = person_node.get_meta("neutral_globals")
+	var out: Array[int] = []
+	for side in ["L", "R"]:
+		var foot := sk.find_bone("Foot." + side)
+		var shin := sk.find_bone("LowerLeg." + side)
+		if foot < 0 or shin < 0 or sk.get_bone_parent(foot) == shin:
+			continue
+		globals[foot] = globals[shin] * (rest[shin].affine_inverse() * rest[foot])
+		out.append(foot)
+	return out
+
+
+## The rib cage on a breath (pose): the Chest bone swells and lifts; its children (neck, shoulders)
+## take the opposite scale so the head and arms keep their size and only ride up and out with it.
+const BREATH_OPEN := 0.05             # rad the chest opens back at a full breath
+const BREATH_SHRUG := 0.1             # rad the shoulders lift
+const BREATH_SWELL := Vector3(0.03, 0.0, 0.07)   # chest scale added: wider, deeper (model faces +Z)
+const BREATH_LIFT := 0.012            # m the chest rises
+static func _breathe_chest(sk: Skeleton3D, base_pose: Array[Transform3D], breath: float) -> void:
+	var chest := sk.find_bone("Chest")
+	if chest < 0:
+		return
+	var swell := Vector3.ONE + BREATH_SWELL * breath
+	sk.set_bone_pose_scale(chest, swell)
+	sk.set_bone_pose_position(chest, base_pose[chest].origin + Vector3.UP * BREATH_LIFT * breath)
+	for child in sk.get_bone_children(chest):
+		sk.set_bone_pose_scale(child, Vector3.ONE / swell)
 
 
 ## The "Idle_Neutral" frame's bone poses (captured once per person; pauses the animation).

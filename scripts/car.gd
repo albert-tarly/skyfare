@@ -31,6 +31,9 @@ var driver: Node3D                   # the driver, seen only in the mirror (plac
 var fx: CarFx                        # sparks, stains, cracks, blood
 ## How the people inside lean (radians; see _update_sway).
 var lean := Vector2.ZERO
+## The driver's breath while calming down (Needs, hold V): 1 = chest full, shoulders and head up;
+## 0 = breathed out, sitting as usual (Models.pose `breath`).
+var breath := 0.0
 var doors: Array[Node3D] = []        # rear door pivots [right, left] (TaxiDoors.open to swing them)
 var controls := Vector3.ZERO         # smoothed (throttle, strafe, lift) this frame (CarAudio reads it)
 var boosting := false
@@ -49,7 +52,7 @@ var _yaw_rate := 0.0
 var _target_yaw := 0.0
 var _last_hit_msec := -1000
 var _last_spark_msec := -1000
-var _plate_label: Label3D
+var _plate_labels: Array[Label3D] = []   # rear + front plate text
 var _body: Node3D
 var _spawn: Transform3D
 var _shirt_mat: StandardMaterial3D
@@ -202,8 +205,8 @@ func passenger() -> Node3D:
 
 func set_plate(text: String) -> void:
 	plate = text
-	if _plate_label:
-		_plate_label.text = text
+	for l in _plate_labels:
+		l.text = text
 
 
 func is_at_garage() -> bool:
@@ -282,7 +285,7 @@ func _update_sway(delta: float) -> void:
 		Models.pose(p, 1.0, 0.0, 0.3, "Idle_Neutral", PASSENGER_RECLINE, Vector2(lean.x, minf(lean.y, 0.04)))
 	if driver:
 		# He holds the wheel and braces; his head is right at the mirror, so a little goes a long way.
-		Models.pose(driver, 1.0, 0.0, 0.3, "Idle_Neutral", DRIVER_RECLINE, lean * 0.15)
+		Models.pose(driver, 1.0, 0.0, 0.3, "Idle_Neutral", DRIVER_RECLINE, lean * 0.15, breath)
 
 
 func _build_collider() -> void:
@@ -425,11 +428,23 @@ func _build_driver() -> void:
 	driver.set_meta("head_seated", driver.get_meta("head"))
 
 
-## Rear number plate under the boot (render layer 2: hidden from the mirror, which sits inside).
+## Number plates under the boot and on the front bumper (render layer 2: hidden from the mirror,
+## which sits inside). Both show the same number.
 func _build_plate() -> void:
+	_plate_labels.clear()
+	_plate_at("Plate", Vector3(0, -0.02, 2.43), 0.0)
+	_plate_at("PlateFront", Vector3(0, FRONT_PLATE_Y, FRONT_PLATE_Z), PI)
+
+
+const FRONT_PLATE_Y := -0.16
+const FRONT_PLATE_Z := -2.43
+
+
+func _plate_at(node_name: String, pos: Vector3, yaw: float) -> void:
 	var holder := Node3D.new()
-	holder.name = "Plate"
-	holder.position = Vector3(0, -0.02, 2.43)
+	holder.name = node_name
+	holder.position = pos
+	holder.rotation.y = yaw
 	_body.add_child(holder)
 	var plate_mat := StandardMaterial3D.new()
 	plate_mat.albedo_color = Color(0.93, 0.92, 0.85)
@@ -448,7 +463,7 @@ func _build_plate() -> void:
 		mi.position.z = part[1]
 		mi.layers = 2
 		holder.add_child(mi)
-	_plate_label = _plate_text(holder, plate, 72, Color(0.08, 0.12, 0.35), -0.012)
+	_plate_labels.append(_plate_text(holder, plate, 72, Color(0.08, 0.12, 0.35), -0.012))
 	_plate_text(holder, "SKYFARE  ·  LEASED", 22, Color(0.6, 0.1, 0.1), 0.062)
 
 

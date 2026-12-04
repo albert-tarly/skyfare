@@ -3,16 +3,21 @@ extends Node
 ## and the click/hover sounds of every button in the game (hooked up automatically).
 ##
 ## Buses: Master <- Effects (the taxi, phone, cut-ins) <- World (traffic and things out in the city;
-## muffled inside the smog), Master <- Ambience (layer beds), Master <- Interface (menus, buttons).
+## muffled inside the smog) Megaphone (police loudspeaker) and Radio (police radio chatter), Master <- Ambience (layer beds), Master <- Interface (menus, buttons).
 ## Volumes (0..1) live in settings.json (Career.volume / set_volume): master, effects, ambience, interface.
-## Sounds are named "fs/<file>" (assets/audio/fs, Freesound CC0) or "k/<file>" (assets/audio/kenney, CC0).
+## Sounds are named "fs/<file>" (assets/audio/fs, Freesound CC0), "k/<file>" (assets/audio/kenney, CC0)
+## or "el/<file>" (assets/audio/el, mp3 from ElevenLabs via tools/make_sfx.ps1).
 ##
 ## Game sounds stop while the game is paused (Esc); menu sounds keep playing.
 
-const BUSES := {"Effects": "Master", "World": "Effects", "Ambience": "Master", "Interface": "Master"}
+const BUSES := {"Effects": "Master", "World": "Effects", "Megaphone": "Effects", "Radio": "Effects", "Ambience": "Master", "Interface": "Master"}
 const VOLUMES := {"master": "Master", "effects": "Effects", "ambience": "Ambience", "interface": "Interface"}
 const MUFFLE_HZ := Vector2(20000.0, 700.0)   # World low-pass cutoff: clear .. deep in the smog
 const POOL := 16
+## Per-take loudness trims ("<lang>/<line>": dB), set by ear after listening.
+const VOICE_GAIN := {
+	"ru/cop_smog": 2.0,   # owner: 15 % louder
+}
 
 var _cache := {}
 var _game: Node            # pausable holder for game sounds
@@ -61,6 +66,49 @@ func _make_buses() -> void:
 	_lowpass = AudioEffectLowPassFilter.new()
 	_lowpass.cutoff_hz = MUFFLE_HZ.x
 	AudioServer.add_bus_effect(AudioServer.get_bus_index("World"), _lowpass)
+	# Police loudspeaker: a narrow tinny band, a cheap horn's crunch, a slap-back off the towers.
+	var mega := AudioServer.get_bus_index("Megaphone")
+	var hp := AudioEffectHighPassFilter.new()
+	hp.cutoff_hz = 600.0
+	hp.resonance = 0.7
+	var lp := AudioEffectLowPassFilter.new()
+	lp.cutoff_hz = 3400.0
+	lp.resonance = 0.8
+	var crunch := AudioEffectDistortion.new()
+	crunch.mode = AudioEffectDistortion.MODE_OVERDRIVE
+	crunch.pre_gain = 8.0
+	crunch.drive = 0.45
+	crunch.post_gain = -4.0
+	var echo := AudioEffectDelay.new()
+	echo.dry = 1.0
+	echo.tap1_active = true
+	echo.tap1_delay_ms = 140.0
+	echo.tap1_level_db = -11.0
+	echo.tap2_active = true
+	echo.tap2_delay_ms = 310.0
+	echo.tap2_level_db = -18.0
+	echo.feedback_active = false
+	var loud := AudioEffectAmplify.new()
+	loud.volume_db = -3.0
+	for fx: AudioEffect in [hp, lp, crunch, echo, loud]:
+		AudioServer.add_bus_effect(mega, fx)
+	# Police radio: narrower still, crushed and gritty, dry (no street around it).
+	var radio := AudioServer.get_bus_index("Radio")
+	var r_hp := AudioEffectHighPassFilter.new()
+	r_hp.cutoff_hz = 450.0
+	r_hp.resonance = 0.9
+	var r_lp := AudioEffectLowPassFilter.new()
+	r_lp.cutoff_hz = 2600.0
+	r_lp.resonance = 0.9
+	var grit := AudioEffectDistortion.new()
+	grit.mode = AudioEffectDistortion.MODE_LOFI
+	grit.pre_gain = 6.0
+	grit.drive = 0.55
+	grit.post_gain = -2.0
+	var r_loud := AudioEffectAmplify.new()
+	r_loud.volume_db = -6.0
+	for fx: AudioEffect in [r_hp, r_lp, grit, r_loud]:
+		AudioServer.add_bus_effect(radio, fx)
 
 
 func _player(parent: Node, bus: String) -> AudioStreamPlayer:
@@ -97,8 +145,11 @@ func set_muffle(amount: float) -> void:
 func stream(sound: String) -> AudioStream:
 	if not _cache.has(sound):
 		var parts := sound.split("/")
-		var dir := "fs" if parts[0] == "fs" else "kenney"
-		_cache[sound] = load("res://assets/audio/%s/%s.ogg" % [dir, parts[1]])
+		if parts[0] == "el":   # ElevenLabs effects (tools/make_sfx.ps1), mp3
+			_cache[sound] = load("res://assets/audio/el/%s.mp3" % parts[1])
+		else:
+			var dir := "fs" if parts[0] == "fs" else "kenney"
+			_cache[sound] = load("res://assets/audio/%s/%s.ogg" % [dir, parts[1]])
 	return _cache[sound]
 
 
@@ -134,6 +185,50 @@ func play(sound: String, db := 0.0, pitch := 1.0, bus := "Effects", from := 0.0,
 		tw.tween_callback(p.stop)
 		p.set_meta("tw", tw)
 	return p
+
+
+## A spoken line, if it has been recorded: res://assets/audio/voice/<en|uk|ru>/<line>.ogg or .mp3
+## (tools/make_voices.ps1; English when the current language has no take). Returns the player, or null
+## (the caption alone carries the line). `fx` = "" plain, "Megaphone" (police loudspeaker) or "Radio"
+## (police radio, with a squelch click before and after).
+func voice(line: String, db := 0.0, fx := "") -> AudioStreamPlayer:
+	var path := _voice_path(line)
+	if path == "":
+		return null
+	var stream: AudioStream = load(path)
+	db += float(VOICE_GAIN.get(path.get_base_dir().get_file() + "/" + line, 0.0))
+	if fx == "Radio":
+		_squelch(db)   # before taking a player: the squelch picks free players too
+		get_tree().create_timer(stream.get_length() + 0.05, false).timeout.connect(_squelch.bind(db))
+	var p := _free_player(_pool)
+	p.bus = fx if fx != "" else "Effects"
+	p.stream = stream
+	p.volume_db = db
+	p.pitch_scale = 1.0
+	p.play()
+	return p
+
+
+## The key-up / key-down burst of a radio transmission.
+func _squelch(db: float) -> void:
+	play("k/click2", db - 4.0, 1.3, "Radio")
+	play("k/glitch_%03d" % (1 + randi() % 3), db - 8.0, 1.0, "Radio", 0.0, 0.18)
+
+
+## The recorded take of a line in the current language (else English), or null.
+func voice_stream(line: String) -> AudioStream:
+	var path := _voice_path(line)
+	return load(path) if path != "" else null
+
+
+func _voice_path(line: String) -> String:
+	var lang := TranslationServer.get_locale().left(2)
+	for l in [lang, "en"]:
+		for ext in ["ogg", "mp3"]:
+			var path := "res://assets/audio/voice/%s/%s.%s" % [l, line, ext]
+			if ResourceLoader.exists(path):
+				return path
+	return ""
 
 
 ## Interface sound (keeps playing in the pause menu).

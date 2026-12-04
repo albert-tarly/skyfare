@@ -1,0 +1,46 @@
+# Generates sound effects with ElevenLabs (sound generation) into assets/audio/el/<id>.mp3, played in
+# the game as Sfx names "el/<id>". Same key as make_voices.ps1 (User env var ELEVENLABS_API_KEY).
+#
+#   powershell -File tools/make_sfx.ps1                 # every effect (skips existing files)
+#   powershell -File tools/make_sfx.ps1 -Only breath -Force
+#
+# Commercial use of the output needs a paid ElevenLabs plan (see LICENSES.md).
+param(
+    [string[]]$Only = @(),
+    [switch]$Force
+)
+$ErrorActionPreference = "Stop"
+$Only = @($Only | ForEach-Object { $_ -split "," } | Where-Object { $_ })
+$root = Split-Path -Parent $PSScriptRoot
+
+$key = $env:ELEVENLABS_API_KEY
+if (-not $key) { $key = [Environment]::GetEnvironmentVariable("ELEVENLABS_API_KEY", "User") }
+if (-not $key) { throw "Set ELEVENLABS_API_KEY first (see make_voices.ps1)." }
+
+# id = prompt, seconds (0.5-30), influence (0..1: how literally the prompt is followed).
+$effects = [ordered]@{
+    # The driver calming down (hold V): quick deep breaths, the inhale and the exhale as separate
+    # clips of the same length so both halves take the same time (owner: quick; the one-take
+    # version's inhale sounded like a pump; clips that start at full volume sound cut off).
+    "breath_in"  = @{ prompt = "A single natural human inhale: a man takes one deep breath in through his nose, soft and airy, realistic, it starts softly from silence, swells, then fades out. Only the inhale. Close microphone, dry, no music, no background noise, no mechanical sounds."
+                      seconds = 1.2; influence = 0.8 }
+    "breath_out" = @{ prompt = "A single natural human exhale: a man breathes out through his mouth, a soft relieved deep breath out, realistic, it starts softly from silence, swells, then fades out. Only the exhale. Close microphone, dry, no music, no background noise."
+                      seconds = 1.2; influence = 0.8 }
+}
+
+$dir = Join-Path $root "assets/audio/el"
+New-Item -ItemType Directory -Force $dir | Out-Null
+$made = 0
+foreach ($id in $effects.Keys) {
+    if ($Only.Count -gt 0 -and -not ($Only -contains $id)) { continue }
+    $out = Join-Path $dir "$id.mp3"
+    if ((Test-Path $out) -and -not $Force) { "skip $id (exists)"; continue }
+    $e = $effects[$id]
+    $body = @{ text = $e.prompt; duration_seconds = $e.seconds; prompt_influence = $e.influence } | ConvertTo-Json -Compress
+    Invoke-WebRequest -Uri "https://api.elevenlabs.io/v1/sound-generation?output_format=mp3_44100_128" -Method Post `
+        -Headers @{ "xi-api-key" = $key; "Accept" = "audio/mpeg" } -ContentType "application/json; charset=utf-8" `
+        -Body ([Text.Encoding]::UTF8.GetBytes($body)) -OutFile $out -UseBasicParsing
+    "made $id ($((Get-Item $out).Length) bytes)"
+    $made++
+}
+"$made effect(s) generated. Run Godot with --import once so the game picks them up."

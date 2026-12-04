@@ -23,6 +23,9 @@ Read this file first; open only the scripts the task needs (see the map below) t
   (the stairs cut-ins add ~20 s per ride)
 - Days/lease/firing: `... -- --new-game --fast-clock=1000 --auto-traits` (headless frames run faster than real time)
 - Needs: `& $g --path . --quit-after 1100 -- --new-game --test-needs` -> `[test]` lines (refuel, eat, sleep, nap, tow, totalled + crash scene)
+- Police: `& $g --headless --path . --quit-after 12000 -- --new-game --test-police --lang=en` -> `[test]`/`[police]` lines
+  (damage stop paid, speeding stop bribed, drive off + 7 s full-throttle chase + bust, smog hide -> warrant + smog cut-in, shallow-smog chase (they dive), suburbs chase -> busted, manhunt -> jail);
+  `--test-police --police-scene=smog|lanes|nap|arrest|jail` goes straight to one "lost them" cut-in, a nap found by a patrol or the arrest tow (render with `--write-movie`)
 - Home: `& $g --headless --path . --quit-after 9000 -- --new-game --test-home` (uses every room thing, leaves,
   parks in the street, saves), then `... --quit-after 4000 -- --test-home` (loads that spot, flies home) -> `[test]` lines
 - Damage/crash looks: a temporary `extends SceneTree` script that loads `res://scenes/main.tscn`, then sets
@@ -38,7 +41,14 @@ Read this file first; open only the scripts the task needs (see the map below) t
   Version = semantic `application/config/version` in project.godot (shown on the title screen); for each build you hand out
   bump it and `application/file_version`/`product_version` in the preset to match (x.y.z.0; `modify_resources=true` stamps them into the exe), and name the exe
   `export/Skyfare-<x.y.z>.exe`.
+  Player-facing changes per version go in CHANGELOG.md (owner wants it in Ukrainian).
 - Language: the Windows display language if it's en/uk/ru, else English, until changed in Settings (one setting for the whole game). No F1/F2 keys any more: help and language live in the menu.
+- Sound effects (ElevenLabs): `powershell -File tools/make_sfx.ps1 [-Only breath_in,breath_out] [-Force]` -> assets/audio/el/<id>.mp3, played as Sfx "el/<id>" (prompt + length per effect in the script; run `--import` after).
+- Voice lines (ElevenLabs): `powershell -File tools/make_voices.ps1 [-Only cop_smog] [-Langs uk,ru] [-Force]`
+  (needs the owner's key in the User env var ELEVENLABS_API_KEY; never type it yourself; text = the CSV caption;
+  per-line voice/model/emotion tags in the script; run `--import` after). Lines so far: cop_smog (v3, frustrated), cop_lost, cop_rights_1-3, driver_rage_1-10_m/_f (male/female driver by look; {ARGH} in a spec = a spoken "AAARGH" per language).
+  On a permission error from the API: stop and ask the owner to add the permission.
+  Cut a take's tail (breath, noise) without re-encoding: `python tools/trim_mp3.py <file.mp3> <seconds>` (cut inside a silence), then `--import`.
 - Sound review clips: `powershell -File tools/render_sound_review.ps1 [case ...]` -> `export/sound_review/*.avi`
   (video + sound per case, `--sound-demo=<case>` scenes in sound_demo.gd, ~1 min per clip). Headless runs may print
   ogg "leaked at exit" warnings (dummy audio driver race at quit); windowed runs don't. Ignore them.
@@ -65,14 +75,15 @@ Read this file first; open only the scripts the task needs (see the map below) t
 | game_state.gd | `GameState`: money, clock, lease, strikes, rating, win/lose, save/load (incl. `where` home/car, car `pos`/`yaw`), language |
 | fares.gd | Ride offers, stops (wall pad / roof / air / suburb house = "wall" stop with `house`), patience, pay/tips/stars, markers, --test-fare, --test-suburb (every offer goes to the suburbs) |
 | stop_names.gd | `StopNames`: EN/UK/RU name tables (by layer, owners+shops, towers, food), grid street addresses |
-| needs.gd | Fuel (altitude burn, climb cost), fatigue/hunger/rage + effects on car and screen, traits picker, sleep/nap/eat/tow, totalled car, Crown toll, --test-needs |
+| needs.gd | Fuel (altitude burn, climb cost), fatigue/hunger/rage + effects on car and screen (rage 70+: the driver rages out loud every 8-15 s, DRIVER_RAGE_1..10; hold V = quick breaths: el/breath_in + el/breath_out, 1 s each, `car.breath` -> Models.pose `breath`: chest swells, shoulders and head rise in the mirror), traits picker, sleep/nap/eat/tow, totalled car, Crown toll, --test-needs |
 | stations.gd / services.gd | `Stations`: PURE placement of fuel/food/pod stations: each intersection may own one, on a rooftop or as a wall ledge on one of its 4 towers (`kind`, `yaw` = back to the wall), CityGen keeps them clear; flying up to one (22 m, under 60 km/h) starts the landing cut-in (`Cutscenes.play_dock`), on the pad G/Enter = use it (Needs `_offer`/`_serve`), W = fly on; the same station grabs you again only after 45 m away / their visuals: filling station (canopy, pumps, totem), noodle bar (kiosk, awning, lanterns), capsule hostel (pod wall, booth); building on the pad's back half, front half open to land, struts under wall ledges, details hidden past 400 m |
 | navigator.gd | Route line, flowing arrowheads, guide arrow, `hint()` text; picks the street end ahead of the taxi (turning back costs extra), roof stops via the tower corner, city <-> suburbs through the Lanes (CRUISE_Y); H = route home with no ride (orange beam at the garage mouth, off on arrival or when a ride starts, `home_text()` for the HUD) |
 | phone.gd / hud.gd | Hailr app UI / HUD, ride panel, toasts, help, end screen |
-| car.gd | Hover-car controller (90° grid turns), damage, passenger seat, `set_passenger`, `repair` |
+| car.gd | Hover-car controller (90° grid turns), damage, passenger seat, `set_passenger`, `repair`, number plates front + rear (`set_plate`) |
 | city_gen.gd | `CityGen`: PURE, thread-safe tower + obstacle + sign-label generation per grid cell |
 | city_streamer.gd | Runs CityGen on WorkerThreadPool, builds merged meshes/collision/Label3D, keep-clear zones |
-| traffic.gd | 6 vehicle types, varied heights/offsets, turns at intersections (AnimatableBody3D, layer 2) |
+| police.gd | Sky Patrol (M5): heat 0 clean / 1 pull over / 2 chase / 3 manhunt; pool of 8 cruisers (Models "sports", light bar, layer 2), patrols around the player in the Lanes/Crown, patrols never below SMOG_TOP+15; offences only when a cruiser sees you (ray, taxi excluded) except Crown speed cameras; stop panel (game paused, 1 pay / 2 bribe / 3 drive off); chase on the street grid (`_route`), lost when out of sight for LOSE_TIME (chasers dive SMOG_DIVE into the smog, slower there, and hit an obstacle in their way unless they dodge it (SMOG_DODGE): crash = falling burning wreck, one fewer chaser; in the smog nobody sees you, except a chaser within THERMAL_RANGE sideways while you are less than THERMAL_DEPTH under the top; past the smog bank chasers come down to LOW_Y over the suburbs and see SIGHT_OPEN) -> `warrant` (saved), busted = impound at the leasing depot + hours, heat 3 bust = `state.end_career` jail. Lost them in a chase = cut-in (`play_custom` + `set_caption`): in the smog one cruiser creeps the next street over with a sweeping roof searchlight (shaders/police_beam.gdshader), cab shot with two capped officers, lights off, lifts out; up top the chasers coast to a stop, lights off, each leaves its own way. A stop starts with SIREN_LEAD (5 s) of siren before the cruiser can reach you; `speeding_level()` colours the HUD speed (yellow over the limit, red 25 % over). Smog cut-in cab: the driver knocks twice on the patrol monitor (fist hold + arm IK), then speaks; the cab sits on CAB_LAYER so the roof searchlight skips it. Naps above the smog: `nap_found()` = a patrol pulls up and the stop opens (FINE_NAP). Fines in economy.gd Cruisers are solid (`_keep_apart`: shove + sparks vs the taxi and each other). Busted = arrest cut-in (`_scene_arrest`): the cruiser lines its front door up just ahead of the taxi, the real model door (cut lazily by `_cruiser_doors`, inner trim; the front-door word rides on it; lettering reads "SKY | PATROL" left to right on both sides: left side SKY front door, right side PATROL front door) opens, the seated officer leans out and hooks the winch cable to the front bumper, drives off, the cable pays out, then it tows while reading rights (CUT_RIGHTS_1..3), then impound/jail. |
+| traffic.gd | 6 vehicle types, varied heights/offsets, turns at intersections (AnimatableBody3D, layer 2); drivers avoid each other (2D neighbour grid, each looks every 3rd frame: keep a gap, hop over/under, give way at crossings), CARELESS_SHARE 12 % don't and crash (tumble down smoking, recycled); bikes = procedural hover-bike (`_hover_bike`, no bike in the model pack); `--traffic-log` prints crashes/hops/yields + ms per frame (~2 ms, ~0.7 of it avoidance) |
 | atmosphere.gd + shaders/sky.gdshader | Sky (own sky shader: procedural gradient + sun, plus the storm band south and the smog bank band north painted into the sky so the sea reflects them; sky/sun values pushed only ~10x/s, each change re-renders reflections), sun, day/night from the game clock, smog fog by player height |
 | far_land.gd + shaders/far_land.gdshader | Far LOD strip south of the edge (wasteland, painted suburb grid, beach slope) under the streamed cells, following the player east-west |
 | smog_volume.gd + shaders/smog_volume.gdshader | The city's smog seen from outside: depth-buffer fog box over the city below SMOG_TOP, drawn as a full-screen pass (box faces got clipped by the 4 km camera far = hard-edged holes), soft top, fades out 3-3.9 km away (off inside the city) |
@@ -82,14 +93,14 @@ Read this file first; open only the scripts the task needs (see the map below) t
 | car_fx.gd | `CarFx` (child of the car): sparks on contact, soot/scratch Decals (cull mask = taxi layer 2), partition crack at 50 %, blood decals at 75 %. Render layers: 4 = driver (mirror only), 8 = passenger |
 | cutscenes.gd | Cut-ins (game paused, car `scripted`, HUD/mirror/phone/navigator hidden, Enter skips): electric stairs board/alight through a building doorway with a sliding door (Fares builds it: wall stops, rooftop huts), leaving a garage (one S-curve Bezier with banking), backing into the home garage (`play_arrive_home`), `play_custom` (someone else animates it frame by frame with their own camera, `set_fade`), scenes chained via `_pending`, totalled car sinking slowly in flames (fixed camera, scene fades to black) -> `car.new_car()` at the leasing depot (Needs) |
 | home.gd + shaders/home_smog.gdshader, home_tv.gdshader | The driver's room inside the home tower behind the garage (x -10.6..-4.7, z 9..12.9, node at the garage floor height; hidden unless `inside`). Game start / loading at home / flying into the garage zone without a passenger (arrive cut-in) -> `enter()`. Upstairs: state paused (clock stops), car scripted in the garage, car refuelled, atmosphere `indoor` (no fog, no sun), Needs `at_home`. A/D pick, G use, 1-4/Z shortcuts; bed/tea/fridge/TV/door, each a `play_custom` scene with the driver (Models.person, IK reach in the fridge); door with a damaged car: W/S go as is / repair first. Window = one quad with parallax smog layers in the shader. `--test-home` |
-| sfx.gd (autoload `Sfx`) | Sound: buses Master <- Effects <- World (low-pass muffle in the smog), Ambience, Interface; volumes in settings.json (`Career.volume`); `play`/`play_at` (3D)/`loop`/`steer`; names `fs/<file>` (assets/audio/fs, Freesound CC0) and `k/<file>` (assets/audio/kenney, CC0); clicks/hovers on every Button automatically; game sounds pause with the tree, Interface doesn't |
+| sfx.gd (autoload `Sfx`) | Sound: buses Master <- Effects <- World (low-pass muffle in the smog) / Megaphone (police loudspeaker: band-pass, overdrive, slap echo) / Radio (police radio: narrow, lo-fi, dry, squelch clicks), Ambience, Interface; volumes in settings.json (`Career.volume`); `play`/`play_at` (3D)/`loop`/`steer`; names `fs/<file>` (assets/audio/fs, Freesound CC0) and `k/<file>` (assets/audio/kenney, CC0); clicks/hovers on every Button automatically; `voice(line, db, fx)` plays assets/audio/voice/<en|uk|ru>/<line>.ogg or .mp3 (fx "Megaphone"/"Radio") if recorded (English fallback, else the caption alone; lines so far: cop_smog, cop_lost); game sounds pause with the tree, Interface doesn't |
 | car_audio.gd | `CarAudio` (child of the car): turbine + rumble engine by speed/throttle, thruster hiss, boost, air brake, impacts (Car.crashed) and scrape loop (Car.scraped), wind, damage alarm >= 70 %, low-fuel beep, engine dies on empty; silent at home and while the wreck burns |
 | ambience.gd | Layer beds (smog / Lanes / Crown, crossfading `Bed`s that loop any file), random 3D events (sirens, falling metal, groans, horns), smog muffle; also in the menu |
 | sound_demo.gd | `SoundDemo`: `--sound-demo=<case>` scripted scenes with captions for the review clips |
 | plates.gd | `Plates`: punny/random number plates; new car = new plate (saved) |
 | models.gd | `Models` (vice-look experiment, switch `Models.ENABLED`): Quaternius cars/buses/trucks on hover pads, animated people, paints; `pose()` = procedural bone pose (sit/duck/recline/lean, call every frame OK), `hold()` = arm/head holds over any animation (bone_tweak.gd, a SkeletonModifier3D), `mirrored()` = same turns for the other side, `arm_ik()` = TwoBoneIK3D hand-to-target (handrail, door edge), `give_phone()` |
 | taxi_interior.gd + shaders/cab_inner.gdshader | `TaxiInterior`: mirror-view back cabin; walls = shrunk inside-out copy of the taxi body (measured cab: roof 0.66, sills 0.23), smoked tinted glass in the windows |
-| taxi_doors.gd | `TaxiDoors`: rear doors clipped out of the taxi mesh + cab lining + glass (outline z 0.22..0.8, y -0.42..0.6, side x 0.95), hinged at the front; `car.doors`, `TaxiDoors.open(pivot, 0..1)` |
+| taxi_doors.gd | `TaxiDoors`: `build_outline()` cuts doors out of any car model (box outline + optional raked-pillar slope; "glass": the whole side window goes with the door, two-sided; used for the cruiser front doors); rear doors clipped out of the taxi mesh + cab lining + glass (outline z 0.22..0.8, y -0.42..0.6, side x 0.95), hinged at the front; `car.doors`, `TaxiDoors.open(pivot, 0..1)` |
 
 Text: `i18n/strings.csv` (keys, en, uk, ru). Assets licence log: `LICENSES.md`. Player docs: `README.md`.
 
@@ -102,6 +113,7 @@ Text: `i18n/strings.csv` (keys, en, uk, ru). Assets licence log: `LICENSES.md`. 
 - Balance numbers only in economy.gd. World scale/layers only in world.gd.
 - GDScript: don't name locals `basis`, `scale`, `visible`, `tan`, `load`, `sign` etc. (shadowing warnings).
   Typed `:=` fails on Variant/Dictionary values; give an explicit type.
+- People rig (Quaternius): Foot.L/R hang off Root, not the shins: any code that bends legs must carry the feet (Models._feet_follow in pose()), or the shoes stretch to the standing floor.
 - Godot uses clockwise front faces (CityGen.CellData.box already handles it).
 - PowerShell 5.1: `Set-Content -Encoding utf8` adds a BOM; prefer Write/Edit tools or strip the BOM.
   Empty-string args get dropped when passed to native exes.
@@ -136,8 +148,10 @@ For small updates use `update_content` / `insert_content`; the pages use `<b>` f
   soot/scratches, cracks at 50 %, blood at 75 %), stairs board/alight cut-ins, burning crash cut-in +
   Fly-By-Night Leasing depot (floor 400, north face of the home tower), punny number plates.
 - Waiting on owner: M3 + feel-pass playtest, cab lean (car.lean: bones, torso tips at the hips against the body's bank + inertia, knees stay; mirror camera fixed to the tilting body), boarding with door/phone/handrail, translated neon signs, Ukrainian proofreading.
+- Police (built Dec 2026, needs playtest): heat 0-3, patrol cruisers, stops with fine/bribe/drive off,
+  grid chases, smog as the escape, warrant, impound, jail ending, two "lost them" cut-ins, naps end in a police stop. econ_sim doesn't model fines yet.
 - Next: M4 smog extras (sonar damage/upgrades, old-city landmarks), M5 passenger
-  archetypes, police, upgrades, Crown permit; M6 story arcs; M7 art/audio; M8 Steam page.
+  archetypes, upgrades, Crown permit; M6 story arcs; M7 art/audio; M8 Steam page.
 - Suburbs (built Dec 2026, needs playtest): city ends ~2.5 km south in a smog bank, coastal suburbs,
   beach, sea, storm wall; ~1 in 8 city offers go there (x1.3), suburb pickups go back to the city.
 - Home (Dec 2026, playtested, owner happy): the driver's room behind the garage (start, sleep, tea,
@@ -145,5 +159,5 @@ For small updates use `update_content` / `insert_content`; the pages use `<b>` f
   keeps where the car is (or "at home").
 - Sound first pass (Dec 2026, waiting on owner review of the clips): car, sonar, ambience, traffic, phone/money,
   garage/fuel, crash, doors, UI, volume sliders. Plan + later items (music, voices) on Notion page "Audio Design".
-- Known gaps: AI cars pass through each other; econ_sim doesn't model suburb fares yet. Neon signs are brand data
+- Known gaps: police cruisers and AI cars pass through each other (traffic avoids traffic only); econ_sim doesn't model suburb fares yet. Neon signs are brand data
   (StopNames.brand / brand_text) written out by CityStreamer and rewritten on a language switch.

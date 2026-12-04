@@ -23,6 +23,7 @@ const SmogVolumeScript := preload("res://scripts/smog_volume.gd")
 const GameMenuScript := preload("res://scripts/menu.gd")
 const HomeScript := preload("res://scripts/home.gd")
 const AmbienceScript := preload("res://scripts/ambience.gd")
+const PoliceScript := preload("res://scripts/police.gd")
 
 var _car: CharacterBody3D
 var _state: GameState
@@ -80,7 +81,7 @@ func _ready() -> void:
 	add_child(_state)
 	# Test runs move the car themselves; a normal game starts in the driver's room, or where the
 	# car was left out in the city when the career was saved.
-	var test_flags := ["--test-fare", "--test-suburb", "--test-needs", "--autopilot", "--perf", "--auto-traits"]
+	var test_flags := ["--test-fare", "--test-suburb", "--test-needs", "--autopilot", "--perf", "--auto-traits", "--test-police"]
 	var testing := false
 	for a in args:
 		if a in test_flags or a.begins_with("--spawn-y=") or a.begins_with("--sound-demo="):
@@ -212,6 +213,22 @@ func _ready() -> void:
 	_home.set("overlays", [mirror, phone, navigator])
 	add_child(_home)
 	_state.home = _home
+
+	# Sky Patrol: heat, stops, chases (police.gd).
+	var police: Node3D = PoliceScript.new()
+	police.name = "Police"
+	police.set("car", car)
+	police.set("state", _state)
+	police.set("fares", fares)
+	police.set("needs", needs)
+	police.set("cutscenes", cutscenes)
+	police.set("home", _home)
+	police.set("traffic", traffic)
+	add_child(police)
+	_state.police = police
+	fares.set("police", police)
+	needs.set("police", police)
+	_hud.set("police", police)
 
 	var ambience: Node = AmbienceScript.new()
 	ambience.name = "Ambience"

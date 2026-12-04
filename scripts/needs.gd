@@ -16,6 +16,7 @@ const FLAWS := ["SHORT_FUSE", "HEAVY_FOOT", "INSOMNIAC", "BIG_APPETITE"]
 var car: CharacterBody3D
 var state: GameState
 var fares: Node
+var police: Node   # set by main after the police node exists (naps can end in a stop)
 var cutscenes: Node                  # the totalled-car crash scene
 
 var fuel := Economy.FUEL_TANK
@@ -33,7 +34,15 @@ var _in_crown := false
 var _refuel_units := 0.0
 var _refuel_cost := 0.0
 var _pump: AudioStreamPlayer          # fuel pump sound while refuelling
-var _blink := 0.0                    # seconds of black screen left (micro-sleep / blackout / sleeping)
+const BREATH_HALF := 1.0             # holding V: in for this long, out for this long
+const BREATH_DB := -10.0             # owner: half as loud as the first try (-4)
+const RAGE_CHATTER := 70.0           # rage from which the driver rages out loud ...
+const CHATTER_GAP := Vector2(8.0, 15.0)   # ... every this many seconds after a line
+const RAGE_LINES := 10               # DRIVER_RAGE_1..10
+var _chatter_t := 2.0
+var _chatter_last := 0
+var _breath_t := -1.0               # seconds into the current calming breath (-1 = none)
+var _blink := 0.0                   # seconds of black screen left (micro-sleep / blackout / sleeping)
 var _warn_timer := 0.0
 var _overlay_dark: ColorRect
 var _overlay_red: ColorRect
@@ -170,12 +179,59 @@ func _apply_effects(delta: float) -> void:
 	var breathing := Input.is_action_pressed("breathe")
 	if float(car.get("sink")) <= 0.0:
 		car.set("thrust_scale", 0.3 if breathing else 1.0)
+	_breathe(delta, breathing and not at_home)
+	_rage_chatter(delta)
 	# Screen: darker edges when tired, black during blinks, red tint when furious.
 	var dark := clampf((fatigue - 60.0) / 40.0, 0.0, 1.0) * 0.35
 	if _blink > 0.0:
 		dark = 1.0
 	_overlay_dark.color.a = move_toward(_overlay_dark.color.a, dark, delta * 6.0)
 	_overlay_red.color.a = clampf((rage - 50.0) / 50.0, 0.0, 1.0) * 0.22
+
+
+## Holding "breathe": quick deep breaths, one after another: in (el/breath_in) and out
+## (el/breath_out), BREATH_HALF seconds each, the driver's chest and head rising and sinking with them
+## in the mirror (car.breath), the same curve both ways. Letting go finishes the breath under way.
+func _breathe(delta: float, holding: bool) -> void:
+	if _breath_t < 0.0:
+		if not holding:
+			return
+		_breath_t = 0.0
+		Sfx.play("el/breath_in", BREATH_DB)
+	var was := _breath_t
+	_breath_t += delta
+	if was < BREATH_HALF and _breath_t >= BREATH_HALF:
+		Sfx.play("el/breath_out", BREATH_DB)
+	var b := smoothstep(0.0, BREATH_HALF, _breath_t) if _breath_t < BREATH_HALF \
+		else 1.0 - smoothstep(BREATH_HALF, 2.0 * BREATH_HALF, _breath_t)
+	car.set("breath", b)
+	if _breath_t >= 2.0 * BREATH_HALF:
+		_breath_t = -1.0
+		car.set("breath", 0.0)
+		_breathe(0.0, holding)   # still held: the next breath
+
+
+## Furious (RAGE_CHATTER+): the driver rages to themself now and then (DRIVER_RAGE_1..10, voiced with
+## screams; a male or female take by the driver's look), never the same line twice running. Quiet
+## at home and while breathing it off.
+func _rage_chatter(delta: float) -> void:
+	if rage < RAGE_CHATTER or at_home or _breath_t >= 0.0 or car.get("scripted"):
+		_chatter_t = maxf(_chatter_t, 2.0)   # a moment before the first outburst
+		return
+	_chatter_t -= delta
+	if _chatter_t > 0.0:
+		return
+	var n := randi_range(1, RAGE_LINES - 1)
+	if _chatter_last == 0:
+		n = randi_range(1, RAGE_LINES)
+	elif n >= _chatter_last:
+		n += 1   # skips the last one
+	_chatter_last = n
+	var female := str(Models.PEOPLE[posmod(Career.look, Models.PEOPLE.size())]).get_file().begins_with("F_")
+	var line := "driver_rage_%d_%s" % [n, "f" if female else "m"]
+	var take := Sfx.voice_stream(line)
+	Sfx.voice(line, -2.0)
+	_chatter_t = randf_range(CHATTER_GAP.x, CHATTER_GAP.y) + (take.get_length() if take else 0.0)
 
 
 ## Fuel pumps, food stalls and sleep pods (and the garage pump at home).
@@ -360,21 +416,17 @@ func _sleep() -> void:
 		sleep_full()
 		return
 	else:
-		# A nap in the air: half the rest, and the police may fine you.
+		# A nap in the air: half the rest, and a patrol may find you (a police stop: pay, bribe, drive off).
+		if police and int(police.get("heat")) > 0:
+			state.say(tr("MSG_NO_NAP_POLICE"))
+			return
 		fatigue *= 1.0 - Economy.NAP_RESTORE
 		hunger = minf(100.0, hunger + 12.0)
 		_blink = 1.2
 		var crown := p.y >= World.CROWN_BOTTOM
-		var chance := Economy.NAP_FINE_CHANCE_CROWN if crown else Economy.NAP_FINE_CHANCE
-		if World.in_smog(p):
-			chance *= 0.4   # police rarely patrol the smog
+		var chance := Economy.NAP_POLICE_CHANCE_CROWN if crown else Economy.NAP_POLICE_CHANCE
 		state.advance_minutes(Economy.NAP_HOURS * 60.0)
-		if randf() < chance:
-			var fine := Economy.NAP_FINE_CROWN if crown else Economy.NAP_FINE
-			state.money -= fine
-			add_rage(10.0)
-			state.say(tr("MSG_NAP_FINE") % Economy.money(fine))
-		else:
+		if not (police and randf() < chance and police.call("nap_found")):
 			state.say(tr("MSG_NAP_OK") % Economy.NAP_HOURS)
 	state.save_game()
 
@@ -448,7 +500,7 @@ func _totalled() -> void:
 	var replace := func() -> void:
 		car.call("new_car")   # waits inside the depot garage
 		_prev_y = car.global_position.y
-		fuel = maxf(fuel, 25.0)
+		fuel = Economy.FUEL_TANK   # a brand-new car from the leasing depot comes with a full tank
 		state.say(tr("MSG_TOTALLED") % [Economy.money(Economy.TOTALLED_DEBT), tr("LEASE_NAME"), car.get("plate"), World.LEASE_FLOOR])
 		state.save_game()
 		if cutscenes:   # straight on from the black screen: it flies out of the garage

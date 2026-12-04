@@ -22,12 +22,25 @@ const OPEN_ANGLE := 1.45     # rad, fully open (~83°: room for the knees of som
 ## pivots [right (+X), left (-X)], children of `body`, at their hinges. Rotate a pivot's y to open:
 ## use open(pivot, side, amount).
 static func build(body: Node3D, roots: Array) -> Array[Node3D]:
+	return build_outline(body, roots, {})
+
+
+## The taxi's rear doors (outline {} = the constants above), or any car's doors: `o` may set
+## z_front, z_back (hinge at z_front), y_bottom, y_top, x_min, hinge_x, open_angle, and "slope" =
+## [z0, y0, z1, y1]: the door also stays below the line through those points (a raked pillar), and
+## "glass": true = the model's window glass ignores that slope (the whole side window goes with the
+## door) and the door's glass gets an inside face.
+static func build_outline(body: Node3D, roots: Array, o: Dictionary) -> Array[Node3D]:
+	var cut := {"z_front": Z_FRONT, "z_back": Z_BACK, "y_bottom": Y_BOTTOM, "y_top": Y_TOP,
+		"x_min": X_MIN, "hinge_x": HINGE_X, "open_angle": OPEN_ANGLE}
+	cut.merge(o, true)
 	var pivots: Array[Node3D] = []
 	for side in [1.0, -1.0]:
 		var pivot := Node3D.new()
 		pivot.name = "DoorR" if side > 0.0 else "DoorL"
-		pivot.position = Vector3(side * HINGE_X, 0.0, Z_FRONT)
+		pivot.position = Vector3(side * float(cut.hinge_x), 0.0, float(cut.z_front))
 		pivot.set_meta("side", side)
+		pivot.set_meta("open_angle", float(cut.open_angle))
 		body.add_child(pivot)
 		pivots.append(pivot)
 	var meshes: Array[MeshInstance3D] = []
@@ -39,13 +52,14 @@ static func build(body: Node3D, roots: Array) -> Array[Node3D]:
 	for mi in meshes:
 		if mi.mesh is CylinderMesh or mi.mesh is BoxMesh or mi.mesh is CapsuleMesh or mi.mesh == null:
 			continue   # hover pads and primitive cabin parts
-		_cut(mi, body, pivots)
+		_cut(mi, body, pivots, cut)
 	return pivots
 
 
 ## 0 = shut, 1 = fully open.
 static func open(pivot: Node3D, amount: float) -> void:
-	pivot.rotation.y = float(pivot.get_meta("side", 1.0)) * OPEN_ANGLE * clampf(amount, 0.0, 1.0)
+	pivot.rotation.y = float(pivot.get_meta("side", 1.0)) * float(pivot.get_meta("open_angle", OPEN_ANGLE)) \
+		* clampf(amount, 0.0, 1.0)
 
 
 ## World point near the rear (free) edge of a door, following it as it swings: `y` height in car
@@ -56,7 +70,21 @@ static func grip(pivot: Node3D, y: float, out: float, inset: float) -> Vector3:
 	return pivot.global_transform * Vector3(side * out, y, Z_BACK - Z_FRONT - inset)
 
 
-static func _cut(mi: MeshInstance3D, body: Node3D, pivots: Array[Node3D]) -> void:
+static func _cut(mi: MeshInstance3D, body: Node3D, pivots: Array[Node3D], o: Dictionary) -> void:
+	# Each plane: [normal, d]; the door side is where w.dot(normal) >= d.
+	var planes_for := func(sgn: float) -> Array:
+		var p := [[Vector3(sgn, 0, 0), float(o.x_min) * sgn * sgn], [Vector3(0, 0, 1), float(o.z_front)],
+			[Vector3(0, 0, -1), -float(o.z_back)], [Vector3(0, 1, 0), float(o.y_bottom)], [Vector3(0, -1, 0), -float(o.y_top)]]
+		if o.has("slope"):
+			var sl: Array = o.slope
+			var m := (float(sl[3]) - float(sl[1])) / (float(sl[2]) - float(sl[0]))   # y = y0 + m (z - z0); keep below
+			p.append([Vector3(0, -1, m), -float(sl[1]) + m * float(sl[0])])
+		return p
+	var plane_sets := [planes_for.call(1.0), planes_for.call(-1.0)]
+	var glass_sets := plane_sets
+	var glass_mode: bool = o.get("glass", false)
+	if glass_mode and o.has("slope"):
+		glass_sets = [plane_sets[0].slice(0, 5), plane_sets[1].slice(0, 5)]   # the 5 box planes only
 	var xf := Models._local_xform(mi, body)
 	var src := mi.mesh
 	var keep := ArrayMesh.new()
@@ -68,6 +96,9 @@ static func _cut(mi: MeshInstance3D, body: Node3D, pivots: Array[Node3D]) -> voi
 		var arrays := src.surface_get_arrays(s)
 		var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
 		var normals: Variant = arrays[Mesh.ARRAY_NORMAL]
+		var src_mat := src.surface_get_material(s)
+		var is_glass := glass_mode and src_mat != null and src_mat.resource_name == "Windows"
+		var sets: Array = glass_sets if is_glass else plane_sets
 		var uvs: Variant = arrays[Mesh.ARRAY_TEX_UV]
 		var idx: Variant = arrays[Mesh.ARRAY_INDEX]
 		var order := PackedInt32Array()
@@ -97,9 +128,8 @@ static func _cut(mi: MeshInstance3D, body: Node3D, pivots: Array[Node3D]) -> voi
 				continue
 			# Peel off the parts outside each edge of the door outline; what's left is the door.
 			var rest := poly
-			var sgn := 1.0 if d == 0 else -1.0
-			for plane in [[0, X_MIN * sgn, sgn], [2, Z_FRONT, 1.0], [2, Z_BACK, -1.0], [1, Y_BOTTOM, 1.0], [1, Y_TOP, -1.0]]:
-				var split := _split(rest, int(plane[0]), float(plane[1]), float(plane[2]))
+			for plane: Array in sets[d]:
+				var split := _split(rest, plane[0], float(plane[1]))
 				if split[1].size() >= 3:
 					out_keep.add(split[1])
 				rest = split[0]
@@ -107,6 +137,8 @@ static func _cut(mi: MeshInstance3D, body: Node3D, pivots: Array[Node3D]) -> voi
 					break
 			if rest.size() >= 3:
 				out_door[d].add(rest)
+				if is_glass:
+					out_door[d].add_back(rest)   # seen from the cab too
 				touched = true
 		var mat := src.surface_get_material(s)
 		var over := mi.get_surface_override_material(s)
@@ -146,17 +178,17 @@ static func _cut(mi: MeshInstance3D, body: Node3D, pivots: Array[Node3D]) -> voi
 			part.set_surface_override_material(door_maps[d][s][0], door_maps[d][s][1])
 
 
-## Splits a convex polygon by the plane `coord[axis] = value` (measured on the body-space point
-## "w"). Returns [inside, outside], inside being where (coord - value) * keep_sign >= 0.
-static func _split(poly: Array, axis: int, value: float, keep_sign: float) -> Array:
+## Splits a convex polygon by a plane (measured on the body-space point "w"). Returns
+## [inside, outside], inside being where w.dot(normal) >= d.
+static func _split(poly: Array, normal: Vector3, d: float) -> Array:
 	var inside := []
 	var outside := []
 	var n := poly.size()
 	for i in n:
 		var a: Dictionary = poly[i]
 		var b: Dictionary = poly[(i + 1) % n]
-		var da := ((a.w as Vector3)[axis] - value) * keep_sign
-		var db := ((b.w as Vector3)[axis] - value) * keep_sign
+		var da := (a.w as Vector3).dot(normal) - d
+		var db := (b.w as Vector3).dot(normal) - d
 		if da >= 0.0:
 			inside.append(a)
 		else:
@@ -188,6 +220,15 @@ class _Poly:
 				verts.append(v.p)
 				normals.append(v.n)
 				uvs.append(v.uv)
+
+	## The same polygon facing the other way (reversed winding, flipped normals).
+	func add_back(poly: Array) -> void:
+		var flipped := []
+		for i in range(poly.size() - 1, -1, -1):
+			var v: Dictionary = (poly[i] as Dictionary).duplicate()
+			v.n = -(v.n as Vector3)
+			flipped.append(v)
+		add(flipped)
 
 	func count() -> int:
 		return verts.size()

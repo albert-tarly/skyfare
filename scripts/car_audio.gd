@@ -149,16 +149,19 @@ func _warnings(delta: float, at_home: bool, wrecked: bool) -> void:
 	_empty = empty
 
 
+const CRASH_DB := -2.5   # crash + hard crash: owner asked for 25 % quieter (20*log10(0.75))
+
+
 func _on_crashed(strength: float) -> void:
 	_last_impact = Time.get_ticks_msec()
 	if strength < 0.3:   # bump: the sharp clank, a bit higher
 		Sfx.play("fs/impact_light", -11.0, randf_range(1.0, 1.15))
 	elif strength < 0.65:   # crash: the clank, lower and louder, with the start of the big crash under it
-		Sfx.play("fs/impact_light", 0.0, randf_range(0.8, 0.92))
-		Sfx.play("fs/impact_hard", -8.0, randf_range(1.0, 1.1), "Effects", 0.0, 0.7)
+		Sfx.play("fs/impact_light", CRASH_DB, randf_range(0.8, 0.92))
+		Sfx.play("fs/impact_hard", CRASH_DB - 8.0, randf_range(1.0, 1.1), "Effects", 0.0, 0.7)
 	else:   # hard crash: the full car crash with breaking glass
-		Sfx.play("fs/impact_hard", 0.0, randf_range(0.92, 1.02))
-		Sfx.play("fs/impact_light", -4.0, randf_range(0.75, 0.85))
+		Sfx.play("fs/impact_hard", CRASH_DB, randf_range(0.92, 1.02))
+		Sfx.play("fs/impact_light", CRASH_DB - 4.0, randf_range(0.75, 0.85))
 
 
 func _on_scraped(strength: float) -> void:

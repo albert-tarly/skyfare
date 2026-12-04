@@ -982,6 +982,12 @@ func set_fade(a: float) -> void:
 	_fade.color.a = a
 
 
+## A subtitle in the lower black bar ("" hides it). Custom scenes only; cleared when a scene starts.
+func set_caption(text: String) -> void:
+	_prompt.text = text
+	_prompt.visible = text != ""
+
+
 func _custom_frame() -> void:
 	_custom_cam.make_current()
 	var f := _frame

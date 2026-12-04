@@ -62,10 +62,8 @@ const SLEEP_HOURS := 8
 const NAP_HOURS := 4
 const NAP_RESTORE := 0.5             # a nap removes half of the fatigue
 const POD_PRICE := 50
-const NAP_FINE := 200
-const NAP_FINE_CHANCE := 0.25
-const NAP_FINE_CROWN := 400
-const NAP_FINE_CHANCE_CROWN := 0.6
+const NAP_POLICE_CHANCE := 0.25     # a patrol finds you napping in the Lanes (a police stop, FINE_NAP) ...
+const NAP_POLICE_CHANCE_CROWN := 0.6 # ... in the Crown; never in the smog or the suburbs (no patrols there)
 const MEAL_SMOG := 15
 const MEAL_LANES := 30
 const MEAL_CROWN := 60
@@ -79,6 +77,22 @@ const HOME_SNACK_PRICE := 4
 const HOME_SNACK_MINUTES := 5
 const HOME_TV_RAGE := 35.0           # watching TV wears off the anger
 const HOME_TV_MINUTES := 45
+
+# Police (police.gd). Fines are doubled in the Crown.
+const FINE_SPEEDING := 150
+const FINE_DAMAGE := 200             # unsafe vehicle: a patrol saw the car 50 %+ damaged
+const FINE_HIT_COP := 500            # ramming a patrol car
+const FINE_EVADING := 300            # driving off from a stop / not pulling over
+const FINE_NAP := 200                # sleeping in a traffic lane (a nap in the air)
+const FINE_CROWN_MULT := 2.0
+const BRIBE_SHARE := 0.5             # a bribe costs this share of what you owe ...
+const BRIBE_CHANCE := 0.6            # ... and works this often (Smooth Talker: +20 %, 20 % cheaper)
+const BRIBE_FAIL_FINE := 250         # refused: the fine plus this for attempted bribery
+const IMPOUND_FEE := 500             # busted in a chase: the car is impounded at the leasing depot
+const BUSTED_HOURS := 10             # ... and you spend this long in a holding cell
+const RAGE_POLICE_STOP := 8.0
+const RAGE_BUSTED := 25.0
+const STOP_PATIENCE := 12.0          # a passenger on board loses this much patience per stop
 
 # Ride offers: share of pickups / drop-offs in the Crown (rich clients mostly arrive, rarely leave).
 const CROWN_PICKUP_SHARE := 0.03

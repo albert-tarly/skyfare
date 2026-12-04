@@ -45,6 +45,8 @@ AI-generated assets: mark them in the AI column (Steam requires disclosure).
 | "Clank Car Crash Collision" by qubodup - `assets/audio/fs/impact_light.ogg` (Freesound HQ preview) | Sound effect | https://freesound.org/people/qubodup/sounds/151624/ | CC0 1.0 (checked on the sound page) | No | No | 2026-12-02 |
 | "Car Crash (with Glass)" by magnuswaker - `assets/audio/fs/impact_hard.ogg` (Freesound HQ preview) | Sound effect | https://freesound.org/people/magnuswaker/sounds/592388/ | CC0 1.0 (checked on the sound page) | No | No | 2026-12-02 |
 | "Ambiance_Wind_Strong_Warehouse_Loop.wav" by Nox_Sound - `assets/audio/fs/wind_gusty.ogg` (Freesound HQ preview) | Sound effect | https://freesound.org/people/Nox_Sound/sounds/591664/ | CC0 1.0 (checked on the sound page) | No | No | 2026-12-02 |
+| Police voice lines (cop_smog, cop_lost, cop_rights_1-3) and the driver raging (driver_rage_1-10, male + female; EN/UK/RU) - `assets/audio/voice/*/*.mp3`, made with tools/make_voices.ps1 | AI voice (text-to-speech) | https://elevenlabs.io (premade voices; models eleven_multilingual_v2, cop_smog eleven_v3) | ElevenLabs terms: commercial use ONLY if generated on a paid plan (free-plan output needs attribution and is non-commercial). Regenerate on a paid plan before release if made on free | No (ok on paid plan) | No | 2026-12-04 |
+| Driver breathing (breath_in, breath_out) - `assets/audio/el/breath_*.mp3`, made with tools/make_sfx.ps1 | AI sound effect | https://elevenlabs.io (sound generation) | ElevenLabs terms: commercial use ONLY if generated on a paid plan (free-plan output needs attribution and is non-commercial). Regenerate on a paid plan before release if made on free | No (ok on paid plan) | No | 2026-12-04 |
 
 ## Collaborator agreements
 

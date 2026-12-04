@@ -40,6 +40,8 @@ var _rules_page := 0
 var _preview: Node3D                 # the driver turning in the look step
 var _focus_pref: Control             # the screen's chosen option, focused first
 var _fit_scroll: ScrollContainer
+var _inner_scroll: ScrollContainer   # a screen's own scroll box (the key table), sized to fit in _show
+const BOTTOM_ROOM := 70.0            # px kept free under the panel (margin + the panel's own border)
 var _ask_text := ""                  # the yes/no screen
 var _ask_yes := Callable()
 var _ask_no := Callable()
@@ -65,6 +67,10 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	if is_instance_valid(_preview):
 		_preview.rotation.y += delta * 0.6
+	if is_instance_valid(_inner_scroll) and _inner_scroll.is_visible_in_tree():   # keys / pad scroll it too
+		var v := Input.get_axis("ui_up", "ui_down")
+		if v != 0.0:
+			_inner_scroll.scroll_vertical += roundi(v * 700.0 * delta)
 
 
 func _input(event: InputEvent) -> void:
@@ -214,14 +220,23 @@ func _show(screen: Callable) -> void:
 	_current = screen
 	_back = Callable()
 	_focus_pref = null
+	_inner_scroll = null
 	screen.call()
 	_follow_mouse(_box)
 	# Fit the panel to its content (scrolls if it's taller than the screen).
 	await get_tree().process_frame
 	if not is_instance_valid(_fit_scroll):
 		return
-	var room := get_viewport().get_visible_rect().size.y - 230.0
-	_fit_scroll.custom_minimum_size.y = minf(_box.get_combined_minimum_size().y + 10.0, room)   # + the padding
+	# Whatever is left of the screen below the panel's top (logo, margins and the pause menu's HUD gap
+	# differ), less a little room at the bottom.
+	var room := get_viewport().get_visible_rect().size.y - _fit_scroll.get_global_rect().position.y - BOTTOM_ROOM
+	var need := _box.get_combined_minimum_size().y + 10.0   # + the padding
+	if is_instance_valid(_inner_scroll):   # that box takes what the rest of the screen leaves, at most its content
+		var content := (_inner_scroll.get_child(0) as Control).get_combined_minimum_size().y
+		var rest := need - _inner_scroll.get_combined_minimum_size().y
+		_inner_scroll.custom_minimum_size.y = clampf(content, 120.0, maxf(120.0, room - rest))
+		need = rest + _inner_scroll.custom_minimum_size.y
+	_fit_scroll.custom_minimum_size.y = minf(need, room)
 	# Start on the chosen option (tab, language, trait) if the screen has one, else the first button.
 	if is_instance_valid(_focus_pref):
 		_focus_pref.grab_focus()
@@ -573,6 +588,7 @@ func _sign() -> void:
 const RULES := [
 	["RULES_JOB_T", "RULES_JOB"], ["RULES_MONEY_T", "RULES_MONEY"], ["RULES_RATING_T", "RULES_RATING"],
 	["RULES_BODY_T", "RULES_BODY"], ["RULES_LAYERS_T", "RULES_LAYERS"], ["RULES_COAST_T", "RULES_COAST"],
+	["RULES_POLICE_T", "RULES_POLICE"],
 ]
 
 
@@ -588,6 +604,8 @@ func _rules_text(i: int) -> String:
 			return tr(key) % [Economy.SMOG_MULTIPLIER, Economy.CROWN_MULTIPLIER]
 		"RULES_COAST":
 			return tr(key) % Economy.SUBURB_MULTIPLIER
+		"RULES_POLICE":
+			return tr(key) % [Economy.money(Economy.FINE_DAMAGE), Economy.money(Economy.IMPOUND_FEE)]
 	return tr(key)
 
 
@@ -634,7 +652,11 @@ func _screen_controls() -> void:
 	grid.columns = 3
 	grid.add_theme_constant_override("h_separation", 28)
 	grid.add_theme_constant_override("v_separation", 6)
-	_box.add_child(grid)
+	# Only the key table scrolls; the title and Back stay put (_show sizes the box to the screen).
+	_inner_scroll = ScrollContainer.new()
+	_inner_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_box.add_child(_inner_scroll)
+	_inner_scroll.add_child(grid)
 	for h in ["CTRL_ACTION", "CTRL_KEYS", "CTRL_PAD"]:
 		var l := Label.new()
 		l.text = tr(h)

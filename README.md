@@ -18,12 +18,19 @@ Look after yourself and the car:
 - **Fuel** burns faster the higher you fly and when climbing. Hover still on a blue **FUEL** pump
   (the garage fills the car up while you're home) to refuel. Empty tank: the car sinks; press T for a tow home ($300).
 - **Fatigue** makes the controls lag and wobble, then you micro-sleep and black out. Sleep in your
-  bed at home for free, in purple **SLEEP PODS** ($50), or nap anywhere (police may fine you).
+  bed at home for free, in purple **SLEEP PODS** ($50), or nap anywhere (above the smog a patrol may wake you with a stop).
 - **Hunger** speeds up fatigue and rage. Eat (G) at orange food stalls (cheap in the smog, pricey up top).
 - **Rage** (no tips, bad ratings, crashes) makes passengers impatient; hold V to breathe.
 - The **Crown** charges an airspace toll per second. A **totalled** car sinks slowly in flames, adds $10,000
   to your debt (paid off $500 each morning with the lease), and the leasing company leaves a new car,
   with a new number plate, at their depot on floor 400 (north side of your home tower, in the Lanes).
+- **Police** (Sky Patrol) patrol the Lanes and the Crown, not the smog. A patrol that sees you speeding
+  (boosting past it), flying a car 50 %+ damaged or ramming it lights up: slow down and stop next to it,
+  then pay (1), try a bribe (2) or drive off (3). Driving off starts a chase: out of their sight long
+  enough and you lose them (the fine waits for your next stop). Chasers dive into the top of the smog
+  after you (slower, and they can hit a building and go down) and follow you out over the suburbs, so
+  go deep. A cruiser on your tail for a few seconds busts you (fines + $500 impound + 10 hours in a cell, car at the depot). A long
+  chase becomes a manhunt: busted then = jail, career over. Crown cameras catch speeding over 140 km/h.
 - Damage shows: sparks on every scrape, soot and scratches where you hit, cracked partition glass and
   mirror from 50 %, blood from 75 %. A repair at home (at the door: repair first) cleans it all up.
 - **Home**: a tiny room behind your garage on floor 203, with a panoramic window onto the flowing
@@ -83,7 +90,8 @@ car is: quit out in the city and you carry on from that spot.
 - `scripts/world.gd`: world scale and layer heights (smog, Lanes, Crown)
 - `scripts/city_streamer.gd`: endless skyscraper city generated around the player
 - `scripts/city_gen.gd`: thread-safe generation of towers and obstacles
-- `scripts/traffic.gd`: mixed traffic (6 vehicle types) between the smog and the Crown
+- `scripts/police.gd`: Sky Patrol cruisers, heat 0-3, stops (pay / bribe / drive off), chases, busts, jail
+- `scripts/traffic.gd`: mixed traffic (6 vehicle types) between the smog and the Crown; drivers brake, hop over / under and give way to each other, careless ones crash and fall burning
 - `scripts/sonar.gd` + `shaders/sonar_pass.gdshader`: red sonar ring that reveals surfaces through the smog
 - `scripts/rear_view.gd`: rear-view mirror (flipped like a real mirror, a slice of the driver's face, cracks)
 - `scripts/car_fx.gd`: damage look: sparks, soot/scratch decals, cracked glass, blood
@@ -112,6 +120,9 @@ in a hidden test slot (`saves/slot0.json`), so the player's careers are never to
 - `--lang=uk`: start in Ukrainian (`en`, `uk`, `ru`)
 - `--auto-traits`: start a game with the default traits (skips the menu)
 - `--test-needs`: refuel, eat, sleep, nap, run out of fuel, tow and total the car automatically
+- `--test-police`: a damage stop (pay), a speeding stop (bribe), drive off and get busted mid-chase,
+  hide in the smog (warrant + cut-in), a manhunt bust (jail ending); add `--police-scene=smog|lanes|nap`
+  to jump straight to one "they lost you" cut-in or a patrol finding you napping
 - `--test-home`: with `--new-game`, uses everything in the room, leaves, parks in the street and
   saves; then without `--new-game`, loads that spot and flies back home
 

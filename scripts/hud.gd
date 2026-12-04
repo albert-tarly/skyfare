@@ -7,6 +7,7 @@ var state: GameState
 var fares: Node
 var navigator: Node
 var needs: Node
+var police: Node
 var garage_hint := ""                # set by main when the taxi is at the garage
 
 var _status: RichTextLabel            # BBCode: the needs gauges are coloured
@@ -69,13 +70,21 @@ func _process(_delta: float) -> void:
 	var vs := get_viewport().get_visible_rect().size
 	var y := car.global_position.y
 
+	# The speed (the first %d of HUD_FLIGHT) turns yellow when speeding, red when well over the limit.
+	var flight: String = tr("HUD_FLIGHT")
+	var cut := flight.find("%d")
+	var speed_text := str(int(car.call("speed_kmh")))   # whole km/h, as %d showed it
+	var level: int = police.call("speeding_level") if police else 0
+	if level > 0:
+		speed_text = "[color=%s]%s[/color]" % ["#ff4a3d" if level >= 2 else "#ffd84a", speed_text]
 	var lines: Array[String] = [
 		tr("HUD_DAY") % [state.day(), state.clock_text()] + "     " + Economy.money(state.money)
 			+ "     " + tr("HUD_RATING") % state.rating(),
-		tr("HUD_FLIGHT") % [car.call("speed_kmh"), World.floor_at(y), tr("LAYER_" + World.layer_at(car.global_position).to_upper()),
-			car.call("heading_name"), car.get("damage")],
+		flight.left(cut).replace("[", "[lb]") + speed_text
+			+ (flight.substr(cut + 2) % [World.floor_at(y), tr("LAYER_" + World.layer_at(car.global_position).to_upper()),
+			car.call("heading_name"), car.get("damage")]).replace("[", "[lb]"),
 	]
-	var raw: Array[int] = []   # lines that are already BBCode
+	var raw: Array[int] = [1]   # lines that are already BBCode
 	if needs:
 		raw.append(lines.size())
 		lines.append(needs.call("gauges_text"))
@@ -86,6 +95,10 @@ func _process(_delta: float) -> void:
 		raw.append(lines.size())
 		lines.append("[color=%s]%s[/color]" % ["#ff4a3d" if band >= 2 else "#ffd84a",
 			(tr(key) % roundi(sonar)).replace("[", "[lb]")])
+	if police:
+		for l in police.call("hud_lines"):
+			raw.append(lines.size())
+			lines.append(l)
 	if state.debt > 0.0:
 		lines.append(tr("HUD_DEBT") % [Economy.money(state.debt), Economy.money(Economy.DEBT_INSTALMENT)])
 	if state.strikes > 0:

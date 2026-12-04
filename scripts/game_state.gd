@@ -11,6 +11,7 @@ const LOCALES := ["en", "uk", "ru"]
 var car: Node
 var needs: Node                      # set by main; saved with the game
 var home: Node                       # the driver's room (main); saved: at home or out in the car
+var police: Node                     # police.gd; saved: unpaid fines
 var loaded: Dictionary = {}          # raw save data (Needs reads its part from here)
 var paused := false                  # e.g. while choosing traits: the clock stops
 var money := float(Economy.START_MONEY)
@@ -145,6 +146,11 @@ func _charge_lease(for_day := -1) -> void:
 		say(tr("MSG_LEASE_PAID") % [d, Economy.money(due)])
 
 
+## The career ends some other way (e.g. jail, police.gd).
+func end_career(title: String, text: String) -> void:
+	_end(title, text)
+
+
 func _end(title: String, text: String) -> void:
 	if over:
 		return
@@ -177,6 +183,7 @@ func _write_save(extra: Dictionary) -> void:
 		"sonar": car.get("sonar_health") if car else 100.0,
 		"plate": car.get("plate") if car else "",
 		"needs": needs.call("to_dict") if needs else loaded.get("needs", {}),
+		"police": police.call("to_dict") if police else loaded.get("police", {}),
 	}
 	# Where the driver is: in their room (the car parked in the garage) or out in the car.
 	if car and home:
