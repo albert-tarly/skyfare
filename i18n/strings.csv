@@ -270,7 +270,7 @@ POLICE_STOP_PAY,"1   Pay %s","1   Сплатити %s","1   Заплатить %
 POLICE_STOP_BRIBE,"2   Offer a bribe of %s (works %d%% of the time)","2   Запропонувати хабар %s (спрацьовує в %d%% випадків)","2   Предложить взятку %s (срабатывает в %d%% случаев)"
 POLICE_STOP_FLEE,"3   Drive off (a chase!)","3   Поїхати (погоня!)","3   Уехать (погоня!)"
 HUD_POLICE_PULL_OVER,"Police %s  Pull over: slow down and stop (%d s)","Поліція %s  Зупиніться: пригальмуйте й станьте (%d с)","Полиция %s  Остановитесь: притормозите и встаньте (%d с)"
-HUD_POLICE_CHASE,"Police %s  Chase! Out of their sight %d/%d s (faster in the smog)","Поліція %s  Погоня! Поза їхнім зором %d/%d с (у смогу швидше)","Полиция %s  Погоня! Вне их поля зрения %d/%d с (в смоге быстрее)"
+HUD_POLICE_CHASE,"Police %s  Chase! Out of their sight %d/%d s","Поліція %s  Погоня! Поза їхнім зором %d/%d с","Полиция %s  Погоня! Вне их поля зрения %d/%d с"
 HUD_POLICE_BUST,"Busted in  %s","Арешт  %s","Арест  %s"
 HUD_POLICE_JAIL,"Jail in  %s","В'язниця  %s","Тюрьма  %s"
 HUD_WARRANT,"Unpaid fines: %s (due at the next police stop)","Несплачені штрафи: %s (до сплати на наступній зупинці поліцією)","Неоплаченные штрафы: %s (к оплате при следующей остановке полицией)"

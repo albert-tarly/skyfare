@@ -60,6 +60,8 @@ func _ready() -> void:
 		return
 	var args := OS.get_cmdline_user_args()
 	_autopilot = "--autopilot" in args
+	if "--reel-chase" in args:   # the police chase reel (chase_reel.gd; tools/render_reel.ps1 -Chase)
+		add_child.call_deferred(preload("res://scripts/chase_reel.gd").new())
 	_perf = "--perf" in args
 	var spawn_y := World.HOME_PAD_Y + 1.5
 	for a in args:

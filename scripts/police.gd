@@ -35,6 +35,8 @@ const SMOG_SPEED := 40.0             # m/s: their top speed in the smog (the tax
 const SMOG_LOOK := 6.0               # m: how far ahead they see an obstacle in the smog
 const SMOG_DODGE := 0.5              # share of obstacles they get over in time (else: crash)
 const PULL_UP := 14.0                # m/s: climbing over an obstacle
+const FORMATION := [Vector3(-4.5, 3.0, 10.0), Vector3(4.5, 3.0, 10.0),
+	Vector3(-4.5, -2.5, 19.0), Vector3(4.5, -2.5, 19.0)]   # chase box behind the taxi (formation_slot)
 const WRECK_TIME := 6.0              # a crashed cruiser falls burning this long, then it's gone
 const TOP_Y := World.CEILING - 10.0
 const EDGE_Z := World.CITY_EDGE_Z - 12.0  # no patrols past the city's south edge
@@ -582,9 +584,14 @@ func _chase_move(c: Dictionary, delta: float, p: Vector3) -> void:
 	elif _seer.is_empty():
 		goal = _last_seen   # search where they saw you last
 	else:
-		var away := pos - p
-		away.y = 0.0
-		goal = p + (away.normalized() * 7.0 if away.length() > 0.1 else Vector3.ZERO)
+		goal = p + formation_slot(c)
+		# Keep the slot inside the taxi's street, or the grid route sends it round the block.
+		var sx := World.street_centre(p.x)
+		var sz := World.street_centre(p.z)
+		if absf(p.x - sx) < LANE:
+			goal.x = clampf(goal.x, sx - LANE + 1.0, sx + LANE - 1.0)
+		if absf(p.z - sz) < LANE:
+			goal.z = clampf(goal.z, sz - LANE + 1.0, sz + LANE - 1.0)
 	goal.y = clampf(goal.y, _floor_y(goal, true), TOP_Y)
 	if float(c.get("pull_up", 0.0)) > 0.0:   # getting over an obstacle in the smog first
 		c.pull_up = float(c.pull_up) - delta
@@ -618,6 +625,26 @@ func _chase_move(c: Dictionary, delta: float, p: Vector3) -> void:
 		node.rotation.y = lerp_angle(node.rotation.y, yaw, 1.0 - exp(-10.0 * delta))
 	elif heat <= 1:   # parked behind the taxi: face it
 		node.rotation.y = lerp_angle(node.rotation.y, car.rotation.y, 1.0 - exp(-4.0 * delta))
+
+
+## Chasers that have you in sight fly in a box behind the taxi: the 1st and 2nd at the upper corners
+## close behind (inside BUST_RANGE: they're the ones that bust you), the 3rd and 4th at the lower
+## corners further back. Offset from the taxi, along its flight direction.
+func formation_slot(c: Dictionary) -> Vector3:
+	var k := 0
+	for o in _cruisers:
+		if o == c:
+			break
+		if str(o.mode) == "chase":
+			k += 1
+	var head := Vector3(car.velocity.x, 0.0, car.velocity.z)
+	if head.length() < 5.0:
+		head = -car.global_transform.basis.z
+		head.y = 0.0
+	head = head.normalized() if head.length() > 0.1 else Vector3.FORWARD
+	var right := Vector3(-head.z, 0.0, head.x)
+	var slot: Vector3 = FORMATION[k % FORMATION.size()]   # x right, y up, z back
+	return right * slot.x + Vector3.UP * slot.y - head * slot.z
 
 
 ## In the smog a chaser sees SMOG_LOOK metres ahead. Something solid in the way: once per obstacle it

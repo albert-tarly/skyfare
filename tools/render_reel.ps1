@@ -1,17 +1,26 @@
-# Renders the ~1 minute gameplay reel (scripts/reel.gd) as a vertical 1080x1920 video with sound:
-#   powershell -File tools/render_reel.ps1 [out.avi]        (default export/reel/skyfare_reel.avi)
+# Renders a vertical 1080x1920 reel with sound, then converts it to .mp4 (tools/avi_to_mp4.ps1):
+#   powershell -File tools/render_reel.ps1 [-Out out.avi]          ~1 min gameplay reel (scripts/reel.gd),
+#                                                                    default export/reel/skyfare_reel.avi
+#   powershell -File tools/render_reel.ps1 -Chase [-Out out.avi]   1-minute rage + police chase reel (scripts/chase_reel.gd),
+#                                                                    default export/reel/skyfare_chase_reel.avi
 # A temporary override.cfg sets the portrait window size (--resolution is ignored; borderless, or
 # Windows squeezes a window taller than the screen); it is removed afterwards.
+param([string]$Out = "", [switch]$Chase)
 $g = "$env:LOCALAPPDATA\Microsoft\WinGet\Packages\GodotEngine.GodotEngine_Microsoft.Winget.Source_8wekyb3d8bbwe\Godot_v4.7.2-stable_win64_console.exe"
-$out = if ($args.Count -gt 0) { $args[0] } else { Join-Path (Get-Location) "export\reel\skyfare_reel.avi" }
-New-Item -ItemType Directory -Force (Split-Path $out) | Out-Null
+$name = if ($Chase) { "skyfare_chase_reel.avi" } else { "skyfare_reel.avi" }
+if (-not $Out) { $Out = Join-Path (Get-Location) "export\reel\$name" }
+New-Item -ItemType Directory -Force (Split-Path $Out) | Out-Null
 $cfg = Join-Path (Get-Location) "override.cfg"
 $text = "[display]`n`nwindow/size/viewport_width=1080`nwindow/size/viewport_height=1920`nwindow/size/borderless=true`n"
 [IO.File]::WriteAllText($cfg, $text)
+$flags = if ($Chase) { @("--new-game", "--auto-traits", "--reel-chase", "--lang=en") } else { @("--reel", "--lang=en") }
+$frames = if ($Chase) { 2100 } else { 4000 }
 try {
-    & $g --path . --write-movie $out --fixed-fps 30 --quit-after 4000 -- --reel --lang=en 2>&1 |
-        Select-String -Pattern "\[reel\]|SCRIPT ERROR|ERROR:"
+    & $g --path . --write-movie $Out --fixed-fps 30 --quit-after $frames -- @flags 2>&1 |
+        Select-String -Pattern "\[reel\]|\[police\]|SCRIPT ERROR|ERROR:"
 } finally {
     Remove-Item $cfg -ErrorAction SilentlyContinue
 }
-Write-Host "done: $out"
+Write-Host "done: $Out"
+# Also an .mp4 next to it (H.264 + AAC, the encoder built into Windows) for sharing.
+& powershell -NoProfile -File (Join-Path $PSScriptRoot "avi_to_mp4.ps1") $Out
