@@ -6,6 +6,8 @@ shader_type spatial;
 // (no shimmering).
 
 global uniform float city_night;
+global uniform float fog_now_density;  // atmosphere.gd: the current distance fog density
+uniform float window_haze = 1.6;       // how much faster than the fog the window glow fades
 
 uniform vec3 wall_color : source_color = vec3(0.4);
 uniform float roughness = 0.9;
@@ -52,9 +54,14 @@ void fragment() {
 		float h = hash(vec3(id + vec2(slot * 13.0, slot * 7.0), side));
 		float lit = step(h, lit_fraction * night);
 		vec3 tint = mix(window_warm, window_cool, hash(vec3(id.yx, side + 7.0)));
-		// Fade to the average when cells get smaller than a few pixels.
-		float far = smoothstep(0.25, 0.9, max(fwidth(cell.x), fwidth(cell.y)));
+		// Fade to the average when cells get smaller than a few pixels, or a few hundred metres away
+		// (air perspective: far windows blur into an even glow).
+		float dist = length(VERTEX);
+		float far = max(smoothstep(0.25, 0.9, max(fwidth(cell.x), fwidth(cell.y))), smoothstep(180.0, 650.0, dist));
 		float glow = mix(pane * lit, 0.36 * lit_fraction * night, far);
+		// The glow is far brighter than the haze, so the engine fog alone left it crisp: dim it with
+		// distance by the haze above the smog (capped: inside the smog the fog does the job).
+		glow *= exp(-dist * min(fog_now_density, 0.004) * window_haze);
 		EMISSION = tint * window_energy * glow;
 	}
 }

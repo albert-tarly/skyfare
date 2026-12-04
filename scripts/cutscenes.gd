@@ -4,6 +4,7 @@ extends Node3D
 ##   rides them on board (or off board) and the stairs slide back in.
 ## - Crash: the totalled taxi loses its lift and sinks slowly, burning, past a still camera; the scene
 ##   fades out and fades back in on the replacement car leaving the leasing depot garage.
+## - Station landing: G near a fuel / food / pod station glides the taxi onto the pad, serves it, takes off.
 ## - Leaving a garage: the car floats out of the garage and stops in front of it (game start, new car).
 ## - Coming home: the car turns in front of the home garage, backs in, and the screen fades out.
 ## - Custom: scenes someone else animates frame by frame with their own camera (the driver's room).
@@ -103,6 +104,19 @@ var _passenger_done := false
 var _times := {}
 var _cam_a: Vector3
 var _cam_b: Vector3
+var _glide := GLIDE                       # lining up takes longer from further out
+
+# Station landing (dock) scene
+var _dock_in := 2.0                       # gliding down onto the pad
+var _dock_end := 0.0
+var _dock_off: Transform3D                 # where it hovers after taking off
+var _dock_c1: Vector3                      # Bezier handles of the glide in
+var _dock_c2: Vector3
+var _serve: Callable                       # the station's service, if the player picks it
+var _served := false                       # touched down
+var _dock_can := true                      # the service is on offer (money, tank not full, ...)
+var _dock_choice := -1                     # -1 waiting on the pad, 0 flying on, 1 served
+var _prompt: Label                         # the choice on the pad, in the bottom bar
 
 # Crash scene
 var _vel := Vector3.ZERO
@@ -148,6 +162,14 @@ func _ready() -> void:
 	skip.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
 	skip.position = Vector2(-150, -34)
 	_bars[1].add_child(skip)
+	_prompt = Label.new()
+	_prompt.add_theme_font_size_override("font_size", 24)
+	_prompt.add_theme_color_override("font_color", Color(1.0, 0.92, 0.6))
+	_prompt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_prompt.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_prompt.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_prompt.visible = false
+	_bars[1].add_child(_prompt)
 
 
 # ---------------------------------------------------------------- stairs
@@ -159,6 +181,8 @@ func play_stairs(boarding: bool, spot: Vector3, side: Vector3, shirt: Color, ski
 		gate := {}) -> void:
 	_begin("stairs", done)
 	_boarding = boarding
+	_door_open = false   # a skipped scene can leave these mid-swing
+	_door_prev = 0.0
 	_passenger_done = false
 	_shirt = shirt
 	_skin = skin
@@ -227,7 +251,8 @@ func play_stairs(boarding: bool, spot: Vector3, side: Vector3, shirt: Color, ski
 
 	var walk := maxf(_path_length() / WALK_SPEED, 0.4)
 	var ride := _top.distance_to(_foot) / RIDE_SPEED
-	var t := GLIDE + EXTEND
+	_glide = clampf(car.global_position.distance_to(centre) / 7.0, GLIDE, 2.4)   # from further out: a longer glide
+	var t := _glide + EXTEND
 	# Getting in: walk out looking at the phone, ride up with a hand on the handrail, open the car
 	# door by its handle, turn 3/4 round (back to the seat, facing out and forward), step up and sit
 	# on the sill, duck and slide in sideways while swinging round to face forward, pulling the door
@@ -271,11 +296,11 @@ func play_stairs(boarding: bool, spot: Vector3, side: Vector3, shirt: Color, ski
 
 
 func _stairs_frame() -> void:
-	var g := _ease(clampf(_t / GLIDE, 0.0, 1.0))
+	var g := _ease(clampf(_t / _glide, 0.0, 1.0))
 	car.global_transform = _from.interpolate_with(_to, g)
 	var body: Node3D = car.call("body")
 	body.transform = body.transform.interpolate_with(Transform3D.IDENTITY, g)
-	var e := clampf((_t - GLIDE) / EXTEND, 0.0, 1.0) - clampf((_t - float(_times.retract)) / RETRACT, 0.0, 1.0)
+	var e := clampf((_t - _glide) / EXTEND, 0.0, 1.0) - clampf((_t - float(_times.retract)) / RETRACT, 0.0, 1.0)
 	_extend_stairs(_ease(clampf(e, 0.0, 1.0)))
 	_update_door()
 	if _boarding:
@@ -442,7 +467,9 @@ static func _holds() -> Dictionary:
 func _car_door(amount: float) -> void:
 	if _door:
 		TaxiDoors.open(_door, amount)
-		if not _door_open and amount > 0.001:
+		# Opening = swinging outwards past a few centimetres. (It used to be any amount above zero, so
+		# the last few frames of a closing swing set off open + slam over and over: the stuttering slam.)
+		if not _door_open and amount > 0.03 and amount > _door_prev:
 			_door_open = true
 			Sfx.play("fs/door_open", 5.0, randf_range(0.95, 1.05))
 		elif _door_open and amount < 0.12 and amount < _door_prev:
@@ -625,6 +652,105 @@ func _phase(phase_name: String, length: float) -> float:
 ## Turns from facing `from` to facing `to` (horizontal directions).
 func _turn(from: Vector3, to: Vector3, k: float) -> void:
 	_person.rotation.y = lerp_angle(atan2(-from.x, -from.z), atan2(-to.x, -to.z), k)
+
+
+# ---------------------------------------------------------------- station landing
+
+const DOCK_STAY := 1.6                    # on the pad: the pump runs, the meal is handed over, ...
+const DOCK_OUT := 1.4                     # lifting off and backing out in front of the pad
+
+## The taxi glides down onto a station's pad (`land`) and waits there for the player: G / Enter
+## runs `serve` (only if `can_serve`), W flies on without it. Then it lifts off to hover in front
+## of the pad (`off`). `pad`: centre of the pad's top (camera aim). `prompt`: the choice, shown
+## in the bottom bar once it's down.
+func play_dock(land: Transform3D, off: Transform3D, pad: Vector3, prompt: String, can_serve: bool,
+		serve: Callable) -> void:
+	_begin("dock", Callable())
+	_from = car.global_transform
+	_from.basis = _from.basis.orthonormalized()
+	_to = land
+	_dock_off = off
+	_serve = serve
+	_served = false
+	_dock_can = can_serve
+	_dock_choice = -1
+	_prompt.text = prompt
+	var a := _from.origin
+	var d := land.origin
+	var out := -land.basis.z                  # the pad's open side
+	var fwd := -_from.basis.z
+	var dist := a.distance_to(d)
+	_dock_in = clampf(dist / 14.0, 1.6, 3.6)
+	_dock_end = _dock_in + DOCK_STAY + DOCK_OUT
+	# Carry on the way it was flying for a bit, then come in over the open front and settle from above.
+	_dock_c1 = a + Vector3(fwd.x, 0, fwd.z).normalized() * minf(dist * 0.3, 14.0)
+	_dock_c2 = d + out * 5.0 + Vector3.UP * 6.0
+	# A camera out to the side of the open front, a little above the pad.
+	var side := out.cross(Vector3.UP)
+	_look = pad + Vector3.UP * 1.5
+	_place_cam(_free(pad + Vector3.UP * 3.0, pad + out * 13.0 + side * 11.0 + Vector3.UP * 6.0))
+
+
+func _dock_frame() -> void:
+	var xf: Transform3D
+	if _t < _dock_in:
+		var u := _ease(clampf(_t / _dock_in, 0.0, 1.0))
+		var w := 1.0 - u
+		var pos := _from.origin * (w * w * w) + _dock_c1 * (3.0 * w * w * u) + _dock_c2 * (3.0 * w * u * u) \
+			+ _to.origin * (u * u * u)
+		xf = Transform3D(_from.basis.slerp(_to.basis, _ease(clampf(_t / (_dock_in * 0.8), 0.0, 1.0))), pos)
+	elif _dock_choice < 0:
+		# Down on the pad: wait for the player's choice (time stands still here).
+		if not _served:
+			_served = true
+			Sfx.play(Sfx.variant("k/impactMetal_heavy_", 5), -16.0, 1.3)   # touchdown
+		_t = _dock_in
+		_prompt.visible = true
+		(_bars[1].get_child(0) as Label).visible = false   # "Enter: skip": here Enter means yes
+		xf = _idle_on_pad()
+		if _dock_can and (Input.is_action_just_pressed("use") or Input.is_action_just_pressed("confirm")):
+			_dock_choice = 1
+			_prompt.visible = false
+			if _serve.is_valid():
+				_serve.call()
+		elif Input.is_action_just_pressed("throttle") or (not _dock_can and Input.is_action_just_pressed("confirm")):
+			_dock_choice = 0
+			_prompt.visible = false
+			_t = _dock_in + DOCK_STAY   # straight off again
+	elif _t < _dock_in + DOCK_STAY:
+		xf = _idle_on_pad()   # the pump runs / the meal is handed over / lights out in the pod
+	else:
+		var u := _ease(clampf((_t - _dock_in - DOCK_STAY) / DOCK_OUT, 0.0, 1.0))
+		xf = _to.interpolate_with(_dock_off, u)
+		xf.origin.y += sin(PI * u) * 1.5                    # a little hop off the pad
+	car.global_transform = xf
+	var body: Node3D = car.call("body")
+	body.transform = body.transform.interpolate_with(Transform3D.IDENTITY, 0.1)
+	_look = _look.lerp(car.global_position, 0.06)
+	_place_cam(_cam.global_position)
+	if _t >= _dock_end:
+		car.call("place", _dock_off)
+		_end_scene()
+
+
+## Answers the station's choice from code (tests): true = use it, false = fly on.
+func dock_choose(use_it: bool) -> void:
+	if _kind != "dock" or _dock_choice >= 0 or _t < _dock_in:
+		return
+	_prompt.visible = false
+	if use_it and _dock_can:
+		_dock_choice = 1
+		if _serve.is_valid():
+			_serve.call()
+	else:
+		_dock_choice = 0
+		_t = _dock_in + DOCK_STAY
+
+
+func _idle_on_pad() -> Transform3D:
+	var xf := _to
+	xf.origin.y += sin(Time.get_ticks_msec() / 1000.0 * 3.0) * 0.04
+	return xf
 
 
 # ---------------------------------------------------------------- crash
@@ -933,11 +1059,12 @@ static func _soft_texture() -> Texture2D:
 func _begin(kind: String, done: Callable) -> void:
 	busy = true
 	_kind = kind
+	_prompt.visible = false
 	_t = 0.0
 	_done = done
 	state.paused = true
 	car.set("scripted", true)
-	car.velocity = Vector3.ZERO if kind == "stairs" else car.velocity
+	car.velocity = Vector3.ZERO if kind == "stairs" or kind == "dock" else car.velocity
 	if not _chaining:   # a scene following straight on keeps the overlays it already hid
 		_hidden_overlays.clear()
 		for o: Node in overlays:
@@ -949,9 +1076,11 @@ func _begin(kind: String, done: Callable) -> void:
 	_ui.visible = true
 	_fade.color.a = 0.0
 	(_bars[1].get_child(0) as Label).text = tr("CUT_SKIP")
+	(_bars[1].get_child(0) as Label).visible = true
 
 
 func _end_scene() -> void:
+	_prompt.visible = false
 	if _kind == "leave":
 		chase_cam.call("snap")   # it starts right behind the car out in the street
 	if _kind == "stairs":
@@ -999,6 +1128,13 @@ func _process(delta: float) -> void:
 			_t = ARRIVE_END
 		elif _kind == "custom":
 			_t = _length
+		elif _kind == "dock":
+			# Gliding in: straight down onto the pad (the choice waits for the next press).
+			# On the pad, Enter is the choice itself (_dock_frame). Afterwards: off at once.
+			if _t < _dock_in:
+				_t = _dock_in - 0.001
+			elif _dock_choice >= 0:
+				_t = _dock_end
 		elif _t < CRASH_SWAP_AT:
 			_t = CRASH_SWAP_AT
 		else:
@@ -1012,6 +1148,8 @@ func _process(delta: float) -> void:
 	match _kind:
 		"stairs":
 			_stairs_frame()
+		"dock":
+			_dock_frame()
 		"crash":
 			_crash_frame(delta)
 		"leave":

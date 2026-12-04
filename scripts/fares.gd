@@ -1,6 +1,6 @@
 extends Node3D
-## Ride-hailing loop: the Hailr app offers rides, you fly to the waiting passenger, hold still to
-## board, fly them to the destination, hold still to drop off, get paid + tip + star rating.
+## Ride-hailing loop: the Hailr app offers rides, you fly to the waiting passenger, slow down in the ring to
+## board, fly them to the destination, slow down to drop off, get paid + tip + star rating.
 ## Passenger patience drains with time and crashes (faster in a damaged car).
 ##
 ## Pickup / drop-off spots ("stops"):
@@ -15,8 +15,7 @@ enum Stage { NONE, TO_PICKUP, ON_BOARD }
 
 const ARRIVE_RADIUS := 9.0           # metres, horizontal
 const ARRIVE_HEIGHT := 6.0           # metres, vertical
-const ARRIVE_MAX_KMH := 25.0
-const HOLD_TIME := 1.0               # seconds to hold still to board / drop off
+const ARRIVE_MAX_KMH := 45.0         # slow enough inside the ring: the stairs cut-in glides the taxi in
 const PAD_OUT := 9.0                 # how far a wall pad sticks out of the wall
 const STOP_OUT := 5.0                # where the taxi hovers, measured from the wall
 const HOVER := 2.5                   # taxi hovers this far above the pad / roof
@@ -30,7 +29,6 @@ var stage := Stage.NONE
 var fare: Dictionary = {}
 var patience := 100.0
 var wait_left := 0.0
-var hold := 0.0
 var offer_timer := 0.0
 
 var needs: Node                     # rage/traits affect patience; rides affect rage
@@ -92,7 +90,7 @@ func _physics_process(delta: float) -> void:
 				Sfx.play("k/tick_002", -6.0 if wait_left < 6.0 else -10.0, 1.0)
 			if wait_left <= 0.0:
 				_cancelled()
-			elif _arrived(fare.pickup, delta):
+			elif _arrived(fare.pickup):
 				_stairs_scene(true)
 		Stage.ON_BOARD:
 			var dmg: float = car.get("damage")
@@ -102,7 +100,7 @@ func _physics_process(delta: float) -> void:
 			for mark in [50.0, 25.0]:   # the passenger gets fidgety: a nudge from the phone
 				if was >= mark and patience < mark:
 					Sfx.play("k/question_001", -8.0, 0.9 if mark < 30.0 else 1.0)
-			if _arrived(fare.dropoff, delta):
+			if _arrived(fare.dropoff):
 				_stairs_scene(false)
 
 
@@ -117,7 +115,6 @@ func accept(index: int) -> void:
 	offers.clear()
 	offers_changed.emit()
 	stage = Stage.TO_PICKUP
-	hold = 0.0
 	Sfx.play("k/confirmation_001", -6.0)
 	var to_pickup := _grid_distance(car.global_position, fare.pickup)
 	wait_left = to_pickup / 25.0 * 2.0 + Economy.PICKUP_WAIT_EXTRA
@@ -230,7 +227,9 @@ func _house_stop(cell: Vector2i) -> Dictionary:
 		return {}
 	var p: Dictionary = plots[_rng.randi() % plots.size()]
 	var n: Vector3 = p.front
-	var wall: Vector3 = (p.door as Vector3) + Vector3.UP * HOVER   # doorway at the taxi's height
+	# Doorway at the taxi's height. The passenger's feet and the stairs' foot go on top of the
+	# driveway / path slabs (up to SuburbGen.PATH_TOP), not on the lawn under them (ankle-deep).
+	var wall: Vector3 = (p.door as Vector3) + Vector3.UP * (HOVER + SuburbGen.PATH_TOP - SuburbGen.GROUND_TOP + 0.02)
 	var pos := wall + n * STOP_OUT
 	var c := Vector3(cell.x * World.BLOCK, pos.y, cell.y * World.BLOCK)
 	var road := c + n * (World.BLOCK / 2.0)                           # the road the house faces
@@ -330,22 +329,17 @@ func _reserve(stop: Dictionary) -> void:
 	zones.append(zone)
 
 
-func _arrived(point: Vector3, delta: float) -> bool:
+## Inside the ring and slow: the cut-in starts at once (there used to be a 1 s "hold still" bar)
+## and glides the taxi the rest of the way.
+func _arrived(point: Vector3) -> bool:
 	var p := car.global_position
-	var near := Vector2(p.x - point.x, p.z - point.z).length() < ARRIVE_RADIUS \
+	return Vector2(p.x - point.x, p.z - point.z).length() < ARRIVE_RADIUS \
 		and absf(p.y - point.y) < ARRIVE_HEIGHT \
 		and float(car.call("speed_kmh")) < ARRIVE_MAX_KMH
-	hold = hold + delta if near else 0.0
-	return hold >= HOLD_TIME
-
-
-func holding() -> float:
-	return clampf(hold / HOLD_TIME, 0.0, 1.0)
 
 
 ## Arrived at the pickup (`boarding`) or the drop-off: the stairs cut-in, then the ride goes on.
 func _stairs_scene(boarding: bool) -> void:
-	hold = 0.0
 	if not cutscenes:
 		if boarding:
 			_board()
@@ -383,7 +377,6 @@ func _roof_dir(stop: Dictionary) -> float:
 
 func _board() -> void:
 	stage = Stage.ON_BOARD
-	hold = 0.0
 	patience = 100.0
 	_test_timer = 0.0
 	car.call("set_passenger", true, fare.shirt, fare.skin)
@@ -440,7 +433,6 @@ func _finish() -> void:
 	car.call("set_passenger", false)
 	stage = Stage.NONE
 	fare = {}
-	hold = 0.0
 	if _marker:
 		_marker.queue_free()
 		_marker = null
@@ -562,7 +554,8 @@ func _show_marker(stop: Dictionary, color: Color, with_person: bool) -> void:
 			hover_pad.material = _unshaded(Color(0.3, 0.3, 0.35))
 			var hp := MeshInstance3D.new()
 			hp.mesh = hover_pad
-			hp.position = Vector3(ARRIVE_RADIUS + 3.0, -HOVER, 0)
+			# Its top at the passenger's feet (_person_spot), not its middle (they stood ankle-deep in it).
+			hp.position = Vector3(ARRIVE_RADIUS + 3.0, -HOVER - hover_pad.height / 2.0, 0)
 			_marker.add_child(hp)
 
 	# Buildings get a doorway with a sliding door: the passenger comes out of it (or goes in) in the

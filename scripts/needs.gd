@@ -6,7 +6,11 @@ extends Node
 ## extra. Fatigue makes the controls lag, wobble and black out. Hunger speeds up fatigue and rage.
 ## Rage makes passengers impatient and the car twitchy; at 100 you punch the dashboard.
 
-const STRENGTHS := ["IRON_STOMACH", "NIGHT_OWL", "SMOOTH_TALKER", "FUEL_MISER"]
+const DOCK_RANGE := 22.0             # metres from a station's pad centre where flying up lands you on it
+const DOCK_MAX_KMH := 60.0           # ...if you're no faster than this (flying past at speed doesn't)
+const DOCK_REARM := 45.0             # a station you left lands you again only after you've been this far away
+const DOCK_HINT_RANGE := 90.0        # the HUD says how to land at a station this close
+const STRENGTHS :=["IRON_STOMACH", "NIGHT_OWL", "SMOOTH_TALKER", "FUEL_MISER"]
 const FLAWS := ["SHORT_FUSE", "HEAVY_FOOT", "INSOMNIAC", "BIG_APPETITE"]
 
 var car: CharacterBody3D
@@ -23,6 +27,7 @@ var flaw := ""
 var at_home := false                 # in the driver's room (home.gd does the actions there)
 
 var _prev_y := 0.0
+var _left_station := {}               # the station last landed at (see _station_near)
 var _out_of_fuel_said := false
 var _in_crown := false
 var _refuel_units := 0.0
@@ -201,8 +206,7 @@ func _stations(delta: float, p: Vector3, speed: float) -> void:
 
 ## The station under the taxi if it hovers over its pad (within 8 m above it).
 func _station_here(p: Vector3) -> Dictionary:
-	var c := Stations.intersection_of(p)
-	var st := Stations.at(c.x, c.y)
+	var st := Stations.near(p, Stations.PAD_SIZE)
 	if st.is_empty():
 		return {}
 	var sp: Vector3 = st.pos
@@ -210,6 +214,106 @@ func _station_here(p: Vector3) -> Dictionary:
 	if absf(p.x - sp.x) < half and absf(p.z - sp.z) < half and p.y > sp.y and p.y < sp.y + 8.0:
 		return st
 	return {}
+
+
+## A station near enough that flying up to it lands you on it, or {}: slow enough, not from
+## below the pad or from behind a wall ledge, and not the one you just left (until you've flown
+## DOCK_REARM metres away from it).
+func _station_near(p: Vector3) -> Dictionary:
+	if not _left_station.is_empty():
+		if p.distance_to(_left_station.pos) < DOCK_REARM:
+			return {}
+		_left_station = {}
+	var st := Stations.near(p, DOCK_RANGE)
+	if st.is_empty() or float(car.call("speed_kmh")) > DOCK_MAX_KMH:
+		return {}
+	var sp: Vector3 = st.pos
+	if p.y < sp.y - 2.0:
+		return {}
+	if st.kind == "wall" and (p - sp).dot(Stations.front_dir(st)) < -Stations.PAD_SIZE / 2.0:
+		return {}
+	return st
+
+
+## Flying up to a station: the taxi lands on the pad in a cut-in, and there you choose to use it
+## (G / Enter) or fly on (W); then it takes off again.
+func _dock(st: Dictionary) -> void:
+	if st.is_empty():
+		return
+	_left_station = st   # whatever you pick, it won't grab you again until you've flown off
+	var offer := _offer(st)
+	if not cutscenes:
+		if offer.can:
+			_serve(st)
+		return
+	var keys := tr("DOCK_KEYS_DO") + " · " + tr("DOCK_KEYS_LEAVE") if offer.can else tr("DOCK_KEYS_LEAVE")
+	var prompt := "%s — %s\n%s" % [offer.title, offer.text, keys]
+	cutscenes.call("play_dock", Stations.landing_xf(st), Stations.takeoff_xf(st), (st.pos as Vector3),
+		prompt, offer.can, _serve.bind(st))
+	if _test:   # --test-needs: say yes once it's down
+		get_tree().create_timer(5.0).timeout.connect(func() -> void: cutscenes.call("dock_choose", true))
+
+
+## What a station offers right now: {title, text, can (false: only "fly on")}.
+func _offer(st: Dictionary) -> Dictionary:
+	var title := ""
+	var text := ""
+	var can := true
+	match int(st.type):
+		Stations.Type.FUEL:
+			title = tr("SIGN_FUEL")
+			var units := minf(Economy.FUEL_TANK - fuel, maxf(state.money, 0.0) / Economy.FUEL_PRICE)
+			if fuel >= Economy.FUEL_TANK - 0.5:
+				text = tr("MSG_TANK_FULL")
+				can = false
+			elif units < 0.5:
+				text = tr("MSG_NO_MONEY")
+				can = false
+			else:
+				text = tr("DOCK_FUEL") % [int(units), Economy.money(units * Economy.FUEL_PRICE)]
+		Stations.Type.FOOD:
+			title = StopNames.name_text(st.name_data)
+			var price := Stations.meal_price(float((st.pos as Vector3).y))
+			if state.money < price:
+				text = tr("MSG_NO_MONEY")
+				can = false
+			else:
+				text = tr("DOCK_FOOD") % Economy.money(price)
+		Stations.Type.POD:
+			title = tr("SIGN_PODS")
+			if int(fares.get("stage")) != 0:
+				text = tr("MSG_NO_SLEEP_RIDE")
+				can = false
+			elif state.money < Economy.POD_PRICE:
+				text = tr("MSG_NO_MONEY")
+				can = false
+			else:
+				text = tr("DOCK_POD") % [Economy.SLEEP_HOURS, Economy.money(Economy.POD_PRICE)]
+	return {"title": title, "text": text, "can": can}
+
+
+## What a station does once the taxi is down on its pad.
+func _serve(st: Dictionary) -> void:
+	match int(st.type):
+		Stations.Type.FUEL:
+			var units := Economy.FUEL_TANK - fuel
+			var cost := minf(units * Economy.FUEL_PRICE, maxf(state.money, 0.0))
+			units = cost / Economy.FUEL_PRICE
+			if units < 0.5:
+				state.say(tr("MSG_NO_MONEY"))
+				return
+			state.spend(cost)
+			fuel += units
+			Sfx.play("fs/fuel_pump", -4.0, 1.0, "Effects", 7.0, 2.5)
+			state.advance_minutes(units / Economy.REFUEL_RATE * Economy.GAME_MINUTES_PER_SECOND)
+			state.say(tr("MSG_REFUELED") % [int(units), Economy.money(cost)])
+			state.save_game()
+		Stations.Type.FOOD:
+			_eat(st)
+		Stations.Type.POD:
+			if state.spend(Economy.POD_PRICE):
+				_blink = 1.5
+				sleep_full()
 
 
 func _on_station(p: Vector3, type: int) -> bool:
@@ -222,8 +326,10 @@ func _actions(_speed: float) -> void:
 		return
 	var p := car.global_position
 	var slow := float(car.call("speed_kmh")) < 15.0
-	if Input.is_action_just_pressed("use") and slow and _on_station(p, Stations.Type.FOOD):
-		_eat(_station_here(p))
+	if not car.call("is_at_garage") and not car.get("scripted"):
+		var st := _station_near(p)
+		if not st.is_empty():
+			_dock(st)
 	if Input.is_action_just_pressed("sleep") and slow:
 		_sleep()
 	if Input.is_action_just_pressed("tow") and fuel <= 0.0:
@@ -411,7 +517,7 @@ func hints() -> Array[String]:
 	if at_home:
 		return out   # the room shows its own choices
 	var p := car.global_position
-	var st := _station_here(p)
+	var st := Stations.near(p, DOCK_HINT_RANGE)
 	if fuel <= 0.0:
 		out.append(tr("HINT_OUT_OF_FUEL") % Economy.money(Economy.TOW_FEE))
 	if car.call("is_at_garage"):
@@ -421,7 +527,7 @@ func hints() -> Array[String]:
 			Stations.Type.FUEL:
 				out.append(tr("HINT_FUEL") % Economy.money(Economy.FUEL_PRICE * 10.0))
 			Stations.Type.FOOD:
-				out.append(tr("HINT_FOOD") % [StopNames.name_text(st.name_data), Economy.money(Stations.meal_price(p.y))])
+				out.append(tr("HINT_FOOD") % [StopNames.name_text(st.name_data), Economy.money(Stations.meal_price(float((st.pos as Vector3).y)))])
 			Stations.Type.POD:
 				out.append(tr("HINT_POD") % Economy.money(Economy.POD_PRICE))
 	if fuel < 25.0 and fuel > 0.0:
@@ -462,15 +568,18 @@ func _run_test(delta: float) -> void:
 		1:
 			fuel = 40.0
 			var st := Stations.nearest(Stations.Type.FUEL, p)
-			_park(st.pos + Vector3(0, 3, 0))
-			_log("parked on a fuel pump at floor %d (fuel set to 40)" % World.floor_at(st.pos.y))
+			var xf := Stations.takeoff_xf(st)
+			_park(xf.origin - xf.basis.z * 2.0)   # in the street in front of the pad, then G
+			_log("next to a %s fuel station at floor %d (fuel set to 40)" % [st.kind, World.floor_at(st.pos.y)])
+			_dock(_station_near(car.global_position))
 		2:
 			_log("after refuelling")
 		3:
 			hunger = 80.0
 			var st2 := Stations.nearest(Stations.Type.FOOD, p)
-			_park(st2.pos + Vector3(0, 3, 0))
-			_eat(st2)
+			var xf2 := Stations.takeoff_xf(st2)
+			_park(xf2.origin)
+			_dock(_station_near(car.global_position))
 		4:
 			_log("after eating")
 		5:

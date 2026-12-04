@@ -96,7 +96,7 @@ func _build(st: Dictionary) -> Node3D:
 	root.position = st.pos
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash(Vector2i(int(st.ix), int(st.iz))) ^ 5151
-	root.rotation.y = PI / 2.0 * (rng.randi() % 4)
+	root.rotation.y = float(st.yaw)   # local +Z = the back (the wall, for wall ledges)
 	var color: Color = _colors[int(st.type)]
 
 	var body := StaticBody3D.new()
@@ -109,6 +109,8 @@ func _build(st: Dictionary) -> Node3D:
 	# Landing markings on the open front half.
 	_box(root, Vector3(6.0, 0.02, 0.25), Vector3(0, 0.01, -1.0), _glow(color))
 	_box(root, Vector3(6.0, 0.02, 0.25), Vector3(0, 0.01, -7.0), _glow(color))
+	if st.kind == "wall":
+		_ledge(root, body)
 
 	var sign_at: Vector3
 	match int(st.type):
@@ -274,6 +276,20 @@ func _pods(root: Node3D, body: StaticBody3D, color: Color, rng: RandomNumberGene
 	# Roof edge strip.
 	_box(root, Vector3(w_size.x + 0.1, 0.25, 0.1), Vector3(0, w_size.y - 0.15, front - 0.05), _glow(color))
 	return Vector3(0, w_size.y + 0.6, w_at.z)
+
+
+## Wall ledge: a deep steel beam under the pad along the wall and two slanted struts from under
+## the pad's front corners down to the wall, so it reads as bolted to the tower.
+func _ledge(root: Node3D, body: StaticBody3D) -> void:
+	_box(root, Vector3(Stations.PAD_SIZE, 2.4, 1.2), Vector3(0, -2.2, HALF - 0.6), _metal, false)
+	_solid(body, Vector3(Stations.PAD_SIZE, 2.4, 1.2), Vector3(0, -2.2, HALF - 0.6))
+	for sx in [-1.0, 1.0]:
+		var top := Vector3(sx * (HALF - 1.0), -1.0, -HALF + 1.5)
+		var foot := Vector3(sx * (HALF - 1.0), -11.0, HALF)
+		var seg := foot - top
+		var mi := _box(root, Vector3(0.6, 0.6, seg.length()), (top + foot) / 2.0, _metal, false)
+		mi.basis = Basis.looking_at(seg, Vector3.UP)
+		_box(root, Vector3(0.12, 0.12, seg.length()), (top + foot) / 2.0 + Vector3(0, 0.36, 0), _glow(Color(1.0, 0.85, 0.2)), true).basis = Basis.looking_at(seg, Vector3.UP)
 
 
 ## Details (everything but the pad, its glowing edge and the beacon) drop out past DETAIL_RANGE.

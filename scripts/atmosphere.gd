@@ -41,6 +41,9 @@ var _bank: CloudWall                       # billowing smog bank along the city'
 var _stormy := 0.0                         # 0 inland .. 1 out over the sea (haze turns storm-grey)
 
 const STORM_HAZE := Color(0.42, 0.44, 0.48)
+const AIR_HAZE := Color(0.5, 0.62, 0.82)        # air perspective above the smog: blue-grey distance haze
+const AIR_DENSITY := 0.0017                     # haze density above the smog (was 0.0012: towers looked too crisp)
+const AIR_AERIAL := 0.55                        # how much far towers take the sky's colour
 const STORM_SKY_TOP := 1200.0              # the storm's height in the sky (sets how tall it looks from afar)
 
 
@@ -172,8 +175,11 @@ func _update(y: float, hour: float, smog := 1.0) -> void:
 
 	# Clean air out on the coast: much thinner haze than above the city, so the storm and the
 	# smog bank stand out from far away.
-	_env.fog_density = lerpf(0.11, 0.0012, t) * lerpf(0.4, 1.0, smog)
+	_env.fog_density = lerpf(0.11, AIR_DENSITY, t) * lerpf(0.4, 1.0, smog)
 	_env.fog_sky_affect = lerpf(1.0, 0.25, t)
+	# Air perspective above the smog: far towers fade into the colour of the sky behind them
+	# (the engine's aerial perspective), plus the cool blue haze below. None inside the smog.
+	_env.fog_aerial_perspective = AIR_AERIAL * t * t
 	# The fog floor seen from above belongs to the city: none over the suburbs (the bank shows the
 	# city's smog from there).
 	_env.fog_height_density = lerpf(0.0, 0.06, t) * smog
@@ -182,7 +188,9 @@ func _update(y: float, hour: float, smog := 1.0) -> void:
 		_env.fog_height_density = 0.0
 	if _sun.visible == indoor:
 		_sun.visible = not indoor   # walls don't block a light without shadows: no sun indoors
-	var smog_light := SMOG_DEEP_COLOR.lerp(SMOG_COLOR, t) * lerpf(0.18, 1.0, daylight)
+	# Inside the smog: brown. Rising out of it the haze turns a cool, sky-tinted blue.
+	var air := AIR_HAZE.lerp(_horizon, 0.2)
+	var smog_light := SMOG_DEEP_COLOR.lerp(SMOG_COLOR, t).lerp(air, t * t) * lerpf(0.18, 1.0, daylight)
 	# Out of the city the haze takes the horizon colour, toned down (a softer pink haze).
 	var clear_haze := _horizon.lerp(Color(0.62, 0.6, 0.62) * lerpf(0.2, 1.0, daylight), 0.45)
 	# Near the sea the haze turns storm-grey: no pink glow over the water in front of the storm.

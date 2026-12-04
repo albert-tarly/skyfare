@@ -144,9 +144,6 @@ func _ride_text() -> String:
 		var nav: String = navigator.call("hint")
 		if nav != "":
 			text += "\n" + tr("NAV_NEXT") + " " + nav
-	var h: float = fares.call("holding")
-	if h > 0.0:
-		text += "\n" + tr("RIDE_HOLD") + " " + "■".repeat(int(h * 10.0))
 	return text
 
 

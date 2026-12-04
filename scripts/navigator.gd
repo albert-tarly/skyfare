@@ -13,7 +13,11 @@ const CHEVRON_SPEED := 14.0          # m/s they flow towards the target
 const MAX_CHEVRONS := 160
 const COLOR := Color(1.0, 0.85, 0.2)
 const HOME_COLOR := Color(1.0, 0.6, 0.2)
-const HOME_FRONT_X := World.HOME_GARAGE_HALF_LEN + 7.5   # the route ends in the street in front of the garage mouth
+const CRUISE_Y := World.SMOG_TOP + 90.0     # city <-> suburbs trips cross the city edge at least this high (Lanes)
+const IN_STREET := 13.0                   # metres from a street's centre line that count as "in that street"
+const TURN_BACK_COST := 120.0             # metres: what turning round is worth when picking the way
+const KEEP_BONUS := 30.0                  # metres: keep the way already shown unless another beats it by this
+const HOME_FRONT_X :=World.HOME_GARAGE_HALF_LEN + 7.5   # the route ends in the street in front of the garage mouth
 
 var car: Node3D
 var fares: Node
@@ -27,6 +31,7 @@ var _guide: MeshInstance3D
 var _line_mat: StandardMaterial3D
 var _timer := 0.0
 var _phase := 0.0
+var _last_entry := Vector3.INF            # the intersection the shown route starts from
 
 
 func _ready() -> void:
@@ -146,25 +151,110 @@ func home_text() -> String:
 	return text
 
 
-## Route along the grid: taxi -> nearest intersection -> corner -> street in front of the target -> target.
+## Route along the street grid. Of the intersections at either end of the street the taxi is in,
+## it takes the one giving the shortest trip (turning back costs extra, and the last choice is
+## kept unless another is clearly better), so it doesn't say "turn around" for a closer corner
+## behind you when the way on is ahead.
 func _plan(p: Vector3, info: Dictionary) -> Array[Vector3]:
+	var best: Array[Vector3] = []
+	var best_cost := INF
+	var fwd3 := -car.global_transform.basis.z
+	var fwd := Vector3(fwd3.x, 0, fwd3.z).normalized()
+	for b in _entry_points(p):
+		var pts := _plan_from(p, b, info)
+		var cost := _length(pts)
+		var leg := Vector3(b.x - p.x, 0, b.z - p.z)
+		if leg.length() > 6.0 and leg.normalized().dot(fwd) < -0.3:
+			cost += TURN_BACK_COST
+		if _last_entry.is_finite() and Vector2(b.x - _last_entry.x, b.z - _last_entry.z).length() < 1.0:
+			cost -= KEEP_BONUS
+		if cost < best_cost:
+			best_cost = cost
+			best = pts
+	_last_entry = best[1] if best.size() > 1 else Vector3.INF
+	return best
+
+
+## Intersections the route may start from: both ends of the street the taxi is in (both streets
+## when it's at an intersection), else simply the nearest one.
+func _entry_points(p: Vector3) -> Array[Vector3]:
+	var sx := World.street_centre(p.x)
+	var sz := World.street_centre(p.z)
+	var out: Array[Vector3] = []
+	var half := World.BLOCK / 2.0
+	if absf(p.z - sz) < IN_STREET:    # in an east-west street
+		var x0 := floorf((p.x - half) / World.BLOCK) * World.BLOCK + half
+		out.append(Vector3(x0, p.y, sz))
+		out.append(Vector3(x0 + World.BLOCK, p.y, sz))
+	if absf(p.x - sx) < IN_STREET:    # in a north-south avenue
+		var z0 := floorf((p.z - half) / World.BLOCK) * World.BLOCK + half
+		out.append(Vector3(sx, p.y, z0))
+		out.append(Vector3(sx, p.y, z0 + World.BLOCK))
+	if out.is_empty():
+		out.append(Vector3(sx, p.y, sz))
+	return out
+
+
+## Route from the taxi `p` through the intersection `b`.
+## City <-> suburbs: through the Lanes (climb at the start, cross the city edge at cruising height,
+## glide down over the open suburbs), not along the bottom of the smog and the rubble.
+func _plan_from(p: Vector3, b: Vector3, info: Dictionary) -> Array[Vector3]:
 	var t: Vector3 = info.pos
-	var approach: Vector3 = info.approach
-	var b := Vector3(World.street_centre(p.x), p.y, World.street_centre(p.z))
+	var ap: Vector3 = info.approach
 	var pts: Array[Vector3] = [p, b]
+	var out_p := p.z > World.CITY_EDGE_Z
+	var out_t := t.z > World.CITY_EDGE_Z
+	if out_t and not out_p:
+		var cruise := maxf(CRUISE_Y, p.y)
+		var x := ap.x if info.ns else World.street_centre(t.x)   # the avenue that runs out to it
+		pts.append(Vector3(b.x, cruise, b.z))                    # climb out of the smog first
+		pts.append(Vector3(x, cruise, b.z))
+		pts.append(Vector3(x, cruise, World.CITY_EDGE_Z))       # out past the last towers
+		pts.append(Vector3(x, t.y + 25.0, ap.z))                 # glide down over the suburbs
+		pts.append(Vector3(x, t.y, ap.z))
+		pts.append(ap)
+		pts.append(t)
+		return _dedup(pts)
+	var from := b
+	var hold := t.y                       # height of the legs along the streets
+	if out_p and not out_t:
+		# From the suburbs: climb on the way north, enter the city at cruising height and stay up
+		# in the Lanes until over the stop's street.
+		from = Vector3(b.x, maxf(CRUISE_Y, t.y), World.CITY_EDGE_Z)
+		hold = from.y
+		pts.append(from)
 	if info.kind == "roof":
-		pts.append(Vector3(approach.x, t.y + 15.0, approach.z))   # come in from above the roof
-	else:
-		var corner := Vector3(approach.x, t.y, b.z) if info.ns else Vector3(b.x, t.y, approach.z)
+		# Along the streets to the corner of the tower, then in over its roof.
+		var c: Vector3 = info.get("centre", t)
+		var top := t.y + 15.0
+		var corner := Vector3(c.x + signf(from.x - c.x + 0.01) * World.BLOCK / 2.0, top,
+			c.z + signf(from.z - c.z + 0.01) * World.BLOCK / 2.0)
+		pts.append(Vector3(corner.x, top, from.z))
 		pts.append(corner)
-		pts.append(approach)
+		pts.append(Vector3(t.x, top, t.z))
+	else:
+		var turn := Vector3(ap.x, hold, from.z) if info.ns else Vector3(from.x, hold, ap.z)
+		pts.append(turn)
+		pts.append(Vector3(ap.x, hold, ap.z))   # (same as `ap` unless holding height: then straight down)
+		pts.append(ap)
 	pts.append(t)
-	# Drop zero-length legs.
+	return _dedup(pts)
+
+
+## Drops zero-length legs.
+static func _dedup(pts: Array[Vector3]) -> Array[Vector3]:
 	var out: Array[Vector3] = [pts[0]]
 	for i in range(1, pts.size()):
 		if pts[i].distance_to(out[-1]) > 1.0:
 			out.append(pts[i])
 	return out
+
+
+static func _length(pts: Array[Vector3]) -> float:
+	var total := 0.0
+	for i in pts.size() - 1:
+		total += pts[i].distance_to(pts[i + 1])
+	return total
 
 
 func _build_line() -> void:

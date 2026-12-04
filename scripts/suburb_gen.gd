@@ -16,6 +16,7 @@ const ROAD := 5.0                         # road width owned by each cell, per e
 const WALK := 2.0                         # sidewalk inside the road
 const INNER := World.BLOCK / 2.0 - ROAD - WALK   # 28: half size of the plot area
 const GROUND_TOP := 0.3                   # lawn surface height
+const PATH_TOP := GROUND_TOP + 0.06       # top of the driveway slab in front of the door
 const FLOOR_H := 3.3
 const PAD_OUT := 8.0                      # taxi stop: this far out from the front door, over the driveway
 const BEACH_SLOPE := 60.0                 # sand runs down from SEA_Z - this to SEA_Z + this
@@ -87,6 +88,8 @@ static func _pbox(data: CityGen.CellData, p: Dictionary, local: Vector3, size: V
 	var f: Vector3 = p.front
 	var b := Basis(r, Vector3.UP, f)
 	var origin: Vector3 = p.centre
+	origin.y = 0.0   # `local` heights already count from 0 (they add GROUND_TOP themselves): the plot
+	                 # centre sits on the lawn, so using it as is lifted every house part 0.3 m too high
 	data.box(Transform3D(b, origin + r * local.x + Vector3.UP * local.y + f * local.z), size, key, solid)
 
 
@@ -147,7 +150,7 @@ static func _house(data: CityGen.CellData, p: Dictionary) -> void:
 	# Not solid: it would block the taxi stop right in front of the door (Fares._is_clear).
 	_pbox(data, p, Vector3(dx, GROUND_TOP + 2.9, dz + 1.0), Vector3(3.0, 0.2, 2.0), "trim", false)
 	var drive_len := hf + WALK - dz
-	_pbox(data, p, Vector3(dx, GROUND_TOP + 0.03, dz + drive_len / 2.0), Vector3(4.5, 0.06, drive_len), "drive", false)
+	_pbox(data, p, Vector3(dx, (GROUND_TOP + PATH_TOP) / 2.0, dz + drive_len / 2.0), Vector3(4.5, PATH_TOP - GROUND_TOP, drive_len), "drive", false)
 	# Pool: beside the driveway on the far side of the front yard, or behind a big house.
 	if p.pool:
 		var back_gap := z0 - d / 2.0 + hf   # space behind the house
@@ -186,6 +189,7 @@ static func _garden(data: CityGen.CellData, p: Dictionary, rng: RandomNumberGene
 	var hf: float = p.hf
 	var hr: float = p.hr
 	var origin: Vector3 = p.centre
+	origin.y = 0.0   # palms add GROUND_TOP themselves (see _pbox)
 	var r: Vector3 = p.right
 	var f: Vector3 = p.front
 	var door: Vector3 = p.door
