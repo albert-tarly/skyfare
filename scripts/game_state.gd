@@ -3,10 +3,15 @@ extends Node
 ## Money, clock, daily lease, driver rating, win/lose and save/load (into the Career slot).
 ## Test flags: --new-game, --fast-clock=<multiplier>, --lang=en|uk|ru
 
-signal message(text: String)
+## A message for the player. `level`: "feed" (routine, small, top-left), "good" / "warn" / "danger"
+## (a banner, top centre). `id`: the same id twice refreshes one banner instead of stacking two.
+signal message(text: String, level: String, id: String)
 signal game_over(title: String, text: String)
+signal booked(entry: Dictionary)     # a new line in the bank statement (the phone's Bank screen)
 
 const LOCALES := ["en", "uk", "ru"]
+const LEDGER_SIZE := 60              # bank statement lines kept (and saved)
+const LEDGER_MERGE_MINUTES := 20.0   # the same small charge again this soon adds to the last line (pump, toll)
 
 var car: Node
 var needs: Node                      # set by main; saved with the game
@@ -20,6 +25,9 @@ var total_minutes := 0.0             # in-game minutes since day 1, 06:00
 var strikes := 0                     # missed lease payments in a row
 var ratings: Array[float] = []
 var rides := 0
+## The bank statement, newest last: {m: game minute, a: amount (+ in, - out), k: CSV key of what it was,
+## b: balance after, d: debt added (a totalled car: no money moves, the debt grows)}.
+var ledger: Array[Dictionary] = []
 var over := false
 var time_scale := 1.0
 var locale := "en"
@@ -69,7 +77,7 @@ func advance_minutes(minutes: float) -> void:
 		if over:
 			return
 		if d == 8:
-			say(tr("MSG_WEEK"))
+			say(tr("MSG_WEEK"), "good")
 	if day() > before:
 		save_game()
 
@@ -96,17 +104,56 @@ func rating() -> float:
 	return sum / ratings.size()
 
 
-func earn(amount: float) -> void:
+## Money in. `what`: a BANK_* key for the statement.
+func earn(amount: float, what := "BANK_OTHER") -> void:
 	money += amount
+	book(amount, what)
 	if money - debt >= Economy.GOAL:
 		_end(tr("END_WIN_TITLE"), tr("END_WIN_TEXT") % [Economy.money(money), day()])
 
 
-func spend(amount: float) -> bool:
+## Money out, only if there's enough.
+func spend(amount: float, what := "BANK_OTHER") -> bool:
 	if money < amount:
 		return false
 	money -= amount
+	book(-amount, what)
 	return true
+
+
+## Money out whether or not there's enough (fines, fees, the lease): the balance may go negative.
+func charge(amount: float, what: String) -> void:
+	money -= amount
+	book(-amount, what)
+
+
+## Writes a statement line (the money has already moved). Tiny repeated charges of the same kind
+## (the garage pump, the Crown toll per frame) add up into one line.
+func book(amount: float, what: String, debt_added := 0.0) -> void:
+	if absf(amount) < 0.005 and debt_added == 0.0:
+		return
+	if not ledger.is_empty():
+		var last: Dictionary = ledger[-1]
+		if str(last.k) == what and what in ["BANK_FUEL", "BANK_TOLL"] \
+				and total_minutes - float(last.m) < LEDGER_MERGE_MINUTES:
+			last.a = float(last.a) + amount
+			last.b = money
+			last.m = total_minutes
+			return
+	var e := {"m": total_minutes, "a": amount, "k": what, "b": money}
+	if debt_added != 0.0:
+		e.d = debt_added
+	ledger.append(e)
+	while ledger.size() > LEDGER_SIZE:
+		ledger.pop_front()
+	booked.emit(e)
+
+
+## "Day 3 14:05" for a statement line.
+static func when_text(minutes: float) -> String:
+	var d := int(minutes / 1440.0) + 1
+	var m := int(fmod(minutes / 60.0 + Economy.DAY_START_HOUR, 24.0) * 60.0)
+	return TranslationServer.translate("BANK_WHEN") % [d, m / 60, m % 60]
 
 
 func add_rating(stars: float) -> void:
@@ -118,9 +165,9 @@ func add_rating(stars: float) -> void:
 		_end(tr("END_FIRED_TITLE"), tr("END_FIRED_RATING") % Economy.RATING_FIRE_BELOW)
 
 
-func say(text: String) -> void:
+func say(text: String, level := "feed", id := "") -> void:
 	print("[game] ", text)
-	message.emit(text)
+	message.emit(text, level, id)
 
 
 ## The computer's language if the game has it (e.g. "uk_UA" -> "uk"), otherwise English.
@@ -134,16 +181,18 @@ func _charge_lease(for_day := -1) -> void:
 	var instalment := minf(debt, Economy.DEBT_INSTALMENT)   # a totalled car is paid off bit by bit
 	debt -= instalment
 	var due := Economy.LEASE + instalment
-	money -= due
+	charge(Economy.LEASE, "BANK_LEASE")
+	if instalment > 0.0:
+		charge(instalment, "BANK_DEBT_PAY")
 	if money < 0.0:
 		strikes += 1
 		Sfx.play("k/error_003", -2.0, 0.7)
-		say(tr("MSG_LEASE_MISSED") % [d, strikes, Economy.MAX_STRIKES])
+		say(tr("MSG_LEASE_MISSED") % [d, strikes, Economy.MAX_STRIKES], "danger")
 		if strikes >= Economy.MAX_STRIKES:
 			_end(tr("END_FIRED_TITLE"), tr("END_FIRED_LEASE"))
 	else:
 		strikes = 0
-		say(tr("MSG_LEASE_PAID") % [d, Economy.money(due)])
+		say(tr("MSG_LEASE_PAID") % [d, Economy.money(due)], "good")
 
 
 ## The career ends some other way (e.g. jail, police.gd).
@@ -179,6 +228,7 @@ func _write_save(extra: Dictionary) -> void:
 		"strikes": strikes,
 		"ratings": ratings,
 		"rides": rides,
+		"ledger": ledger,
 		"damage": car.get("damage") if car else 0.0,
 		"sonar": car.get("sonar_health") if car else 100.0,
 		"plate": car.get("plate") if car else "",
@@ -210,6 +260,10 @@ func load_game() -> bool:
 	ratings.clear()
 	for r in d.get("ratings", []):
 		ratings.append(float(r))
+	ledger.clear()
+	for e in d.get("ledger", []):
+		if e is Dictionary:
+			ledger.append(e)
 	if car:
 		car.set("damage", float(d.get("damage", 0.0)))
 		car.set("sonar_health", float(d.get("sonar", 100.0)))

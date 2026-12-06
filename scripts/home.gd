@@ -446,7 +446,7 @@ func _play_repair(cost: float) -> void:
 			if fx:
 				fx.call("sparks", to_global(_weld.position), Vector3(0, 0.3, -1).normalized(), 18),
 		2.9, func() -> void:
-			if state.spend(cost):
+			if state.spend(cost, "BANK_REPAIR"):
 				car.call("repair")
 				state.say(tr("MSG_REPAIRED") % Economy.money(cost)))
 

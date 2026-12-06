@@ -116,7 +116,8 @@ var _serve: Callable                       # the station's service, if the playe
 var _served := false                       # touched down
 var _dock_can := true                      # the service is on offer (money, tank not full, ...)
 var _dock_choice := -1                     # -1 waiting on the pad, 0 flying on, 1 served
-var _prompt: Label                         # the choice on the pad, in the bottom bar
+var _prompt: Label                         # subtitles in the bottom bar (custom scenes)
+var _dock_card: Control                    # the choice on the pad (HudKit.choice_card)
 
 # Crash scene
 var _vel := Vector3.ZERO
@@ -661,9 +662,9 @@ const DOCK_OUT := 1.4                     # lifting off and backing out in front
 
 ## The taxi glides down onto a station's pad (`land`) and waits there for the player: G / Enter
 ## runs `serve` (only if `can_serve`), W flies on without it. Then it lifts off to hover in front
-## of the pad (`off`). `pad`: centre of the pad's top (camera aim). `prompt`: the choice, shown
-## in the bottom bar once it's down.
-func play_dock(land: Transform3D, off: Transform3D, pad: Vector3, prompt: String, can_serve: bool,
+## of the pad (`off`). `pad`: centre of the pad's top (camera aim). `card`: the choice
+## {title, lines, options} (HudKit.choice_card), shown above the bottom bar once it's down.
+func play_dock(land: Transform3D, off: Transform3D, pad: Vector3, card: Dictionary, can_serve: bool,
 		serve: Callable) -> void:
 	_begin("dock", Callable())
 	_from = car.global_transform
@@ -674,7 +675,11 @@ func play_dock(land: Transform3D, off: Transform3D, pad: Vector3, prompt: String
 	_served = false
 	_dock_can = can_serve
 	_dock_choice = -1
-	_prompt.text = prompt
+	if _dock_card:
+		_dock_card.queue_free()
+	_dock_card = HudKit.choice_card(str(card.get("title", "")), card.get("lines", []), card.get("options", []))
+	_dock_card.visible = false
+	_ui.add_child(_dock_card)
 	var a := _from.origin
 	var d := land.origin
 	var out := -land.basis.z                  # the pad's open side
@@ -705,17 +710,17 @@ func _dock_frame() -> void:
 			_served = true
 			Sfx.play(Sfx.variant("k/impactMetal_heavy_", 5), -16.0, 1.3)   # touchdown
 		_t = _dock_in
-		_prompt.visible = true
+		_show_dock_card(true)
 		(_bars[1].get_child(0) as Label).visible = false   # "Enter: skip": here Enter means yes
 		xf = _idle_on_pad()
 		if _dock_can and (Input.is_action_just_pressed("use") or Input.is_action_just_pressed("confirm")):
 			_dock_choice = 1
-			_prompt.visible = false
+			_show_dock_card(false)
 			if _serve.is_valid():
 				_serve.call()
 		elif Input.is_action_just_pressed("throttle") or (not _dock_can and Input.is_action_just_pressed("confirm")):
 			_dock_choice = 0
-			_prompt.visible = false
+			_show_dock_card(false)
 			_t = _dock_in + DOCK_STAY   # straight off again
 	elif _t < _dock_in + DOCK_STAY:
 		xf = _idle_on_pad()   # the pump runs / the meal is handed over / lights out in the pod
@@ -733,11 +738,22 @@ func _dock_frame() -> void:
 		_end_scene()
 
 
+## The station's choice card, centred just above the bottom bar.
+func _show_dock_card(on: bool) -> void:
+	if not _dock_card:
+		return
+	_dock_card.visible = on
+	if on:
+		var vs := get_viewport().get_visible_rect().size
+		_dock_card.reset_size()
+		_dock_card.position = Vector2((vs.x - _dock_card.size.x) / 2.0, _bars[1].position.y - _dock_card.size.y - 24.0)
+
+
 ## Answers the station's choice from code (tests): true = use it, false = fly on.
 func dock_choose(use_it: bool) -> void:
 	if _kind != "dock" or _dock_choice >= 0 or _t < _dock_in:
 		return
-	_prompt.visible = false
+	_show_dock_card(false)
 	if use_it and _dock_can:
 		_dock_choice = 1
 		if _serve.is_valid():
@@ -1087,6 +1103,7 @@ func _begin(kind: String, done: Callable) -> void:
 
 func _end_scene() -> void:
 	_prompt.visible = false
+	_show_dock_card(false)
 	if _kind == "leave":
 		chase_cam.call("snap")   # it starts right behind the car out in the street
 	if _kind == "stairs":
@@ -1104,15 +1121,21 @@ func _end_scene() -> void:
 		var next := _pending
 		_pending = Callable()
 		busy = false
-		_chaining = true
-		next.call()
+		if not state.over:   # the career ended in the callback: no next scene
+			_chaining = true
+			next.call()
+			return
+		_kind = ""
+		_ui.visible = false
+		chase_cam.make_current()
 		return
 	busy = false
 	_kind = ""
 	state.paused = false
 	car.set("scripted", false)
-	for o: Node in _hidden_overlays:
-		o.set("visible", true)
+	if not state.over:   # a finished career: the HUD stays away under the end screen
+		for o: Node in _hidden_overlays:
+			o.set("visible", true)
 	_ui.visible = false
 	chase_cam.make_current()
 	var d := _done

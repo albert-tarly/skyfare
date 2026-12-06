@@ -143,7 +143,7 @@ func _physics_process(_delta: float) -> void:
 		if car.velocity.z > 0.0:
 			car.velocity.z = -4.0
 		if not _warned and state:
-			state.say(tr("MSG_STORM"))
+			state.say(tr("MSG_STORM"), "warn")
 			_warned = true
 	elif p.z < STORM_STOP - 300.0:
 		_warned = false

@@ -48,6 +48,7 @@ const THERMAL_DEPTH := 180.0         # ... while you're less than this far under
 const LANES_LIMIT_KMH := 240.0       # only boosting goes past it
 const CROWN_LIMIT_KMH := 140.0       # cameras everywhere in the Crown
 const SPEEDING_RED := 1.25           # HUD speed: yellow over the limit, red 25 % over it
+const HEAD_START := 6.0              # drove off from a stop: the cruiser right beside you needs this long to get going
 const SIREN_LEAD := 5.0              # a stop: you hear the siren this long before the cruiser pulls up
 const DAMAGE_LIMIT := 50.0          # cracks and soot show from here (CarFx)
 const PULL_OVER_TIME := 20.0
@@ -90,11 +91,14 @@ var _plate := ""
 var _stopped := false                # the stop panel is open
 var _bribe := 0.0
 var _chance := 0.0
-var _panel: PanelContainer
-var _panel_label: Label
+var _panel: Control                  # the stop: a HudKit choice card, built when it opens
+var _receipt: Control                # after an arrest: the impound receipt card (G / Enter closes it)
+var _receipt_then := Callable()
+var _panel_layer: CanvasLayer
 var _siren: AudioStreamPlayer3D
 var _mats := {}
 var _bump_msec := 0                  # last time a cruiser shoved the taxi
+var _head_start := 0.0              # > 0: just drove off from a stop (no bust, the cruiser lags behind)
 var _siren_lead := 0.0               # heat 1: seconds before the cruiser may reach you (siren already on)
 var _siren_hold := false           # a cut-in keeps the siren going (heat is already 0)
 var _auto_choose := false            # tests: the stop panel picks _test_choice by itself
@@ -155,6 +159,7 @@ func _physics_process(delta: float) -> void:
 	_grace -= delta
 	_damage_grace -= delta
 	_siren_lead -= delta
+	_head_start -= delta
 	_flash += delta
 	var p := car.global_position
 	_keep_patrols(p)
@@ -182,11 +187,18 @@ func _physics_process(delta: float) -> void:
 
 
 func _process(_delta: float) -> void:
+	if _receipt:
+		var rs := get_viewport().get_visible_rect().size
+		_receipt.reset_size()
+		_receipt.position = Vector2((rs.x - _receipt.size.x) / 2.0, (rs.y - _receipt.size.y) / 2.0 - 60.0)
+		if Input.is_action_just_pressed("use") or Input.is_action_just_pressed("ui_accept"):
+			_close_receipt()
+		return
 	if not _stopped:
 		return
 	var vs := get_viewport().get_visible_rect().size
 	_panel.reset_size()
-	_panel.position = Vector2((vs.x - _panel.size.x) / 2.0, 175.0)   # under the toasts, clear of the phone
+	_panel.position = Vector2((vs.x - _panel.size.x) / 2.0, (vs.y - _panel.size.y) / 2.0 - 60.0)
 	for i in 3:
 		if Input.is_action_just_pressed("pick_%d" % (i + 1)):
 			_choose(i)
@@ -234,16 +246,16 @@ func _set_heat(h: int) -> void:
 	match heat:
 		1:
 			_timer = PULL_OVER_TIME
-			state.say(tr("MSG_POLICE_PULL_OVER") % [_reason_text(), int(PULL_OVER_TIME)])
+			state.say(tr("MSG_POLICE_PULL_OVER") % [_reason_text(), int(PULL_OVER_TIME)], "warn", "police")
 		2:
 			_unseen = 0.0
 			_chase_time = 0.0
 			_bust = 0.0
 			_last_seen = car.global_position
-			state.say(tr("MSG_POLICE_FLEEING"))
+			state.say(tr("MSG_POLICE_FLEEING"), "danger", "police")
 		3:
 			_unseen = 0.0
-			state.say(tr("MSG_POLICE_MANHUNT"))
+			state.say(tr("MSG_POLICE_MANHUNT"), "danger", "police")
 	_assign_pursuers()
 	var c := _nearest_chaser(car.global_position)
 	if not c.is_empty():   # a short whoop when they light up
@@ -284,7 +296,7 @@ func _chase(delta: float, p: Vector3) -> void:
 		_set_heat(3)
 	var c := _nearest_chaser(p)
 	var close := not c.is_empty() and (c.node as Node3D).global_position.distance_to(p) < BUST_RANGE
-	if close:
+	if close and _head_start <= 0.0:
 		_bust += delta * (2.0 if _flat_kmh() < 40.0 else 1.0)
 	else:
 		_bust = maxf(0.0, _bust - delta * 0.7)
@@ -304,7 +316,7 @@ func _lose(scene := false) -> void:
 	state.save_game()
 	var msg := tr("MSG_POLICE_LOST") % Economy.money(warrant)
 	if not scene or not cutscenes or crew.is_empty() or state.over:
-		state.say(msg)
+		state.say(msg, "good", "police")
 		return
 	if World.in_smog(car.global_position):
 		_scene_smog(crew[0], msg)
@@ -349,7 +361,8 @@ func _busted() -> void:
 
 ## Busted (not jail): fines + impound fee, the car at the leasing depot, hours in a holding cell.
 func _impound(owed: float) -> void:
-	state.money -= owed
+	state.charge(owed - Economy.IMPOUND_FEE, "BANK_FINES")
+	state.charge(Economy.IMPOUND_FEE, "BANK_IMPOUND")
 	warrant = 0.0
 	if fares:
 		fares.call("abort_ride")
@@ -359,10 +372,46 @@ func _impound(owed: float) -> void:
 	var inside := World.garage_xf(World.LEASE_PAD_Y, -1.0, false)
 	car.call("place", inside)
 	state.advance_minutes(Economy.BUSTED_HOURS * 60.0)
-	state.say(tr("MSG_POLICE_BUSTED") % [Economy.money(owed), Economy.BUSTED_HOURS, tr("LEASE_NAME")])
+	state.say(tr("MSG_POLICE_BUSTED") % [Economy.money(owed), Economy.BUSTED_HOURS, tr("LEASE_NAME")], "feed", "police")
 	state.save_game()
-	if cutscenes and not state.over:   # fades in on the car leaving the impound (the leasing depot)
-		cutscenes.call("play_leave_garage", inside, World.garage_xf(World.LEASE_PAD_Y, -1.0, true), true)
+	if state.over:
+		return
+	# What it all cost, itemised (the same lines are in the phone's Bank), then out of the impound.
+	var lines: Array[String] = [
+		tr("RECEIPT_FINES") % Economy.money(owed - Economy.IMPOUND_FEE),
+		tr("RECEIPT_FEE") % Economy.money(Economy.IMPOUND_FEE),
+		tr("RECEIPT_CELL") % Economy.BUSTED_HOURS,
+		tr("RECEIPT_CAR") % [tr("LEASE_NAME"), World.LEASE_FLOOR],
+		tr("RECEIPT_BALANCE") % Economy.money(state.money)]
+	if state.money < 0.0:
+		lines.append(tr("RECEIPT_NEGATIVE"))
+	_show_receipt(lines, func() -> void:
+		if cutscenes:   # fades in on the car leaving the impound (the leasing depot)
+			cutscenes.call("play_leave_garage", inside, World.garage_xf(World.LEASE_PAD_Y, -1.0, true), true))
+
+
+func _show_receipt(lines: Array[String], then: Callable) -> void:
+	state.paused = true
+	car.set("scripted", true)
+	car.velocity = Vector3.ZERO
+	_receipt_then = then
+	_receipt = HudKit.choice_card(tr("RECEIPT_TITLE"), lines, [{"key": "G", "text": tr("RECEIPT_OK")}], HudKit.POLICE_BLUE)
+	_panel_layer.add_child(_receipt)
+	Sfx.play("k/error_003", -8.0, 0.6)
+	if _test or _auto_choose:
+		get_tree().create_timer(2.5).timeout.connect(_close_receipt)
+
+
+func _close_receipt() -> void:
+	if not _receipt:
+		return
+	_receipt.queue_free()
+	_receipt = null
+	state.paused = false
+	car.set("scripted", false)
+	var then := _receipt_then
+	_receipt_then = Callable()
+	then.call()
 
 
 func _on_crashed(_strength: float) -> void:
@@ -605,6 +654,8 @@ func _chase_move(c: Dictionary, delta: float, p: Vector3) -> void:
 	var want_speed := minf(top, pos.distance_to(goal) * 1.2 + car.velocity.length())
 	if heat <= 1 and _siren_lead > 0.0:   # heard before seen: spread the approach over the siren lead
 		want_speed = minf(want_speed, pos.distance_to(goal) / maxf(_siren_lead, 0.2) + car.velocity.length())
+	if _head_start > 0.0:   # still getting going after you drove off from the stop: they fall behind
+		want_speed = minf(want_speed, car.velocity.length() * 0.6)
 	var spd := move_toward((c.vel as Vector3).length(), want_speed, ACCEL * delta)
 	if to.length() < 0.05:
 		c.vel = Vector3.ZERO
@@ -680,7 +731,7 @@ func _cruiser_crash(c: Dictionary, at: Vector3) -> void:
 		traffic.call("_sparks", at)
 		c.smoke = traffic.call("_smoke", c.node, Vector3(2.2, 1.4, 4.8))
 	Sfx.play_at("fs/impact_hard", at, 6.0, _rng.randf_range(0.8, 0.95), "World", 500.0)
-	state.say(tr("MSG_POLICE_CRASHED"))
+	state.say(tr("MSG_POLICE_CRASHED"), "good")
 	print("[police] a cruiser crashed in the smog at floor %d" % World.floor_at(at.y))
 
 
@@ -918,7 +969,7 @@ func nap_found() -> bool:
 	heat = 1
 	_timer = PULL_OVER_TIME
 	_lights()
-	state.say(tr("MSG_NAP_POLICE"))
+	state.say(tr("MSG_NAP_POLICE"), "warn")
 	print("[police] caught napping, fine %s" % Economy.money(fine))
 	_open_stop()
 	return true
@@ -1036,7 +1087,7 @@ func _scene_smog(lead: Dictionary, msg: String) -> void:
 		_siren_hold = false
 		_siren.stop()
 		_hide(lead)
-		state.say(msg)
+		state.say(msg, "good", "police")
 	cutscenes.call("play_custom", SMOG_SCENE, cam, frame, done)
 
 
@@ -1116,7 +1167,7 @@ func _scene_lanes(crew: Array[Dictionary], msg: String) -> void:
 			c.speed = _rng.randf_range(PATROL_SPEED.x, PATROL_SPEED.y)
 			n.look_at(n.global_position + ways[i], Vector3.UP)
 			_light_bar(c, false)
-		state.say(msg)
+		state.say(msg, "good", "police")
 	cutscenes.call("play_custom", LANES_SCENE, cam, frame, done)
 
 
@@ -1735,16 +1786,16 @@ func _open_stop() -> void:
 	var smooth := needs != null and str(needs.get("strength")) == "SMOOTH_TALKER"
 	_bribe = roundf(owed * Economy.BRIBE_SHARE * (0.8 if smooth else 1.0))
 	_chance = Economy.BRIBE_CHANCE + (0.2 if smooth else 0.0)
-	var lines: Array[String] = [tr("POLICE_STOP_TITLE"), "", tr("POLICE_STOP_REASON") % _reason_text(),
-		tr("POLICE_STOP_FINE") % Economy.money(fine)]
+	var lines: Array[String] = [tr("POLICE_STOP_REASON") % _reason_text(), tr("POLICE_STOP_FINE") % Economy.money(fine)]
 	if warrant > 0.0:
 		lines.append(tr("POLICE_STOP_WARRANT") % Economy.money(warrant))
-	lines.append("")
-	lines.append(tr("POLICE_STOP_PAY") % Economy.money(owed))
-	lines.append(tr("POLICE_STOP_BRIBE") % [Economy.money(_bribe), roundi(_chance * 100.0)])
-	lines.append(tr("POLICE_STOP_FLEE"))
-	_panel_label.text = "\n".join(lines)
-	_panel.visible = true
+	if _panel:
+		_panel.queue_free()
+	_panel = HudKit.choice_card(tr("POLICE_STOP_TITLE"), lines, [
+		{"key": "1", "text": tr("POLICE_STOP_PAY") % Economy.money(owed)},
+		{"key": "2", "text": tr("POLICE_STOP_BRIBE") % [Economy.money(_bribe), roundi(_chance * 100.0)]},
+		{"key": "3", "text": tr("POLICE_STOP_FLEE")}], HudKit.POLICE_BLUE)
+	_panel_layer.add_child(_panel)
 	if fares and int(fares.get("stage")) == 2:   # the passenger sits through it
 		fares.set("patience", maxf(0.0, float(fares.get("patience")) - Economy.STOP_PATIENCE))
 	if needs:
@@ -1758,29 +1809,32 @@ func _choose(i: int) -> void:
 	if not _stopped:
 		return
 	_stopped = false
-	_panel.visible = false
+	if _panel:
+		_panel.queue_free()
+		_panel = null
 	state.paused = false
 	car.set("scripted", false)
 	var owed := fine + warrant
 	match i:
 		0:
-			state.money -= owed
+			state.charge(owed, "BANK_FINES")
 			Sfx.play("fs/coins", -8.0)
-			state.say(tr("MSG_POLICE_PAID") % Economy.money(owed))
+			state.say(tr("MSG_POLICE_PAID") % Economy.money(owed), "feed")
 		1:
 			if _rng.randf() < _chance:
-				state.money -= _bribe
+				state.charge(_bribe, "BANK_BRIBE")
 				Sfx.play("fs/cash", -8.0)
-				state.say(tr("MSG_POLICE_BRIBED") % Economy.money(_bribe))
+				state.say(tr("MSG_POLICE_BRIBED") % Economy.money(_bribe), "good")
 			else:
 				owed += Economy.BRIBE_FAIL_FINE
-				state.money -= owed
+				state.charge(owed, "BANK_FINES")
 				Sfx.play("k/error_003", -4.0, 0.8)
 				if needs:
 					needs.call("add_rage", 10.0)
-				state.say(tr("MSG_POLICE_BRIBE_FAILED") % Economy.money(owed))
+				state.say(tr("MSG_POLICE_BRIBE_FAILED") % Economy.money(owed), "danger")
 		_:
-			state.say(tr("MSG_POLICE_DROVE_OFF"))
+			state.say(tr("MSG_POLICE_DROVE_OFF"), "danger", "police")
+			_head_start = HEAD_START
 			_offend("POLICE_EVADING", Economy.FINE_EVADING, 2)
 			return
 	warrant = 0.0
@@ -1792,59 +1846,38 @@ func _choose(i: int) -> void:
 
 
 func _build_panel() -> void:
-	var layer := CanvasLayer.new()
-	layer.layer = 4
-	add_child(layer)
-	_panel = PanelContainer.new()
-	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0.03, 0.04, 0.09, 0.93)
-	style.border_color = Color(0.25, 0.4, 1.0)
-	style.set_border_width_all(3)
-	style.set_corner_radius_all(12)
-	style.set_content_margin_all(26)
-	_panel.add_theme_stylebox_override("panel", style)
-	_panel.visible = false
-	layer.add_child(_panel)
-	_panel_label = Label.new()
-	_panel_label.add_theme_font_size_override("font_size", 22)
-	_panel.add_child(_panel_label)
+	_panel_layer = CanvasLayer.new()
+	_panel_layer.layer = 4
+	add_child(_panel_layer)
 
 
 # ---------------------------------------------------------------- HUD and saving
 
-## BBCode lines for the HUD's status block.
 ## For the HUD speedometer: 0 within the limit (or no limit: in the smog), 1 speeding, 2 well over
 ## (SPEEDING_RED times the limit). The Lanes limit counts whether a patrol is near or not.
 func speeding_level() -> int:
-	var p := car.global_position
-	if World.in_smog(p):
+	var limit := limit_kmh()
+	if limit <= 0.0:
 		return 0
-	var limit := CROWN_LIMIT_KMH if p.y >= World.CROWN_BOTTOM else LANES_LIMIT_KMH
 	var kmh := _flat_kmh()
 	if kmh > limit * SPEEDING_RED:
 		return 2
 	return 1 if kmh > limit else 0
 
 
-func hud_lines() -> Array[String]:
-	var out: Array[String] = []
-	if heat > 0:
-		var stars := "★".repeat(heat) + "☆".repeat(3 - heat)
-		var line: String
-		if heat == 1:
-			line = tr("HUD_POLICE_PULL_OVER") % [stars, ceili(maxf(_timer, 0.0))]
-		else:
-			line = tr("HUD_POLICE_CHASE") % [stars, int(_unseen), int(LOSE_TIME[heat])]
-		out.append("[color=#ff4a3d]%s[/color]" % line.replace("[", "[lb]"))
-		if heat >= 2 and _bust > 0.05:
-			var n := clampi(roundi(_bust / float(BUST_TIME[heat]) * 10.0), 0, 10)
-			var key := "HUD_POLICE_JAIL" if heat >= 3 else "HUD_POLICE_BUST"
-			out.append("[color=#ff4a3d]%s[/color]" % (tr(key) % ("■".repeat(n) + "·".repeat(10 - n))).replace("[", "[lb]"))
-	if warrant > 0.0:
-		out.append("[color=#ffd84a]%s[/color]" % (tr("HUD_WARRANT") % Economy.money(warrant)).replace("[", "[lb]"))
-	if heat == 0 and car.global_position.y >= World.CROWN_BOTTOM - 30.0:
-		out.append((tr("HINT_CROWN_SPEED") % int(CROWN_LIMIT_KMH)).replace("[", "[lb]"))
-	return out
+## The speed limit where the taxi is (0 = none: in the smog), for the HUD.
+func limit_kmh() -> float:
+	var p := car.global_position
+	if World.in_smog(p):
+		return 0.0
+	return CROWN_LIMIT_KMH if p.y >= World.CROWN_BOTTOM else LANES_LIMIT_KMH
+
+
+## The HUD's police bar: heat 1 = pull over within `left` s; 2-3 = chase: `unseen` of `lose` s out
+## of sight loses them, `bust` of `bust_max` s close by and you're caught.
+func hud_info() -> Dictionary:
+	return {"heat": heat, "left": maxf(_timer, 0.0), "unseen": _unseen,
+		"lose": float(LOSE_TIME[heat]), "bust": _bust, "bust_max": maxf(float(BUST_TIME[heat]), 1.0)}
 
 
 func to_dict() -> Dictionary:
@@ -1861,16 +1894,21 @@ func _run_test(delta: float) -> void:
 	if _test_scene != "":
 		_run_scene_test()
 		return
-	if _test_drive > 0.0 and heat >= 2:   # driving off: full throttle east, log how the chase goes
-		Input.action_press("throttle")
+	if _test_drive <= 0.0 and heat < 2:   # busted (or lost them): the drive-off step is over
+		_test_drive = -99.0
+	if _test_drive > -14.0 and heat >= 2:   # driving off: full throttle east, then give up and stop; log the chase
+		if _test_drive > 0.0:
+			Input.action_press("throttle")
+		else:
+			car.velocity = Vector3.ZERO
 		_test_drive -= delta
-		if fmod(_test_drive, 1.0) < delta:
+		if fmod(absf(_test_drive), 1.0) < delta:
 			var c := _nearest_chaser(car.global_position)
 			var cp: Vector3 = (c.node as Node3D).global_position if not c.is_empty() else Vector3.ZERO
 			var in_street := absf(cp.x - World.street_centre(cp.x)) < LANE + 1.0 or absf(cp.z - World.street_centre(cp.z)) < LANE + 1.0
 			print("[test] chase: taxi %d km/h at x %d, nearest cruiser %.0f m away, in a street: %s, bust %.1f s" % [
 				_flat_kmh(), car.global_position.x, cp.distance_to(car.global_position), in_street, _bust])
-		if _test_drive <= 0.0:
+		if _test_drive <= 0.0 and _test_drive + delta > 0.0:
 			Input.action_release("throttle")
 	var steps := [0.5, 1.0, 9.0, 9.5, 17.0, 17.5, 33.0, 33.5, 34.0, 60.0, 60.5, 63.0, 66.0, 70.0, 74.0, 75.0, 87.0, 87.5]
 	if _test_step >= steps.size() or _test_time < float(steps[_test_step]):
@@ -1902,7 +1940,7 @@ func _run_test(delta: float) -> void:
 			_log("after the speeding stop (bribe tried)")
 		5:
 			_test_choice = 2
-			_test_drive = 7.0
+			_test_drive = 4.0
 			_offend("POLICE_SPEEDING", Economy.FINE_SPEEDING)
 		6:
 			_log("after driving off and getting busted (car at floor %d)" % World.floor_at(car.global_position.y))

@@ -396,7 +396,7 @@ func _complete() -> void:
 		pay = float(fare.price)
 		var dmg: float = car.get("damage")
 		tip = roundf(pay * Economy.TIP_MAX * clampf((patience - 50.0) / 50.0, 0.0, 1.0) * (1.0 - dmg / 200.0))
-		state.say(tr("MSG_PAID") % [Economy.money(pay), Economy.money(tip), stars])
+		state.say(tr("MSG_PAID") % [Economy.money(pay), Economy.money(tip), stars], "good" if stars >= 3 else "warn")
 		Sfx.play("fs/cash", -6.0)
 		if tip > 0.0:
 			var tw := create_tween()
@@ -405,9 +405,10 @@ func _complete() -> void:
 		if stars <= 2:
 			Sfx.play("k/error_003", -8.0, 0.8)
 	else:
-		state.say(tr("MSG_NOT_PAID"))
+		state.say(tr("MSG_NOT_PAID"), "warn")
 		Sfx.play("k/error_003", -4.0, 0.8)
-	state.earn(pay + tip)
+	state.earn(pay, "BANK_FARE")
+	state.earn(tip, "BANK_TIP")
 	state.add_rating(stars)
 	if needs:
 		needs.call("on_ride_result", stars, tip)
@@ -419,14 +420,14 @@ func abort_ride() -> void:
 	if stage == Stage.NONE:
 		return
 	if stage == Stage.ON_BOARD:
-		state.say(tr("MSG_RIDE_ABORTED"))
+		state.say(tr("MSG_RIDE_ABORTED"), "warn")
 		Sfx.play("k/error_003", -4.0, 0.8)
 		state.add_rating(1)
 	_finish()
 
 
 func _cancelled() -> void:
-	state.say(tr("MSG_CANCELLED"))
+	state.say(tr("MSG_CANCELLED"), "warn")
 	Sfx.play("k/error_003", -4.0, 0.8)
 	state.add_rating(2)
 	_finish()

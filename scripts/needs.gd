@@ -86,15 +86,25 @@ func _physics_process(delta: float) -> void:
 	if float(car.get("damage")) >= 100.0:
 		_totalled()
 
+	# A banner when a need crosses into danger (again only after it has come back down); the HUD
+	# meter stays red while it lasts.
 	_warn_timer -= delta
 	if _warn_timer <= 0.0:
-		_warn_timer = 25.0
-		if fatigue > 85.0:
-			state.say(tr("WARN_FATIGUE"))
-		elif hunger > 85.0:
-			state.say(tr("WARN_HUNGER"))
-		elif rage > 80.0:
-			state.say(tr("WARN_RAGE"))
+		_warn_timer = 1.0
+		_warn_once("fatigue", fatigue, 85.0, 70.0, "WARN_FATIGUE")
+		_warn_once("hunger", hunger, 85.0, 70.0, "WARN_HUNGER")
+		_warn_once("rage", rage, 80.0, 60.0, "WARN_RAGE")
+
+
+var _warned := {}
+
+
+func _warn_once(id: String, v: float, on: float, off: float, key: String) -> void:
+	if v > on and not _warned.get(id, false):
+		_warned[id] = true
+		state.say(tr(key), "warn", id)
+	elif v < off:
+		_warned[id] = false
 
 
 func _burn_fuel(delta: float, p: Vector3, speed: float) -> void:
@@ -116,7 +126,7 @@ func _burn_fuel(delta: float, p: Vector3, speed: float) -> void:
 		car.set("sink", 3.0)
 		if not _out_of_fuel_said:
 			_out_of_fuel_said = true
-			state.say(tr("MSG_OUT_OF_FUEL") % Economy.money(Economy.TOW_FEE))
+			state.say(tr("MSG_OUT_OF_FUEL") % Economy.money(Economy.TOW_FEE), "danger", "fuel_out")
 	else:
 		car.set("sink", 0.0)
 		_out_of_fuel_said = false
@@ -152,7 +162,7 @@ func _crown_toll(delta: float, p: Vector3) -> void:
 		state.say(tr("MSG_CROWN_TOLL") % Economy.money(Economy.CROWN_TOLL_PER_SECOND))
 	_in_crown = inside
 	if inside:
-		state.money -= Economy.CROWN_TOLL_PER_SECOND * delta
+		state.charge(Economy.CROWN_TOLL_PER_SECOND * delta, "BANK_TOLL")
 
 
 func _apply_effects(delta: float) -> void:
@@ -167,11 +177,11 @@ func _apply_effects(delta: float) -> void:
 	if fatigue >= 100.0 and _blink <= 0.0:
 		_blink = 3.0
 		fatigue = 92.0   # adrenaline: you come to... for now
-		state.say(tr("MSG_BLACKOUT"))
+		state.say(tr("MSG_BLACKOUT"), "danger")
 	if rage >= 100.0:
 		rage = 70.0
 		car.set("damage", minf(100.0, float(car.get("damage")) + 5.0))
-		state.say(tr("MSG_PUNCH"))
+		state.say(tr("MSG_PUNCH"), "warn")
 	if at_home:
 		_blink = 0.0   # no micro-sleeps on the way through the room
 	_blink = maxf(0.0, _blink - delta)
@@ -242,7 +252,7 @@ func _stations(delta: float, p: Vector3, speed: float) -> void:
 		if fuel < Economy.FUEL_TANK - 0.01:
 			var units := minf(Economy.REFUEL_RATE * delta, Economy.FUEL_TANK - fuel)
 			var cost := units * Economy.FUEL_PRICE
-			if state.spend(cost):
+			if state.spend(cost, "BANK_FUEL"):
 				fuel += units
 				_refuel_units += units
 				_refuel_cost += cost
@@ -302,10 +312,12 @@ func _dock(st: Dictionary) -> void:
 		if offer.can:
 			_serve(st)
 		return
-	var keys := tr("DOCK_KEYS_DO") + " · " + tr("DOCK_KEYS_LEAVE") if offer.can else tr("DOCK_KEYS_LEAVE")
-	var prompt := "%s — %s\n%s" % [offer.title, offer.text, keys]
+	var line: String = offer.text
+	var card := {"title": offer.title, "lines": [line.left(1).to_upper() + line.substr(1)], "options": [
+		{"key": "G", "text": tr("DOCK_KEYS_DO"), "enabled": offer.can},
+		{"key": "W", "text": tr("DOCK_KEYS_LEAVE")}]}
 	cutscenes.call("play_dock", Stations.landing_xf(st), Stations.takeoff_xf(st), (st.pos as Vector3),
-		prompt, offer.can, _serve.bind(st))
+		card, offer.can, _serve.bind(st))
 	if _test:   # --test-needs: say yes once it's down
 		get_tree().create_timer(5.0).timeout.connect(func() -> void: cutscenes.call("dock_choose", true))
 
@@ -358,7 +370,7 @@ func _serve(st: Dictionary) -> void:
 			if units < 0.5:
 				state.say(tr("MSG_NO_MONEY"))
 				return
-			state.spend(cost)
+			state.spend(cost, "BANK_FUEL")
 			fuel += units
 			Sfx.play("fs/fuel_pump", -4.0, 1.0, "Effects", 7.0, 2.5)
 			state.advance_minutes(units / Economy.REFUEL_RATE * Economy.GAME_MINUTES_PER_SECOND)
@@ -367,7 +379,7 @@ func _serve(st: Dictionary) -> void:
 		Stations.Type.FOOD:
 			_eat(st)
 		Stations.Type.POD:
-			if state.spend(Economy.POD_PRICE):
+			if state.spend(Economy.POD_PRICE, "BANK_POD"):
 				_blink = 1.5
 				sleep_full()
 
@@ -394,7 +406,7 @@ func _actions(_speed: float) -> void:
 
 func _eat(st: Dictionary) -> void:
 	var price := Stations.meal_price(float((st.pos as Vector3).y))
-	if not state.spend(price):
+	if not state.spend(price, "BANK_FOOD"):
 		state.say(tr("MSG_NO_MONEY"))
 		return
 	hunger = 0.0
@@ -409,7 +421,7 @@ func _sleep() -> void:
 		return
 	var p := car.global_position
 	if car.call("is_at_garage") or _on_station(p, Stations.Type.POD):
-		if not car.call("is_at_garage") and not state.spend(Economy.POD_PRICE):
+		if not car.call("is_at_garage") and not state.spend(Economy.POD_PRICE, "BANK_POD"):
 			state.say(tr("MSG_NO_MONEY"))
 			return
 		_blink = 1.5
@@ -450,7 +462,7 @@ func home_tea() -> void:
 
 ## A snack from the fridge (false: no money for it).
 func home_snack() -> bool:
-	if not state.spend(Economy.HOME_SNACK_PRICE):
+	if not state.spend(Economy.HOME_SNACK_PRICE, "BANK_SNACK"):
 		state.say(tr("MSG_NO_MONEY"))
 		return false
 	hunger = maxf(0.0, hunger - Economy.HOME_SNACK_HUNGER)
@@ -473,24 +485,25 @@ func refuel_full() -> void:
 	if units < 0.5:
 		return
 	var cost := units * Economy.FUEL_PRICE
-	state.spend(cost)
+	state.spend(cost, "BANK_FUEL")
 	fuel += units
 	state.say(tr("MSG_REFUELED") % [int(units), Economy.money(cost)])
 
 
 func _tow() -> void:
-	state.money -= Economy.TOW_FEE
+	state.charge(Economy.TOW_FEE, "BANK_TOW")
 	fares.call("abort_ride")
 	car.call("reset_car")
 	_prev_y = car.global_position.y
 	fuel = 25.0
-	state.say(tr("MSG_TOWED") % Economy.money(Economy.TOW_FEE))
+	state.say(tr("MSG_TOWED") % Economy.money(Economy.TOW_FEE), "warn")
 	state.save_game()
 
 
 ## The car falls burning (cut-in), then the leasing company's replacement waits at their depot.
 func _totalled() -> void:
 	state.debt += Economy.TOTALLED_DEBT
+	state.book(0.0, "BANK_TOTALLED", Economy.TOTALLED_DEBT)
 	car.set("damage", 0.0)   # (the wreck keeps its stains and cracks until it's swapped)
 	fares.call("abort_ride")
 	add_rage(30.0)
@@ -501,9 +514,9 @@ func _totalled() -> void:
 		car.call("new_car")   # waits inside the depot garage
 		_prev_y = car.global_position.y
 		fuel = Economy.FUEL_TANK   # a brand-new car from the leasing depot comes with a full tank
-		state.say(tr("MSG_TOTALLED") % [Economy.money(Economy.TOTALLED_DEBT), tr("LEASE_NAME"), car.get("plate"), World.LEASE_FLOOR])
+		state.say(tr("MSG_TOTALLED") % [Economy.money(Economy.TOTALLED_DEBT), tr("LEASE_NAME"), car.get("plate"), World.LEASE_FLOOR], "danger")
 		state.save_game()
-		if cutscenes:   # straight on from the black screen: it flies out of the garage
+		if cutscenes and not state.over:   # straight on from the black screen: it flies out of the garage
 			cutscenes.call("play_leave_garage", World.garage_xf(World.LEASE_PAD_Y, -1.0, false),
 				World.garage_xf(World.LEASE_PAD_Y, -1.0, true), true)
 	if cutscenes:
@@ -536,72 +549,69 @@ func _trait_mult(id: String, value: float) -> float:
 	return value if strength == id or flaw == id else 1.0
 
 
-## BBCode for the HUD's RichTextLabel: each bar turns yellow where its effects start and red where
-## they get dangerous (same thresholds as _apply_effects / hints).
-func gauges_text() -> String:
-	return tr("HUD_NEEDS").replace("[", "[lb]") % [
-		_bar(fuel, _level(100.0 - fuel, 75.0, 90.0)),
-		_bar(fatigue, _level(fatigue, 60.0, 80.0)),
-		_bar(hunger, _level(hunger, 70.0, 85.0)),
-		_bar(rage, _level(rage, 60.0, 80.0)),
-	]
+## For the HUD meters: 0 fine, 1 warning (effects start), 2 danger (same thresholds as _apply_effects).
+func level_of(what: String) -> int:
+	match what:
+		"fuel":
+			return _level(100.0 - fuel, 75.0, 90.0)
+		"fatigue":
+			return _level(fatigue, 60.0, 80.0)
+		"hunger":
+			return _level(hunger, 70.0, 85.0)
+		"rage":
+			return _level(rage, 60.0, 80.0)
+	return 0
 
 
-## 0 fine, 1 warning, 2 danger.
 static func _level(v: float, warn: float, danger: float) -> int:
 	return 2 if v >= danger else (1 if v >= warn else 0)
 
 
-func _bar(v: float, level := 0) -> String:
-	var n := clampi(roundi(v / 10.0), 0, 10)
-	var s := "■".repeat(n) + "·".repeat(10 - n)
-	match level:
-		1:
-			return "[color=#ffd84a]" + s + "[/color]"
-		2:
-			return "[color=#ff4a3d]" + s + "[/color]"
-	return s
-
-
-## Context hints for the HUD.
-func hints() -> Array[String]:
-	var out: Array[String] = []
+## What the driver can do about their state right now, for the HUD's key prompts:
+## [{key ("" = no key), text, prio (lower first)}].
+func prompts() -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
 	if at_home:
 		return out   # the room shows its own choices
 	var p := car.global_position
-	var st := Stations.near(p, DOCK_HINT_RANGE)
+	var on_ride := int(fares.get("stage")) != 0
 	if fuel <= 0.0:
-		out.append(tr("HINT_OUT_OF_FUEL") % Economy.money(Economy.TOW_FEE))
-	if car.call("is_at_garage"):
-		out.append(tr("HINT_GARAGE"))
-	elif not st.is_empty():
-		match int(st.type):
-			Stations.Type.FUEL:
-				out.append(tr("HINT_FUEL") % Economy.money(Economy.FUEL_PRICE * 10.0))
-			Stations.Type.FOOD:
-				out.append(tr("HINT_FOOD") % [StopNames.name_text(st.name_data), Economy.money(Stations.meal_price(float((st.pos as Vector3).y)))])
-			Stations.Type.POD:
-				out.append(tr("HINT_POD") % Economy.money(Economy.POD_PRICE))
-	if fuel < 25.0 and fuel > 0.0:
-		out.append(_nearest_hint("HINT_LOW_FUEL", Stations.Type.FUEL))
-	if hunger > 70.0:
-		out.append(_nearest_hint("HINT_HUNGRY", Stations.Type.FOOD))
-	if fatigue > 70.0:
-		out.append(tr("HINT_TIRED"))
+		out.append({"key": "T", "text": tr("PROMPT_TOW") % Economy.money(Economy.TOW_FEE), "prio": 0})
 	if rage > 70.0:
-		out.append(tr("HINT_FURIOUS"))
-	if _in_crown:
-		out.append(tr("HINT_CROWN_TOLL") % Economy.money(Economy.CROWN_TOLL_PER_SECOND))
+		out.append({"key": "V", "text": tr("PROMPT_BREATHE"), "prio": 2})
+	if car.call("is_at_garage"):
+		out.append({"key": "Z", "text": tr("PROMPT_SLEEP") % Economy.SLEEP_HOURS, "prio": 3})
+	else:
+		var st := Stations.near(p, DOCK_HINT_RANGE)
+		if not st.is_empty():
+			var text := ""
+			match int(st.type):
+				Stations.Type.FUEL:
+					text = tr("HINT_FUEL") % Economy.money(Economy.FUEL_PRICE * 10.0)
+				Stations.Type.FOOD:
+					text = tr("HINT_FOOD") % [StopNames.name_text(st.name_data), Economy.money(Stations.meal_price(float((st.pos as Vector3).y)))]
+				Stations.Type.POD:
+					text = tr("HINT_POD") % Economy.money(Economy.POD_PRICE)
+			out.append({"key": "", "text": text, "prio": 4})
+		if fatigue > 70.0 and not on_ride:
+			out.append({"key": "Z", "text": tr("PROMPT_NAP") % Economy.NAP_HOURS, "prio": 3})
+	if hunger > 70.0:
+		out.append({"key": "", "text": tr("HINT_HUNGRY") % nearest_text(Stations.Type.FOOD), "prio": 5})
 	return out
 
 
-func _nearest_hint(key: String, type: int) -> String:
+## "420 m · F198": how far the nearest station of a type is and on which floor.
+func nearest_text(type: int) -> String:
 	var p := car.global_position
 	var st := Stations.nearest(type, p)
 	if st.is_empty():
-		return tr(key) % [Economy.distance(0.0), World.floor_at(p.y)]
+		return "—"
 	var sp: Vector3 = st.pos
-	return tr(key) % [Economy.distance(Vector2(sp.x - p.x, sp.z - p.z).length()), World.floor_at(sp.y)]
+	return "%s · F%d" % [Economy.distance(Vector2(sp.x - p.x, sp.z - p.z).length()), World.floor_at(sp.y)]
+
+
+func in_crown() -> bool:
+	return _in_crown
 
 
 # ---------------------------------------------------------------- test helper

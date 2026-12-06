@@ -64,7 +64,7 @@ func _process(delta: float) -> void:
 	var h := _health()
 	var b := band_of(h)
 	if b > _band and state:
-		state.say(tr(["", "MSG_SONAR_DAMAGED", "MSG_SONAR_FAILING", "MSG_SONAR_BROKEN"][b]))
+		state.say(tr(["", "MSG_SONAR_DAMAGED", "MSG_SONAR_FAILING", "MSG_SONAR_BROKEN"][b]), "danger" if b == 3 else "warn", "sonar_down" if b == 3 else "sonar")
 	_band = b
 	if car and Input.is_action_just_pressed("sonar") and _cooldown_left <= 0.0:
 		if b == 3:

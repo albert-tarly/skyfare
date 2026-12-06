@@ -47,6 +47,7 @@ var _ask_yes := Callable()
 var _ask_no := Callable()
 var _over_title := ""                # the end-of-career screen
 var _over_text := ""
+var _leaving := false                # _go(): the scene is about to reload
 
 
 func _ready() -> void:
@@ -65,6 +66,10 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
+	# A finished career never plays on: whatever closed the end screen or unpaused the game, put it back.
+	if state and state.over and _over_title != "" and not _leaving and (not _root.visible or not get_tree().paused):
+		push_warning("[menu] the end screen was closed or the game unpaused after the career ended: reopened")
+		show_game_over(_over_title, _over_text)
 	if is_instance_valid(_preview):
 		_preview.rotation.y += delta * 0.6
 	if is_instance_valid(_inner_scroll) and _inner_scroll.is_visible_in_tree():   # keys / pad scroll it too
@@ -405,6 +410,7 @@ func _play(s: int) -> void:
 
 
 func _go() -> void:
+	_leaving = true
 	get_tree().paused = false
 	get_tree().reload_current_scene()
 
@@ -733,6 +739,8 @@ func _open_pause() -> void:
 
 
 func _resume() -> void:
+	if state and state.over:
+		return
 	_root.visible = false
 	get_tree().paused = false
 	Sfx.ui("k/close_001", -4.0)

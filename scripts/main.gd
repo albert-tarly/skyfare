@@ -134,7 +134,7 @@ func _ready() -> void:
 	add_child(cam)
 	cam.doppler_tracking = Camera3D.DOPPLER_TRACKING_PHYSICS_STEP   # passing traffic
 	cam.make_current()
-	_state.message.connect(func(_t: String) -> void: Sfx.play("k/pluck_002", -18.0))   # toast pop
+	_state.message.connect(_message_sound)
 
 	var sonar: Node = SonarScript.new()
 	sonar.name = "Sonar"
@@ -178,10 +178,12 @@ func _ready() -> void:
 	var mirror: CanvasLayer = RearViewScript.new()
 	mirror.set("car", car)
 	add_child(mirror)
+	_hud.set("mirror", mirror)
 
 	var phone: CanvasLayer = PhoneScript.new()
 	phone.set("fares", fares)
 	phone.set("car", car)
+	phone.set("mirror", mirror)
 	add_child(phone)
 
 	var cutscenes: Node3D = CutscenesScript.new()
@@ -279,25 +281,38 @@ func _process(delta: float) -> void:
 	_perf_log(delta)
 
 
+## A sound per message level (the HUD shows them: feed lines and banners).
+func _message_sound(_text: String, level: String, _id: String) -> void:
+	match level:
+		"feed":
+			Sfx.play("k/tick_002", -20.0)
+		"good":
+			Sfx.play("k/pluck_002", -14.0, 1.25)
+		"warn":
+			Sfx.play("k/pluck_002", -12.0, 0.8)
+		"danger":
+			Sfx.play("k/glitch_002", -16.0)
+
+
 ## At the garage pad: G repairs the car for money.
 func _garage(_delta: float) -> void:
 	var at_garage: bool = World.at_home_garage(_car.global_position) and float(_car.call("speed_kmh")) < 15.0 		and not _home.get("inside")
 	var dmg: float = _car.get("damage")
 	var sonar_loss := 100.0 - float(_car.get("sonar_health"))
 	if not at_garage or (dmg < 1.0 and sonar_loss < 1.0):
-		_hud.set("garage_hint", "")
+		_hud.set("garage_prompt", {})
 		return
 	# One repair fixes the body and the sonar.
 	var cost := ceilf(dmg) * Economy.REPAIR_PER_PERCENT + ceilf(sonar_loss) * Economy.SONAR_REPAIR_PER_PERCENT
-	if _state.money >= cost:
-		_hud.set("garage_hint", tr("HUD_REPAIR") % Economy.money(cost))
-		if Input.is_action_just_pressed("use") and _state.spend(cost):
+	var can := _state.money >= cost
+	_hud.set("garage_prompt", {"key": "G", "text": tr("HUD_REPAIR") % Economy.money(cost), "enabled": can,
+		"note": "" if can else tr("MSG_NO_MONEY"), "prio": 1})
+	if can:
+		if Input.is_action_just_pressed("use") and _state.spend(cost, "BANK_REPAIR"):
 			_car.call("repair")
 			Sfx.play("fs/repair_wrench", -6.0, 1.0, "Effects", 0.2, 3.0)
 			_state.say(tr("MSG_REPAIRED") % Economy.money(cost))
 			_state.save_game()
-	else:
-		_hud.set("garage_hint", tr("HUD_REPAIR_NO_MONEY") % Economy.money(cost))
 
 
 ## Test helper: `-- --perf` prints the worst and average frame time every 2 seconds.

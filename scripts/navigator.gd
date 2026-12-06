@@ -135,20 +135,9 @@ func _home_info() -> Dictionary:
 		"kind": "home", "ns": false}
 
 
-## HUD panel text while routing home ("" otherwise).
-func home_text() -> String:
-	if not home:
-		return ""
-	var t: Vector3 = _home_info().pos
-	var p := car.global_position
-	var floors := World.floor_at(t.y) - World.floor_at(p.y)
-	var arrow := "↑ %d" % floors if floors > 0 else ("↓ %d" % -floors if floors < 0 else "=")
-	var text := tr("HOME_PANEL") % World.HOME_FLOOR + "\n" \
-		+ tr("HOME_PANEL_2") % [Economy.distance(Vector2(p.x - t.x, p.z - t.z).length()), arrow]
-	var nav := hint()
-	if nav != "":
-		text += "\n" + tr("NAV_NEXT") + " " + nav
-	return text
+## Where the route home ends (the HUD's job card while routing home).
+func home_target() -> Vector3:
+	return _home_info().pos
 
 
 ## Route along the street grid. Of the intersections at either end of the street the taxi is in,
