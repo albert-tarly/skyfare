@@ -46,6 +46,7 @@ var _lease: Label
 var _strikes: Label
 var _debt: Label
 var _fines: Label
+var _needs_card: Control
 var _meters := {}                    # "fatigue" / "hunger" / "rage" -> HudKit.NeedGauge
 var _money_seen := 0.0
 var _deltas: Array[Dictionary] = []  # {amount, time}
@@ -133,6 +134,7 @@ func _build_career() -> void:
 	_fines = HudKit.label(16, HudKit.DANGER, r2)
 	# The driver's needs sit in the same dark card as the flight cluster, with the same bars.
 	var needs_card := HudKit.panel(HudKit.BG, Color(1, 1, 1, 0.12), 1, 12.0)
+	_needs_card = needs_card
 	needs_card.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	_career.add_child(needs_card)
 	var r3 := HudKit.hbox(18, needs_card)
@@ -304,7 +306,8 @@ func _update_career(now: float) -> void:
 	_toll.text = "−%s/s" % Economy.money(Economy.CROWN_TOLL_PER_SECOND)
 
 	var left_min := 1440.0 - fposmod(state.total_minutes, 1440.0)
-	var due := Economy.LEASE + minf(state.debt, Economy.DEBT_INSTALMENT)
+	var due: float = (float(Economy.LEASE) if state.rule("lease") else 0.0) + minf(state.debt, Economy.DEBT_INSTALMENT)
+	_lease.visible = due > 0.0
 	_lease.text = tr("HUD_LEASE") % [Economy.money(due), "%d:%02d" % [int(left_min / 60.0), int(left_min) % 60]]
 	var short := state.money < due
 	_lease.add_theme_color_override("font_color", (HudKit.DANGER if left_min < 120.0 else HudKit.WARN) if short else HudKit.DIM)
@@ -320,6 +323,8 @@ func _update_career(now: float) -> void:
 	if needs:
 		for n: String in _meters:
 			(_meters[n] as HudKit.NeedGauge).set_state(float(needs.get(n)), needs.call("level_of", n))
+			(_meters[n] as HudKit.NeedGauge).visible = state.rule(n)
+		_needs_card.visible = state.rule("fatigue") or state.rule("hunger") or state.rule("rage")
 
 
 # ---------------------------------------------------------------- D feed, C banners
@@ -563,7 +568,7 @@ func _update_cluster() -> void:
 	_floor.text = tr("HUD_FLOOR_N") % World.floor_at(p.y)
 	_layer.text = tr("LAYER_" + World.layer_at(p).to_upper()).to_upper()   # the heading is on the compass
 
-	_fuel_row.visible = needs != null
+	_fuel_row.visible = needs != null and state.rule("fuel")
 	if needs:
 		var fuel := float(needs.get("fuel"))
 		var fl: int = needs.call("level_of", "fuel")

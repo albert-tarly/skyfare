@@ -36,9 +36,12 @@ const ITEMS := [
 	["bed", "HOME_ITEM_BED", Vector3(-7.5, 1.6, 11.9), Vector3(-10.1, 0.5, 10.5)],
 	["tea", "HOME_ITEM_TEA", Vector3(-8.2, 1.55, 11.2), Vector3(-8.75, 0.95, 9.25)],
 	["fridge", "HOME_ITEM_FRIDGE", Vector3(-6.5, 1.5, 11.6), Vector3(-7.2, 0.95, 9.3)],
-	["tv", "HOME_ITEM_TV", Vector3(-8.6, 1.35, 11.7), Vector3(-4.75, 1.3, 11.2)],
 	["door", "HOME_ITEM_DOOR", Vector3(-7.4, 1.6, 11.8), Vector3(-4.75, 1.05, 9.75)],
+	["tv", "HOME_ITEM_TV", Vector3(-8.6, 1.35, 11.7), Vector3(-4.75, 1.3, 11.2)],
 ]
+## How many lines each group has (HOME_SAY_<GROUP>_n in the CSV; voice home_<group>_n_<m|f>,
+## tools/make_voices.ps1); "tv_news" = HOME_TV_NEWS_n, answered by the "tv" line of the same n.
+const SAY_LINES := {"enter": 5, "tea": 4, "fridge": 5, "bed": 3, "door": 3, "tv": 5, "tv_news": 5}
 
 var car: CharacterBody3D
 var state: GameState
@@ -47,11 +50,12 @@ var fares: Node
 var cutscenes: Node
 var atmosphere: Node
 var overlays: Array = []                # mirror, phone, route arrows: hidden while at home
+var navigator: Node                     # its route home ends when the taxi backs into the garage
 
 var inside := false                     # saved: the career resumes here
 
 var _sel := 0
-var _door_pick := 0                     # at the door with a damaged car: 0 go down, 1 repair first
+var _door_pick := 0                     # at the door with a damaged car: 0 repair, then go down (default), 1 go as it is
 var _cam: Camera3D
 var _cam_look := Vector3.ZERO
 var _ui: CanvasLayer
@@ -63,6 +67,13 @@ var _saved_vis := {}
 var _armed := false                     # flying into the garage zone (not starting in it) brings you home
 var _first := true
 var _busy_said := false
+var _say_last := {}                     # group -> the line said last (never twice running)
+var _sub_layer: CanvasLayer             # subtitles of what the driver and the TV say
+var _sub: Label
+var _sub_token := 0
+var _scene_id := 0                      # delayed lines are dropped if their scene was skipped
+var _in_scene := false
+var _tv_voice: AudioStreamPlayer
 
 var _me: Node3D                         # the driver in the scenes (a Models.person)
 var _me_root: Node3D
@@ -117,24 +128,30 @@ func enter() -> void:
 	_hide_overlays()
 	needs.call("refuel_full")   # the garage pump fills the car up while you're upstairs
 	_sel = 0
+	_door_pick = 0
 	var item: Array = ITEMS[0]
 	_cam.position = item[2]
 	_cam_look = item[3]
 	_cam.look_at(to_global(_cam_look), Vector3.UP)
 	_reset_props()
+	Sfx.play("el/home_door_close", -6.0)   # shut behind you as the room fades in
 	_scene(1.6, func(t: float) -> void:
 		cutscenes.call("set_fade", 1.0 - clampf(t / 1.1, 0.0, 1.0))
-		_door.position.z = -(DOOR_Z1 - DOOR_Z0) * (1.0 - _ease(clampf((t - 0.2) / 0.8, 0.0, 1.0))))
+		_door.position.z = -(DOOR_Z1 - DOOR_Z0) * (1.0 - _ease(clampf((t - 0.2) / 0.8, 0.0, 1.0))),
+		1.0, _say.bind("enter"))
 	state.save_game()
 
 
 ## The door: the driver walks out, the screen goes black, then the car floats out of the garage.
 func _leave() -> void:
 	_ui.visible = false
+	_say("door")
 	var from := Vector3(-6.7, 0.0, 10.9)
 	var to := Vector3(-4.95, 0.0, 9.75)
 	_show_me(from, _yaw_towards(to - from))
 	_play_anim("Walk")
+	Sfx.play("el/home_steps", -4.0)
+	get_tree().create_timer(0.25).timeout.connect(func() -> void: Sfx.play("el/home_door_open", -3.0))
 	cutscenes.call("play_custom", 2.2, _cam, func(t: float) -> void:
 		_cam_at(Vector3(-7.6, 1.6, 11.7), Vector3(-4.8, 1.05, 9.9))
 		_me_root.position = from.lerp(to, clampf(t / 1.6, 0.0, 1.0))
@@ -224,6 +241,8 @@ func _watch_arrival() -> void:
 			state.say(tr("HOME_ROUTE_BUSY"))
 		return
 	_armed = false
+	if navigator:
+		navigator.call("arrived")
 	cutscenes.call("play_arrive_home", World.garage_xf(World.HOME_PAD_Y, 1.0, false), enter)
 
 
@@ -247,7 +266,7 @@ func _pick_input() -> void:
 	var go := Input.is_action_just_pressed("use") or (Input.is_action_just_pressed("confirm")
 		and not Input.is_action_just_pressed("pause"))
 	if go:
-		_use("repair" if at_door and _door_pick == 1 else str((ITEMS[_sel] as Array)[0]))
+		_use("repair_go" if at_door and _door_pick == 0 else str((ITEMS[_sel] as Array)[0]))
 
 
 func _index_of(id: String) -> int:
@@ -272,12 +291,12 @@ func _use(id: String) -> void:
 			_play_tv()
 		"door":
 			_leave()
-		"repair":
+		"repair", "repair_go":   # repair_go: the door's default, repaired and then straight down to the car
 			var cost := _repair_cost()
 			if state.money < cost:
 				state.say(tr("HOME_REPAIR_NO_MONEY") % Economy.money(cost))
 			else:
-				_play_repair(cost)
+				_play_repair(cost, _leave if id == "repair_go" else Callable())
 
 
 ## Body and sonar repair at the garage below (same prices as before), 0 when nothing to fix.
@@ -309,9 +328,9 @@ func _update_ui() -> void:
 	var cost := _repair_cost()
 	if str(item[0]) == "door" and cost > 0.0:
 		# Two ways out: as it is, or repaired first.
-		var opts := [tr("HOME_DOOR_GO"), tr("HOME_DOOR_REPAIR") % Economy.money(cost)]
+		var opts := [tr("HOME_DOOR_REPAIR") % Economy.money(cost), tr("HOME_DOOR_GO")]
 		if state.money < cost:
-			opts[1] = tr("HOME_REPAIR_NO_MONEY") % Economy.money(cost)
+			opts[0] = tr("HOME_REPAIR_NO_MONEY") % Economy.money(cost)
 		line = ""
 		for i in 2:
 			line += ("▶ " if i == _door_pick else "    ") + str(opts[i]) + ("\n" if i == 0 else "")
@@ -329,8 +348,10 @@ func _update_ui() -> void:
 
 ## Plays a room scene: `frame.call(t)` animates it; `effect` (what it does to the driver) runs once
 ## at `effect_at` seconds, or at the end if the scene was skipped before that.
-func _scene(length: float, frame: Callable, effect_at := -1.0, effect := Callable()) -> void:
+func _scene(length: float, frame: Callable, effect_at := -1.0, effect := Callable(), then := Callable()) -> void:
 	_ui.visible = false
+	_scene_id += 1
+	_in_scene = true
 	var applied := [false]
 	var run := func(t: float) -> void:
 		frame.call(t)
@@ -342,10 +363,16 @@ func _scene(length: float, frame: Callable, effect_at := -1.0, effect := Callabl
 			applied[0] = true
 			effect.call()
 		_after_scene()
+		if then.is_valid():
+			then.call()
 	cutscenes.call("play_custom", length, _cam, run, done)
 
 
 func _after_scene() -> void:
+	_in_scene = false
+	if _tv_voice and _tv_voice.playing:   # skipped mid-news: the set goes off
+		_tv_voice.stop()
+		_tv_voice = null
 	if not inside:
 		return
 	_reset_props()
@@ -356,8 +383,68 @@ func _after_scene() -> void:
 	state.save_game()
 
 
+# ---------------------------------------------------------------- what the driver (and the TV) says
+
+## A random line of a group (SAY_LINES), never the one said last time.
+func _pick(group: String) -> int:
+	var count: int = SAY_LINES[group]
+	var n := randi_range(1, count)
+	if n == int(_say_last.get(group, 0)) and count > 1:
+		n = n % count + 1
+	_say_last[group] = n
+	return n
+
+
+## Seconds a take lasts (a guess from the subtitle when it isn't recorded).
+func _take_length(line: String, text: String) -> float:
+	var take := Sfx.voice_stream(line)
+	return take.get_length() if take else 1.0 + 0.06 * text.length()
+
+
+## Seconds the driver's take of line n of `group` lasts.
+func _line_length(group: String, n: int) -> float:
+	return _take_length("home_%s_%d_%s" % [group, n, needs.call("voice_tag")], tr("HOME_SAY_%s_%d" % [group.to_upper(), n]))
+
+
+## The driver says a line of `group` (male/female take by the look), with a subtitle; "tv_news" =
+## the anchor on the set instead. n = 0: a random one.
+func _say(group: String, n := 0) -> void:
+	if n == 0:
+		n = _pick(group)
+	if group == "tv_news":
+		var key := "HOME_TV_NEWS_%d" % n
+		_tv_voice = Sfx.voice("home_tv_news_%d" % n, 0.0, "Tv")
+		_subtitle(tr(key), Color(0.7, 0.88, 1.0), _take_length("home_tv_news_%d" % n, tr(key)))
+		return
+	var line := "home_%s_%d_%s" % [group, n, needs.call("voice_tag")]
+	var text := tr("HOME_SAY_%s_%d" % [group.to_upper(), n])
+	Sfx.voice(line, -2.0)
+	_subtitle(text, Color(1.0, 0.9, 0.72), _take_length(line, text))
+
+
+## A line `delay` seconds into the scene about to start (call it right before _scene); dropped if
+## the scene was skipped by then.
+func _say_later(delay: float, group: String, n := 0) -> void:
+	var id := _scene_id + 1
+	get_tree().create_timer(delay).timeout.connect(func() -> void:
+		if _in_scene and _scene_id == id:
+			_say(group, n))
+
+
+func _subtitle(text: String, color: Color, length: float) -> void:
+	_sub_token += 1
+	var token := _sub_token
+	_sub.text = text
+	_sub.add_theme_color_override("font_color", color)
+	_sub_layer.visible = true
+	get_tree().create_timer(length + 0.5).timeout.connect(func() -> void:
+		if _sub_token == token:
+			_sub_layer.visible = false)
+
+
 ## Sleep: lying on the bench bed under the lamp (it stays on), black, "8 hours later", sitting up.
 func _play_sleep() -> void:
+	_say("bed")
 	_show_me(Vector3(-10.1, MATTRESS_TOP + 0.05, 11.62), PI)
 	_scene(5.4, func(t: float) -> void:
 		if t < 3.9:
@@ -376,9 +463,11 @@ func _play_sleep() -> void:
 
 ## Tea: the teapot's ring warms from blue to orange, it steams, the cup fills.
 func _play_tea() -> void:
+	var n := _pick("tea")
+	_say_later(2.0, "tea", n)
 	_show_me(Vector3(-9.15, 0.0, 9.95), 0.2)
 	_play_anim("Idle")
-	_scene(5.0, func(t: float) -> void:
+	_scene(maxf(5.0, 2.0 + _line_length("tea", n) + 0.5), func(t: float) -> void:
 		var k := _ease(clampf(t / 5.0, 0.0, 1.0))
 		_cam_at(Vector3(-7.75, 1.6, 10.45).lerp(Vector3(-8.0, 1.45, 10.1), k), Vector3(-8.75, 1.0, 9.25))
 		var heat := clampf((t - 0.3) / 1.9, 0.0, 1.0)
@@ -395,7 +484,9 @@ func _play_fridge() -> void:
 	_show_me(stand, 0.0)
 	_play_anim("Idle")
 	_ik_pole.position = Vector3(-6.7, 0.8, 10.5)
-	_scene(4.8, func(t: float) -> void:
+	var n := _pick("fridge")
+	_say_later(2.4, "fridge", n)
+	_scene(maxf(4.8, 2.4 + _line_length("fridge", n) + 0.5), func(t: float) -> void:
 		_cam_at(Vector3(-6.1, 1.5, 11.0), Vector3(-7.15, 1.0, 9.45))
 		var open := _ease(clampf((t - 0.3) / 0.8, 0.0, 1.0)) * (1.0 - _ease(clampf((t - 3.1) / 0.7, 0.0, 1.0)))
 		_fridge_door.rotation.y = -1.75 * open
@@ -417,7 +508,16 @@ func _play_fridge() -> void:
 func _play_tv() -> void:
 	_show_me(Vector3(-9.95, 0.0, 11.1), -PI / 2.0)
 	_tv_mat.set_shader_parameter("channel_seed", randf() * 10.0)
-	_scene(5.5, func(t: float) -> void:
+	# A news item on the set (HOME_TV_NEWS_n), then the driver's answer to it (HOME_SAY_TV_n): the
+	# scene lasts as long as both takes.
+	var n := _pick("tv")
+	var news := _take_length("home_tv_news_%d" % n, tr("HOME_TV_NEWS_%d" % n))
+	var reply_at := 0.5 + news + 0.4
+	var reply := _take_length("home_tv_%d_%s" % [n, needs.call("voice_tag")], tr("HOME_SAY_TV_%d" % n))
+	var length := maxf(5.5, reply_at + reply + 0.6)
+	_say_later(0.5, "tv_news", n)
+	_say_later(reply_at, "tv", n)
+	_scene(length, func(t: float) -> void:
 		_sit_me(Vector3(-9.95, 0.0, 11.1), -PI / 2.0)
 		var on := clampf(t / 0.3, 0.0, 1.0)
 		_tv_mat.set_shader_parameter("on", on)
@@ -426,13 +526,16 @@ func _play_tv() -> void:
 		_tv_light.light_energy = on * randf_range(1.0, 1.6)
 		if t < 2.7:
 			_cam_at(Vector3(-6.6, 1.2, 10.5).lerp(Vector3(-7.3, 1.12, 10.75), t / 2.7), Vector3(-9.9, 1.0, 11.1))
-		else:
-			_cam_at(Vector3(-10.4, 1.8, 12.4), Vector3(-4.75, 1.25, 11.2)),
-		4.5, func() -> void: needs.call("home_tv"))
+		elif t < reply_at:
+			_cam_at(Vector3(-10.4, 1.8, 12.4), Vector3(-4.75, 1.25, 11.2))
+		else:   # back on the face for the answer
+			_cam_at(Vector3(-7.3, 1.12, 10.75), Vector3(-9.9, 1.0, 11.1)),
+		minf(4.5, length - 0.5), func() -> void: needs.call("home_tv"))
 
 
 ## Repair: the camera goes down to the garage, welding sparks fly over the parked car.
-func _play_repair(cost: float) -> void:
+## `then`: what follows the scene (the door's "repair and go" walks down to the car).
+func _play_repair(cost: float, then := Callable()) -> void:
 	var c := to_local(car.global_position)
 	Sfx.play("fs/repair_wrench", -6.0, 1.0, "Effects", 0.2, 3.0)
 	_scene(3.4, func(t: float) -> void:
@@ -448,7 +551,7 @@ func _play_repair(cost: float) -> void:
 		2.9, func() -> void:
 			if state.spend(cost, "BANK_REPAIR"):
 				car.call("repair")
-				state.say(tr("MSG_REPAIRED") % Economy.money(cost)))
+				state.say(tr("MSG_REPAIRED") % Economy.money(cost)), then)
 
 
 # ---------------------------------------------------------------- scene helpers
@@ -534,7 +637,7 @@ func _run_test(delta: float) -> void:
 	if _test_wait < 0.6:
 		return
 	_test_wait = 0.0
-	var steps := ["tea", "fridge", "tv", "bed", "repair", "door"]
+	var steps := ["tea", "fridge", "tv", "bed", "repair", "repair_go"]
 	if _test_step == 0 and not inside:
 		_test_log("loaded out in the city")
 		var y := World.HOME_PAD_Y + 1.5
@@ -544,16 +647,17 @@ func _run_test(delta: float) -> void:
 	if _test_step == 100:
 		car.global_position = Vector3(14.0, World.HOME_PAD_Y + 1.5, 20.0)
 		car.velocity = Vector3(-6.0, 0, 0)
+		navigator.set("home", true)
 		_test_step = 101
 		return
 	if _test_step == 101:
-		_test_log("after flying into the garage (inside: %s)" % inside)
+		_test_log("after flying into the garage (inside: %s, route home: %s)" % [inside, navigator.get("home")])
 		print("[test] home test done")
 		_test_step = -1
 		return
 	if _test_step < steps.size():
 		var id: String = steps[_test_step]
-		if id == "repair":
+		if id == "repair" or id == "repair_go":
 			car.set("damage", 30.0)
 		_test_log("before " + id)
 		_sel = _index_of(id)
@@ -946,6 +1050,24 @@ func _build_ui() -> void:
 	_caption.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_caption.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_caption_layer.add_child(_caption)
+	# Subtitles: low on the screen, above the room's own pick/controls text.
+	_sub_layer = CanvasLayer.new()
+	_sub_layer.layer = 8
+	_sub_layer.visible = false
+	add_child(_sub_layer)
+	_sub = Label.new()
+	_sub.add_theme_font_size_override("font_size", 26)
+	_sub.add_theme_constant_override("outline_size", 8)
+	_sub.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.85))
+	_sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_sub.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+	_sub.offset_left = 220.0
+	_sub.offset_right = -220.0
+	_sub.offset_top = -230.0
+	_sub.offset_bottom = -150.0
+	_sub.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
+	_sub_layer.add_child(_sub)
 
 
 func _label(size: int) -> Label:

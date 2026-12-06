@@ -23,6 +23,7 @@ var state: GameState
 
 static var _overlay: ShaderMaterial
 
+var pings := 0                            # pings sent (the tutorial waits for one)
 var _time := -1.0
 var _cooldown_left := 0.0
 var _band := 0                            # 0 ok, 1 damaged, 2 failing, 3 offline (for the warnings)
@@ -90,6 +91,7 @@ func _process(delta: float) -> void:
 func ping() -> void:
 	var h := _health()
 	var glitch := clampf((DAMAGED - h) / DAMAGED, 0.0, 1.0)
+	pings += 1
 	_cooldown_left = cooldown * (1.0 + glitch)
 	_time = 0.0
 	RenderingServer.global_shader_parameter_set("sonar_range", lerpf(MIN_RANGE, FULL_RANGE, 1.0 - glitch))

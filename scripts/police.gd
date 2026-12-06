@@ -133,7 +133,7 @@ func _ready() -> void:
 	car.connect("crashed", _on_crashed)
 	var args := OS.get_cmdline_user_args()
 	_test = "--test-police" in args
-	_auto_choose = _test or "--test-needs" in args
+	_auto_choose = _test or "--test-needs" in args or "--test-tutorial" in args
 	for a in args:
 		if a.begins_with("--police-scene="):
 			_test_scene = a.get_slice("=", 1)
@@ -147,6 +147,16 @@ func _physics_process(delta: float) -> void:
 	if (home and home.get("inside")) or (needs and needs.get("at_home")):
 		if heat > 0:
 			_lose()   # home in the smog: they don't know where you went
+		return
+	if not state.rule("police"):   # creative mode / tutorial: no Sky Patrol
+		if heat > 0:
+			_clear()
+		_siren_hold = false
+		if _siren.playing:
+			_siren.stop()
+		for c in _cruisers:
+			if str(c.mode) != "off":
+				_hide(c)
 		return
 	if str(car.get("plate")) != _plate:   # a new car after a total loss: the chase is over
 		_plate = str(car.get("plate"))
@@ -224,6 +234,17 @@ func _watch(p: Vector3) -> void:
 		_offend("POLICE_SPEEDING", Economy.FINE_SPEEDING)
 	elif float(car.get("damage")) >= DAMAGE_LIMIT and _damage_grace <= 0.0:
 		_offend("POLICE_DAMAGE", Economy.FINE_DAMAGE)
+
+
+## The tutorial's police lesson: a patrol pulls the taxi over for speeding (the stop, then the choice).
+func tutorial_stop() -> void:
+	_grace = 0.0
+	_offend("POLICE_SPEEDING", Economy.FINE_SPEEDING)
+
+
+## The stop panel is open (the driver is choosing pay / bribe / drive off).
+func stopped() -> bool:
+	return _stopped
 
 
 ## Adds an offence (and its fine, doubled in the Crown) and raises the heat to at least `level`.
@@ -343,7 +364,7 @@ func _clear() -> void:
 ## they read you your rights), then jail (heat 3) or the impound.
 func _busted() -> void:
 	print("[police] busted at heat %d" % heat)
-	var jail := heat >= 3
+	var jail := heat >= 3 and state.rule("firing")   # creative without firing: an impound instead
 	var owed := fine + warrant + Economy.IMPOUND_FEE
 	var arrester := _nearest_chaser(car.global_position)
 	_clear()
@@ -941,7 +962,7 @@ func _make_cruiser() -> Dictionary:
 ## the stop opens at once (FINE_NAP). False where no patrol flies (smog, suburbs) or during a chase.
 func nap_found() -> bool:
 	var p := car.global_position
-	if heat > 0 or World.in_smog(p) or p.z > EDGE_Z:
+	if heat > 0 or World.in_smog(p) or p.z > EDGE_Z or not state.rule("police"):
 		return false
 	var pick: Dictionary = {}
 	for c in _cruisers:
@@ -995,6 +1016,7 @@ const SIGN_Y := -0.06                # height of the SKY / PATROL lettering on t
 const OFFICER_LEAN := 0.75            # rad: the officer's torso out of the door (left)
 const OFFICER_SCALE := 0.76          # seated in the low cruiser cab
 const CABLE_OUT := 9.0               # winch cable paid out before the taxi gets dragged
+const TOW_LANE_HALF := 14.0          # metres from a street's middle line still counted as in that street (towers <= 23 m half width)
 const SMOG_CREEP := 4.0              # m/s: the cruiser feeling its way through the smog
 const CAP_Y := 0.25                 # officer's cap: this far above the head bone, along the head
 
@@ -1195,6 +1217,17 @@ func _scene_arrest(c: Dictionary, after: Callable) -> void:
 		from = spot - fwd * 30.0 + Vector3.UP * 3.0
 	var from_yaw := node.rotation.y
 	var c_yaw := atan2(-fwd.x, -fwd.z)
+	# The tow: first across to the middle of the street (a taxi caught by a wall would be dragged through
+	# it), then straight along the street. The street is the one the taxi points along, unless the taxi
+	# isn't in it (nose to a wall from the cross street): then the cross street, towards the cruiser's side.
+	var along := _snap(fwd)
+	var lat := Vector3(absf(along.z), 0.0, absf(along.x))   # the across-the-street axis
+	if absf(World.street_centre(tp.dot(lat)) - tp.dot(lat)) > TOW_LANE_HALF:
+		along = _snap(right)
+		lat = Vector3(absf(along.z), 0.0, absf(along.x))
+	var to_mid := World.street_centre(spot.dot(lat)) - spot.dot(lat)
+	var tow_turn := spot + lat * to_mid + along * (absf(to_mid) + 4.0)   # a slanted run to the middle line
+	var tow_first := spot.distance_to(tow_turn)
 	# The taxi is on the cruiser's local -s side: that front door opens.
 	var doors := _cruiser_doors(c)
 	var door: Node3D = doors[0] if -s > 0.0 else doors[1]   # [right (+X), left (-X)]
@@ -1223,7 +1256,7 @@ func _scene_arrest(c: Dictionary, after: Callable) -> void:
 	var bumper_local := Vector3(s * 1.05, -0.3, -TAXI_HALF_LENGTH - 0.02)   # the taxi's front bumper, cruiser side
 	var cam := _scene_camera()
 	var st := {"siren": true, "door_o": false, "door_c": false, "clank": false, "whirr": false, "tug": false,
-		"lines": 0, "taxi": Transform3D(Basis(Vector3.UP, t_yaw), tp), "slack": 0.0}
+		"lines": 0, "taxi": Transform3D(Basis(Vector3.UP, t_yaw), tp), "slack": 0.0, "yaw": from_yaw, "heading": fwd}
 	_scene_t = 0.0
 	_siren_hold = true
 	if not _siren.playing:
@@ -1244,9 +1277,22 @@ func _scene_arrest(c: Dictionary, after: Callable) -> void:
 		# The cruiser: alongside (0-2.8 s), waits, pulls away from 8 s.
 		var k := smoothstep(0.0, 2.8, t)
 		var go := maxf(0.0, t - 8.0)
-		var cpos := from.lerp(spot, k) + fwd * minf(1.4 * go * go, 16.0 * go)
+		var dist := minf(1.4 * go * go, 16.0 * go)
+		var cpos := from.lerp(spot, k)
+		var heading := along
+		if dist > 0.0:   # towing: the slanted run to the middle of the street, then along it
+			if dist < tow_first:
+				cpos = spot.lerp(tow_turn, dist / tow_first)
+				heading = (tow_turn - spot).normalized()
+			else:
+				cpos = tow_turn + along * (dist - tow_first)
+			st.yaw = lerp_angle(float(st.yaw), atan2(-heading.x, -heading.z), 1.0 - exp(-3.0 * dt))
+		else:
+			st.yaw = lerp_angle(from_yaw, c_yaw, k)
+		if dist > 0.0:   # the trailing camera swings round with the tow, no jump
+			st.heading = (st.heading as Vector3).lerp(heading, 1.0 - exp(-2.0 * dt)).normalized()
 		node.global_position = cpos
-		node.rotation.y = lerp_angle(from_yaw, c_yaw, k)
+		node.rotation.y = float(st.yaw)
 		_light_bar(c, true)
 		if t > 2.8 and bool(st.siren):
 			st.siren = false
@@ -1331,7 +1377,7 @@ func _scene_arrest(c: Dictionary, after: Callable) -> void:
 			cam_pos = bumper - fwd * 2.4 + Vector3.UP * 2.0 - right * s * 1.5
 			look = door_mid.lerp(bumper, 0.3)
 		else:
-			cam_pos = mid - fwd * 15.0 + Vector3.UP * 6.0
+			cam_pos = mid - (st.heading as Vector3) * 15.0 + Vector3.UP * 6.0
 		cam.global_position = _clear_spot(look, cam_pos)
 		cam.look_at(look, Vector3.UP)
 		cutscenes.call("set_fade", clampf((t - rights_end) / 0.8, 0.0, 1.0))

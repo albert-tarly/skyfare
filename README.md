@@ -38,14 +38,18 @@ Look after yourself and the car:
   passenger and the taxi backs in by itself, then you're in the room. The clock stands still at home.
   A/D picks a thing, G uses it, each with a short cut-in: the bench bed (sleep 8 h), the teapot
   (tea: a little less tired and angry), the fridge (a $4 snack: a little less hungry), the TV (calms
-  the rage), the door (down to the car, or repair it first if it's damaged; W/S picks). Keys 1-4 are
+  the rage), the door (down to the car; if it's damaged, "repair and go down" is picked by default, W/S switches to going as it is). Keys 1-4 are
   shortcuts for bed, tea, fridge, TV. The taxi leaves the garage in a smooth S-curve.
 - Passengers come out of a doorway with a sliding door (building stops), ride the taxi's electric stairs and sit down in the cab, in a short cut-in scene (Enter skips it).
 The game opens on a title menu over the live city: Continue, Careers (3 save slots: play, delete,
-start a new one), New career, How to play, Controls, Settings (language, sound volumes), Quit. A new career takes
-four steps: the driver's name, look (from the character models), one strength and one flaw, and the
-Hailr contract. In the game, Esc (gamepad Start) pauses: Resume, How to play, Controls, Settings,
-Save & exit to menu, Quit. A finished career (fired or retired) stays in its slot until you delete it.
+start a new one), How to play (with the Tutorial on top), Controls, Settings (language, sound volumes), Quit. A new career takes
+five steps: game mode (Career or Creative), the driver's name, look (from the character models), one
+strength and one flaw, and the Hailr contract (Career) or the rules (Creative: presets, starting money
+and 12 switches: fuel, hunger, fatigue, rage, lease, Crown toll, getting fired, retirement goal,
+police, traffic, damage, passenger patience). In the game, Esc (gamepad Start) pauses: Resume,
+Creative rules (creative careers), How to play, Controls, Settings, Save & exit to menu, Quit.
+The Tutorial (saved in its own slot `slot9.json`, resumed from the start of the lesson you left, restartable) teaches flying in a closed training area with rings, the smog and sonar,
+damage and repairs at home, a first ride, fuel/food/sleep/rage, and a police stop; Esc can skip a step. A finished career (fired or retired) stays in its slot until you delete it.
 The game autosaves every morning, after each ride, at home and when you leave, including where the
 car is: quit out in the city and you carry on from that spot.
 
@@ -123,6 +127,8 @@ in a hidden test slot (`saves/slot0.json`), so the player's careers are never to
 - `--test-police`: a damage stop (pay), a speeding stop (bribe), drive off and get busted mid-chase,
   hide in the smog (warrant + cut-in), a manhunt bust (jail ending); add `--police-scene=smog|lanes|nap`
   to jump straight to one "they lost you" cut-in or a patrol finding you napping
+- `--tutorial`: play the tutorial (its own save); `--test-tutorial`: walk through every tutorial step by itself in slot 0 (`--test-tutorial-resume`: go on from that save)
+  (rings flown by teleport, the police stop for real) and print `[test]` lines
 - `--test-home`: with `--new-game`, uses everything in the room, leaves, parks in the street and
   saves; then without `--new-game`, loads that spot and flies back home
 

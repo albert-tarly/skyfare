@@ -1,0 +1,23 @@
+# Trial takes for tools/voice_trials.ps1: lang/id | variant | make_voices.ps1 params, " ~ " between them
+# (Name=Value, or a bare Name for a switch). Each take also shows the one in the game for comparison.
+# Round 1 (2026-12-07) is settled: its winners are $OVER in make_voices.ps1. Round 2 below.
+
+# UA: Russian accent in "Оренда сама себе не заплатить" (tags/tag-less/steadier didn't help)
+uk/home_door_2_f | older model v2 | Model=eleven_multilingual_v2
+uk/home_door_2_f | "сплатить", [Ukrainian accent] | LangTag=accent ~ Swap=заплатить>сплатить
+uk/home_door_2_f | "Ніхто за мене оренду не сплатить", [Ukrainian accent] | LangTag=accent ~ Swap=Оренда сама себе не заплатить>Ніхто за мене оренду не сплатить
+uk/home_door_2_f | "Ніхто за мене оренду не сплатить", model v2 | Model=eleven_multilingual_v2 ~ Swap=Оренда сама себе не заплатить>Ніхто за мене оренду не сплатить
+uk/home_door_2_m | older model v2 | Model=eleven_multilingual_v2
+uk/home_door_2_m | "сплатить", [Ukrainian accent] | LangTag=accent ~ Swap=заплатить>сплатить
+uk/home_door_2_m | "Ніхто за мене оренду не сплатить", [Ukrainian accent] | LangTag=accent ~ Swap=Оренда сама себе не заплатить>Ніхто за мене оренду не сплатить
+uk/home_door_2_m | "Ніхто за мене оренду не сплатить", model v2 | Model=eleven_multilingual_v2 ~ Swap=Оренда сама себе не заплатить>Ніхто за мене оренду не сплатить
+
+# UA: "смог" with a hard г (should be the soft Ukrainian г)
+uk/home_tea_4_f | older model v2 | NoForced ~ Model=eleven_multilingual_v2
+uk/home_tea_4_f | written "смох", [Ukrainian accent] | NoForced ~ LangTag=accent ~ Swap=смог>смох
+uk/home_tea_4_f | "Чай знову пахне смогом.", [Ukrainian accent] | NoForced ~ LangTag=accent ~ Swap=Пахне так, ніби смог знову заліз у чай>Чай знову пахне смогом
+uk/home_tea_4_f | "Чай знову пахне смогом.", model v2 | NoForced ~ Model=eleven_multilingual_v2 ~ Swap=Пахне так, ніби смог знову заліз у чай>Чай знову пахне смогом
+uk/home_tea_4_m | older model v2 | NoForced ~ Model=eleven_multilingual_v2
+uk/home_tea_4_m | written "смох", [Ukrainian accent] | NoForced ~ LangTag=accent ~ Swap=смог>смох
+uk/home_tea_4_m | "Чай знову пахне смогом.", [Ukrainian accent] | NoForced ~ LangTag=accent ~ Swap=Пахне так, ніби смог знову заліз у чай>Чай знову пахне смогом
+uk/home_tea_4_m | "Чай знову пахне смогом.", model v2 | NoForced ~ Model=eleven_multilingual_v2 ~ Swap=Пахне так, ніби смог знову заліз у чай>Чай знову пахне смогом

@@ -80,6 +80,7 @@ func _physics_process(delta: float) -> void:
 	_tick_body(delta, moving)
 	_crown_toll(delta, p)
 	_stations(delta, p, speed)
+	_rules_off()
 	_apply_effects(delta)
 	_actions(speed)
 
@@ -97,6 +98,21 @@ func _physics_process(delta: float) -> void:
 
 
 var _warned := {}
+
+
+## Creative mode / tutorial: what's switched off stays at its harmless value.
+func _rules_off() -> void:
+	if not state.rule("fuel"):
+		fuel = Economy.FUEL_TANK
+	if not state.rule("hunger"):
+		hunger = 0.0
+	if not state.rule("fatigue"):
+		fatigue = 0.0
+	if not state.rule("rage"):
+		rage = 0.0
+	if not state.rule("damage"):
+		car.set("damage", 0.0)
+		car.set("sonar_health", 100.0)
 
 
 func _warn_once(id: String, v: float, on: float, off: float, key: String) -> void:
@@ -157,7 +173,7 @@ func _tick_body(delta: float, moving: bool) -> void:
 
 
 func _crown_toll(delta: float, p: Vector3) -> void:
-	var inside := p.y >= World.CROWN_BOTTOM
+	var inside := p.y >= World.CROWN_BOTTOM and state.rule("tolls")
 	if inside and not _in_crown:
 		state.say(tr("MSG_CROWN_TOLL") % Economy.money(Economy.CROWN_TOLL_PER_SECOND))
 	_in_crown = inside
@@ -207,11 +223,11 @@ func _breathe(delta: float, holding: bool) -> void:
 		if not holding:
 			return
 		_breath_t = 0.0
-		Sfx.play("el/breath_in", BREATH_DB)
+		Sfx.play("el/breath_in" + _voice_suffix(), BREATH_DB)
 	var was := _breath_t
 	_breath_t += delta
 	if was < BREATH_HALF and _breath_t >= BREATH_HALF:
-		Sfx.play("el/breath_out", BREATH_DB)
+		Sfx.play("el/breath_out" + _voice_suffix(), BREATH_DB)
 	var b := smoothstep(0.0, BREATH_HALF, _breath_t) if _breath_t < BREATH_HALF \
 		else 1.0 - smoothstep(BREATH_HALF, 2.0 * BREATH_HALF, _breath_t)
 	car.set("breath", b)
@@ -237,11 +253,25 @@ func _rage_chatter(delta: float) -> void:
 	elif n >= _chatter_last:
 		n += 1   # skips the last one
 	_chatter_last = n
-	var female := str(Models.PEOPLE[posmod(Career.look, Models.PEOPLE.size())]).get_file().begins_with("F_")
-	var line := "driver_rage_%d_%s" % [n, "f" if female else "m"]
+	var line := "driver_rage_%d_%s" % [n, "f" if _female() else "m"]
 	var take := Sfx.voice_stream(line)
 	Sfx.voice(line, -2.0)
 	_chatter_t = randf_range(CHATTER_GAP.x, CHATTER_GAP.y) + (take.get_length() if take else 0.0)
+
+
+## The driver's look is a woman's (Models.PEOPLE file names start with F_).
+func _female() -> bool:
+	return str(Models.PEOPLE[posmod(Career.look, Models.PEOPLE.size())]).get_file().begins_with("F_")
+
+
+## "f" for a woman driver's voice takes, "m" for a man's (driver_rage_*, home_*).
+func voice_tag() -> String:
+	return "f" if _female() else "m"
+
+
+## Breathing takes: el/breath_in / breath_out, or the _f ones for a female driver.
+func _voice_suffix() -> String:
+	return "_f" if _female() else ""
 
 
 ## Fuel pumps, food stalls and sleep pods (and the garage pump at home).
@@ -528,6 +558,8 @@ func _totalled() -> void:
 # ---------------------------------------------------------------- used by other systems
 
 func add_rage(amount: float) -> void:
+	if not state.rule("rage"):
+		return
 	rage = minf(100.0, rage + amount * _trait_mult("SHORT_FUSE", 1.6))
 
 
@@ -600,14 +632,37 @@ func prompts() -> Array[Dictionary]:
 	return out
 
 
-## "420 m · F198": how far the nearest station of a type is and on which floor.
+## "↑ 420 m · floor 198": which way (relative to the taxi's nose), how far the nearest station of a
+## type is and on which floor.
 func nearest_text(type: int) -> String:
 	var p := car.global_position
 	var st := Stations.nearest(type, p)
 	if st.is_empty():
 		return "—"
 	var sp: Vector3 = st.pos
-	return "%s · F%d" % [Economy.distance(Vector2(sp.x - p.x, sp.z - p.z).length()), World.floor_at(sp.y)]
+	return "%s %s · %s" % [direction_arrow(sp), Economy.distance(Vector2(sp.x - p.x, sp.z - p.z).length()),
+		floor_text(sp)]
+
+
+## "▲ floor 186": the target's floor, with ▲ / ▼ if it's above / below the taxi's floor.
+func floor_text(to: Vector3) -> String:
+	var mine := World.floor_at(car.global_position.y)
+	var theirs := World.floor_at(to.y)
+	var mark := "▲ " if theirs > mine else ("▼ " if theirs < mine else "")
+	return mark + tr("FLOOR_SHORT") % theirs
+
+
+## ▲ ahead, ▼ behind, ◀ left, ▶ right of the taxi's nose (flat; floor_text says up or down).
+func direction_arrow(to: Vector3) -> String:
+	var xf := car.global_transform
+	var d := to - xf.origin
+	var fwd := -xf.basis.z
+	var right := xf.basis.x
+	var f := d.x * fwd.x + d.z * fwd.z
+	var r := d.x * right.x + d.z * right.z
+	if absf(f) >= absf(r):
+		return "▲" if f >= 0.0 else "▼"
+	return "▶" if r > 0.0 else "◀"
 
 
 func in_crown() -> bool:

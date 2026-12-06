@@ -17,6 +17,8 @@ extends Node3D
 @export var turn_chance := 0.3       # chance to turn at each intersection
 
 var target: Node3D
+var state: GameState                 # the game's rules (creative / tutorial "traffic" off); null in the menu
+var _off := false                    # every car parked out of the world
 
 const TRAFFIC_EDGE_Z := World.CITY_EDGE_Z - 12.0   # no lanes south of the city's last towers
 
@@ -107,6 +109,21 @@ func _ready() -> void:
 
 func _physics_process(delta: float) -> void:
 	if not target:
+		return
+	var on := state == null or state.rule("traffic")
+	if on == _off:   # switched (creative pause menu, the tutorial's police lesson)
+		_off = not on
+		for car: Dictionary in _cars:
+			if _off:
+				var node: Node3D = car.node
+				node.visible = false
+				node.global_position = Vector3(0.0, -4000.0, 0.0)
+			else:
+				(car.node as Node3D).visible = true
+				_respawn(car, true)
+		for v in _voices:
+			v.volume_db = -80.0
+	if _off:
 		return
 	var p := target.global_position
 	# Vertical range is measured from the nearest traffic height: high in the Crown (or deep in the

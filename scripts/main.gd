@@ -24,6 +24,7 @@ const GameMenuScript := preload("res://scripts/menu.gd")
 const HomeScript := preload("res://scripts/home.gd")
 const AmbienceScript := preload("res://scripts/ambience.gd")
 const PoliceScript := preload("res://scripts/police.gd")
+const TutorialScript := preload("res://scripts/tutorial.gd")
 
 var _car: CharacterBody3D
 var _state: GameState
@@ -126,6 +127,7 @@ func _ready() -> void:
 
 	var traffic: Node3D = TrafficScript.new()
 	traffic.set("target", car)
+	traffic.set("state", _state)
 	add_child(traffic)
 
 	var cam: Camera3D = ChaseCameraScript.new()
@@ -215,6 +217,7 @@ func _ready() -> void:
 	_home.set("cutscenes", cutscenes)
 	_home.set("atmosphere", atmosphere)
 	_home.set("overlays", [mirror, phone, navigator])
+	_home.set("navigator", navigator)
 	add_child(_home)
 	_state.home = _home
 
@@ -239,6 +242,18 @@ func _ready() -> void:
 	ambience.set("target", car)
 	ambience.set("home", _home)
 	add_child(ambience)
+	if Career.tutorial:   # the tutorial: starts in the air in the Lanes, not in the room
+		if _state.loaded.is_empty():   # a new tutorial (a saved one may have been left at home: the room)
+			_intro = false
+		var tutorial: CanvasLayer = TutorialScript.new()
+		tutorial.name = "Tutorial"
+		var refs := {"car": car, "state": _state, "fares": fares, "needs": needs, "police": police, "phone": phone,
+			"sonar": sonar, "navigator": navigator, "cutscenes": cutscenes, "home": _home}
+		for k: String in refs:
+			tutorial.set(k, refs[k])
+		add_child(tutorial)
+		_menu.set("tutorial", tutorial)
+
 	var car_audio: CarAudio = car.get("audio")
 	car_audio.needs = needs
 	car_audio.home = _home

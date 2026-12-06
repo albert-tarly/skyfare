@@ -30,6 +30,8 @@ var fare: Dictionary = {}
 var patience := 100.0
 var wait_left := 0.0
 var offer_timer := 0.0
+var offers_enabled := true          # the tutorial holds offers back until the ride lesson
+var paid_rides := 0                 # rides delivered and paid for (the tutorial waits for one)
 
 var needs: Node                     # rage/traits affect patience; rides affect rage
 var cutscenes: Node                 # boarding / alighting by the taxi's electric stairs
@@ -75,7 +77,11 @@ func _physics_process(delta: float) -> void:
 	if state.over or state.paused:
 		return
 	offer_timer -= delta
-	if stage == Stage.NONE and (offers.is_empty() or offer_timer <= 0.0):
+	if not offers_enabled:   # the tutorial before its ride lesson
+		if not offers.is_empty():
+			offers.clear()
+			offers_changed.emit()
+	elif stage == Stage.NONE and (offers.is_empty() or offer_timer <= 0.0):
 		_make_offers()
 	for i in 3:
 		if Input.is_action_just_pressed("fare_%d" % (i + 1)):
@@ -86,7 +92,8 @@ func _physics_process(delta: float) -> void:
 	match stage:
 		Stage.TO_PICKUP:
 			var before := ceili(wait_left)
-			wait_left -= delta
+			if state.rule("patience"):
+				wait_left -= delta
 			if wait_left < 15.0 and ceili(wait_left) != before:   # the passenger is about to give up
 				Sfx.play("k/tick_002", -6.0 if wait_left < 6.0 else -10.0, 1.0)
 			if wait_left <= 0.0:
@@ -99,7 +106,8 @@ func _physics_process(delta: float) -> void:
 			if police and int(police.get("heat")) >= 2:
 				mood *= 1.5   # a police chase on board
 			var was := patience
-			patience = maxf(0.0, patience - float(fare.patience_rate) * delta * (1.0 + dmg / 100.0) * mood)
+			if state.rule("patience"):
+				patience = maxf(0.0, patience - float(fare.patience_rate) * delta * (1.0 + dmg / 100.0) * mood)
 			for mark in [50.0, 25.0]:   # the passenger gets fidgety: a nudge from the phone
 				if was >= mark and patience < mark:
 					Sfx.play("k/question_001", -8.0, 0.9 if mark < 30.0 else 1.0)
@@ -394,6 +402,7 @@ func _complete() -> void:
 	if patience > 0.0:
 		stars = clampi(ceili(patience / 20.0), 1, 5)
 		pay = float(fare.price)
+		paid_rides += 1
 		var dmg: float = car.get("damage")
 		tip = roundf(pay * Economy.TIP_MAX * clampf((patience - 50.0) / 50.0, 0.0, 1.0) * (1.0 - dmg / 200.0))
 		state.say(tr("MSG_PAID") % [Economy.money(pay), Economy.money(tip), stars], "good" if stars >= 3 else "warn")

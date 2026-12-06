@@ -33,6 +33,16 @@ var time_scale := 1.0
 var locale := "en"
 var driver_name := "Driver"
 var look := 0                        # the driver's model (Models.PEOPLE), see Career.look
+var creative := false                # a creative career: its own rules (saved, changeable in the pause menu)
+var rules := Rules.all_on()          # which systems are on (rules.gd); the tutorial switches them itself
+var tutorial_step := -1              # the tutorial's step and lesson (1-6), saved in its slot
+var tutorial_lesson := 1
+
+
+## Is this game system on? (fuel, hunger, fatigue, rage, lease, tolls, firing, goal, police, traffic,
+## damage, patience; see rules.gd)
+func rule(id: String) -> bool:
+	return bool(rules.get(id, true))
 
 
 ## Saves go to the career slot the menu picked (Career.slot; slot 0 = test runs).
@@ -54,6 +64,14 @@ func _ready() -> void:
 	if not loaded:
 		driver_name = str(Career.pending.get("name", "Driver"))
 		look = int(Career.pending.get("look", 0))
+		if Career.pending.has("rules"):   # a creative career from the menu
+			creative = true
+			rules = Rules.normalized(Career.pending.rules)
+			money = float(Career.pending.get("money", Economy.START_MONEY))
+		if Career.tutorial:
+			rules = Rules.normalized({})
+			for id: String in rules:
+				rules[id] = false   # the tutorial switches them on lesson by lesson (tutorial.gd)
 	locale = Career.locale()   # one language for the whole game (menu Settings)
 	for a in args:
 		if a.begins_with("--fast-clock="):
@@ -63,6 +81,8 @@ func _ready() -> void:
 	TranslationServer.set_locale(locale)
 	if loaded:
 		say(tr("MSG_LOADED") % [day(), Economy.money(money)])
+	elif Career.tutorial:
+		save_game()   # no lease: tutorial.gd runs the show
 	else:
 		_charge_lease()   # day 1 starts with paying for the car
 		save_game()
@@ -114,7 +134,7 @@ func rating() -> float:
 func earn(amount: float, what := "BANK_OTHER") -> void:
 	money += amount
 	book(amount, what)
-	if money - debt >= Economy.GOAL:
+	if money - debt >= Economy.GOAL and rule("goal"):
 		_end(tr("END_WIN_TITLE"), tr("END_WIN_TEXT") % [Economy.money(money), day()])
 
 
@@ -167,7 +187,7 @@ func add_rating(stars: float) -> void:
 	while ratings.size() > Economy.RATING_WINDOW:
 		ratings.pop_front()
 	rides += 1
-	if rides >= Economy.RATING_MIN_RIDES and rating() < Economy.RATING_FIRE_BELOW:
+	if rides >= Economy.RATING_MIN_RIDES and rating() < Economy.RATING_FIRE_BELOW and rule("firing"):
 		_end(tr("END_FIRED_TITLE"), tr("END_FIRED_RATING") % Economy.RATING_FIRE_BELOW)
 
 
@@ -186,15 +206,19 @@ func _charge_lease(for_day := -1) -> void:
 	var d := day() if for_day < 0 else for_day
 	var instalment := minf(debt, Economy.DEBT_INSTALMENT)   # a totalled car is paid off bit by bit
 	debt -= instalment
-	var due := Economy.LEASE + instalment
-	charge(Economy.LEASE, "BANK_LEASE")
+	var lease: float = float(Economy.LEASE) if rule("lease") else 0.0
+	var due: float = lease + instalment
+	if due <= 0.0:
+		return   # creative / tutorial without a lease, and nothing owed
+	if lease > 0.0:
+		charge(lease, "BANK_LEASE")
 	if instalment > 0.0:
 		charge(instalment, "BANK_DEBT_PAY")
 	if money < 0.0:
 		strikes += 1
 		Sfx.play("k/error_003", -2.0, 0.7)
 		say(tr("MSG_LEASE_MISSED") % [d, strikes, Economy.MAX_STRIKES], "danger")
-		if strikes >= Economy.MAX_STRIKES:
+		if strikes >= Economy.MAX_STRIKES and rule("firing"):
 			_end(tr("END_FIRED_TITLE"), tr("END_FIRED_LEASE"))
 	else:
 		strikes = 0
@@ -241,6 +265,14 @@ func _write_save(extra: Dictionary) -> void:
 		"needs": needs.call("to_dict") if needs else loaded.get("needs", {}),
 		"police": police.call("to_dict") if police else loaded.get("police", {}),
 	}
+	if creative:
+		data["creative"] = true
+		data["rules"] = rules
+	if Career.tutorial:   # where the tutorial got to (tutorial.gd resumes at that lesson's start)
+		data["tutorial"] = true
+		data["rules"] = rules
+		data["tutorial_step"] = tutorial_step
+		data["tutorial_lesson"] = tutorial_lesson
 	# Where the driver is: in their room (the car parked in the garage) or out in the car.
 	if car and home:
 		var p: Vector3 = (car as Node3D).global_position
@@ -263,6 +295,10 @@ func load_game() -> bool:
 	total_minutes = float(d.get("total_minutes", 0.0))
 	strikes = int(d.get("strikes", 0))
 	rides = int(d.get("rides", 0))
+	creative = bool(d.get("creative", false))
+	rules = Rules.normalized(d.get("rules", {}) if creative or Career.tutorial else {})
+	tutorial_step = int(d.get("tutorial_step", -1))
+	tutorial_lesson = int(d.get("tutorial_lesson", 1))
 	ratings.clear()
 	for r in d.get("ratings", []):
 		ratings.append(float(r))

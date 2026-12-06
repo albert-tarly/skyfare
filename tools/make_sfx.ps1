@@ -19,12 +19,24 @@ if (-not $key) { throw "Set ELEVENLABS_API_KEY first (see make_voices.ps1)." }
 
 # id = prompt, seconds (0.5-30), influence (0..1: how literally the prompt is followed).
 $effects = [ordered]@{
+    # The driver's room (home.gd): the sliding door to the garage stairs and the walk out to it.
+    "home_door_open"  = @{ prompt = "A sci-fi apartment sliding door opening: a short pneumatic hiss and a smooth metal door gliding sideways on its rail, ending with a soft clunk. Indoors, close, dry, no music, no voices."
+                           seconds = 1.3; influence = 0.6 }
+    "home_door_close" = @{ prompt = "A sci-fi apartment sliding door closing: a smooth metal door gliding sideways on its rail, a short pneumatic hiss and a soft thud as it shuts. Indoors, close, dry, no music, no voices."
+                           seconds = 1.3; influence = 0.6 }
+    "home_steps"      = @{ prompt = "Four unhurried footsteps of one person in sneakers walking across a small room with a hard plastic floor, realistic, close microphone, dry, no music, no voices, no background noise."
+                           seconds = 1.8; influence = 0.7 }
     # The driver calming down (hold V): quick deep breaths, the inhale and the exhale as separate
     # clips of the same length so both halves take the same time (owner: quick; the one-take
     # version's inhale sounded like a pump; clips that start at full volume sound cut off).
     "breath_in"  = @{ prompt = "A single natural human inhale: a man takes one deep breath in through his nose, soft and airy, realistic, it starts softly from silence, swells, then fades out. Only the inhale. Close microphone, dry, no music, no background noise, no mechanical sounds."
                       seconds = 1.2; influence = 0.8 }
     "breath_out" = @{ prompt = "A single natural human exhale: a man breathes out through his mouth, a soft relieved deep breath out, realistic, it starts softly from silence, swells, then fades out. Only the exhale. Close microphone, dry, no music, no background noise."
+                      seconds = 1.2; influence = 0.8 }
+    # The same for a female driver (needs.gd picks _f by the driver's look).
+    "breath_in_f"  = @{ prompt = "A single natural human inhale: a woman takes one deep breath in through her nose, soft and airy, realistic, it starts softly from silence, swells, then fades out. Only the inhale. Close microphone, dry, no music, no background noise, no mechanical sounds."
+                      seconds = 1.2; influence = 0.8 }
+    "breath_out_f" = @{ prompt = "A single natural human exhale: a woman breathes out through her mouth, a soft relieved deep breath out, realistic, it starts softly from silence, swells, then fades out. Only the exhale. Close microphone, dry, no music, no background noise."
                       seconds = 1.2; influence = 0.8 }
 }
 

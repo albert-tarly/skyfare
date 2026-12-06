@@ -1,0 +1,46 @@
+# Spoken-only fixes for tools/make_voices.ps1 (the subtitles never see them). One per line:
+#   lang | word as written in the CSV | how to say it
+# "+" after a vowel = stress it (the combining acute accent). Stress marks are used ONLY with
+# make_voices.ps1 -WithStress: in the owner's A/B test (2026-12-06) they made v3 takes sound worse,
+# so by default the "+" is dropped and only spoken spellings (Hailr -> Хейлер) apply.
+# Whole words only, case-sensitive. "*" as lang = every language.
+# "uk!" (lang + "!") = always applied, stress included: words the owner heard stressed wrong.
+# IPA (/.../) was tried for "смог" and came out worse ("шмог"); a spelling swap per take works better
+# (make_voices.ps1 $OVER swap, e.g. "смог>смох").
+uk! | поверх      | по+верх
+uk! | Вечеря      | Вече+ря
+en | Hailr        | Hailer
+uk | Hailr        | Хейлер
+ru | Hailr        | Хейлер
+uk | терапія      | терапі+я
+ru | терапия      | терапи+я
+uk | Вечеря       | Вече+ря
+ru | Ужин         | У+жин
+uk | заплатить    | запла+тить
+uk | борги        | борги+
+ru | долги        | долги+
+uk | гроші        | гро+ші
+uk | офіцери      | офіце+ри
+ru | офицеры      | офице+ры
+uk | Чотирисотий  | Чотирисо+тий
+uk | чотирисотого | чотирисо+того
+uk | тостере      | то+стере
+ru | тостер       | то+стер
+uk | допомагає    | допомага+є
+uk | панель       | пане+ль
+ru | панель       | пане+ль
+uk | Придатне     | Прида+тне
+uk | чемпіонів    | чемпіо+нів
+uk | самотній     | само+тній
+uk | Найдешевша   | Найдеше+вша
+uk | очікується   | очі+кується
+uk | Безпілотні   | Безпіло+тні
+uk | Зсунься      | Зсу+нься
+uk | клянуся      | кляну+ся
+uk | знайду       | знайду+
+uk | офіс         | о+фіс
+uk | Кожен        | Ко+жен
+uk | Усміхайся    | Усміха+йся
+ru | Улыбайся     | Улыба+йся
+uk | Розбудіть    | Розбуді+ть
+uk | розвіється   | розві+ється

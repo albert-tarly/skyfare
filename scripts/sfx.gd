@@ -10,7 +10,7 @@ extends Node
 ##
 ## Game sounds stop while the game is paused (Esc); menu sounds keep playing.
 
-const BUSES := {"Effects": "Master", "World": "Effects", "Megaphone": "Effects", "Radio": "Effects", "Ambience": "Master", "Interface": "Master"}
+const BUSES := {"Effects": "Master", "World": "Effects", "Megaphone": "Effects", "Radio": "Effects", "Tv": "Effects", "Ambience": "Master", "Interface": "Master"}
 const VOLUMES := {"master": "Master", "effects": "Effects", "ambience": "Ambience", "interface": "Interface"}
 const MUFFLE_HZ := Vector2(20000.0, 700.0)   # World low-pass cutoff: clear .. deep in the smog
 const POOL := 16
@@ -24,6 +24,7 @@ var _game: Node            # pausable holder for game sounds
 var _ui: Node              # always-on holder for interface sounds
 var _pool: Array[AudioStreamPlayer] = []
 var _ui_pool: Array[AudioStreamPlayer] = []
+var _voice_pool: Array[AudioStreamPlayer] = []   # spoken lines: own players, so a burst of effects never cuts one off
 var _lowpass: AudioEffectLowPassFilter
 var _hover_quiet_until := 0
 var _last_hover := 0
@@ -43,6 +44,8 @@ func _ready() -> void:
 		_pool.append(_player(_game, "Effects"))
 	for i in 6:
 		_ui_pool.append(_player(_ui, "Interface"))
+	for i in 4:
+		_voice_pool.append(_player(_game, "Effects"))
 	for key: String in VOLUMES:
 		apply_volume(key, Career.volume(key))
 	get_tree().node_added.connect(_on_node_added)
@@ -50,7 +53,7 @@ func _ready() -> void:
 
 ## Quitting: stop everything so no playback outlives the audio server (they leak otherwise).
 func _exit_tree() -> void:
-	for p in _pool + _ui_pool:
+	for p in _pool + _ui_pool + _voice_pool:
 		p.stop()
 		p.stream = null
 	_cache.clear()
@@ -109,6 +112,21 @@ func _make_buses() -> void:
 	r_loud.volume_db = -6.0
 	for fx: AudioEffect in [r_hp, r_lp, grit, r_loud]:
 		AudioServer.add_bus_effect(radio, fx)
+	# The TV in the driver's room: a small set's speaker, a touch of the room around it.
+	var tv := AudioServer.get_bus_index("Tv")
+	var t_hp := AudioEffectHighPassFilter.new()
+	t_hp.cutoff_hz = 220.0
+	var t_lp := AudioEffectLowPassFilter.new()
+	t_lp.cutoff_hz = 5200.0
+	var t_room := AudioEffectReverb.new()
+	t_room.room_size = 0.15
+	t_room.damping = 0.7
+	t_room.wet = 0.12
+	t_room.dry = 1.0
+	var t_loud := AudioEffectAmplify.new()
+	t_loud.volume_db = -4.0
+	for fx: AudioEffect in [t_hp, t_lp, t_room, t_loud]:
+		AudioServer.add_bus_effect(tv, fx)
 
 
 func _player(parent: Node, bus: String) -> AudioStreamPlayer:
@@ -200,7 +218,7 @@ func voice(line: String, db := 0.0, fx := "") -> AudioStreamPlayer:
 	if fx == "Radio":
 		_squelch(db)   # before taking a player: the squelch picks free players too
 		get_tree().create_timer(stream.get_length() + 0.05, false).timeout.connect(_squelch.bind(db))
-	var p := _free_player(_pool)
+	var p := _free_player(_voice_pool)
 	p.bus = fx if fx != "" else "Effects"
 	p.stream = stream
 	p.volume_db = db

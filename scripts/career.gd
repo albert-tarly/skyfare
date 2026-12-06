@@ -21,7 +21,9 @@ static var pending := {}         # a new career from the menu: {name, look, stre
 static var look := 0             # the driver's model (Models.PEOPLE index), read by Car
 static var wizard_slot := 0      # open the menu straight at "new career" for this slot (after a game over)
 static var reel := false          # --reel: hide the player's careers from the title screen
+static var tutorial := false      # the tutorial (tutorial.gd) is being played (in TUTORIAL_SLOT; tests: slot 0)
 static var _checked_args := false
+const TUTORIAL_SLOT := 9         # the tutorial's own save (slot9.json): resumed from its lesson, restartable
 
 
 ## Test runs skip the menu and play in the hidden slot 0. Called once at startup.
@@ -36,6 +38,16 @@ static func check_args() -> void:
 		if a == "--reel":   # the gameplay reel (reel.gd) starts at the menu but plays in slot 0
 			slot = 0
 			reel = true
+		if a == "--tutorial":   # the player's tutorial, resumed where it was left
+			menu = false
+			slot = TUTORIAL_SLOT
+			tutorial = true
+		if a == "--test-tutorial" or a == "--test-tutorial-resume":   # the test slot: fresh, or go on from its save
+			menu = false
+			slot = 0
+			tutorial = true
+			if a == "--test-tutorial":
+				pending = {"name": "Driver"}
 	migrate()
 
 
@@ -60,6 +72,11 @@ static func migrate() -> void:
 ## What the menu shows for a slot: the save's data, or {} if it's empty.
 static func summary(s: int) -> Dictionary:
 	return _read(path(s)) if exists(s) else {}
+
+
+## The tutorial's save: {} (never started), else its data: "tutorial_lesson" (1-6), "over" (finished).
+static func tutorial_summary() -> Dictionary:
+	return summary(TUTORIAL_SLOT)
 
 
 static func delete(s: int) -> void:

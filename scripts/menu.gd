@@ -29,9 +29,13 @@ const LANG_NAMES := {"en": "English", "uk": "Українська", "ru": "Ру�
 
 var state: GameState                 # set in the game; null on the title screen
 var cutscenes: Node
+var tutorial: Node                   # tutorial.gd while the tutorial runs
 
 var _root: Control
 var _box: VBoxContainer
+var _side: PanelContainer            # a second panel right of the main one (How to play: the tutorial)
+var _side_box: VBoxContainer
+const SIDE_WIDTH := 400.0
 var _logo: Control
 var _current := Callable()           # the screen on show (rebuilt when the language changes)
 var _back := Callable()              # what Esc / B does on this screen
@@ -48,6 +52,7 @@ var _ask_no := Callable()
 var _over_title := ""                # the end-of-career screen
 var _over_text := ""
 var _leaving := false                # _go(): the scene is about to reload
+var _tut_focused := false            # the tutorial button got the focus once (new players)
 
 
 func _ready() -> void:
@@ -135,9 +140,20 @@ func _build_frame() -> void:
 	logo.material = flicker
 	column.add_child(logo)
 	_logo = logo
+	var panels := HBoxContainer.new()   # the screen's panel, and a side panel some screens use (_side)
+	panels.add_theme_constant_override("separation", 20)
+	column.add_child(panels)
 	var panel := PanelContainer.new()
 	panel.custom_minimum_size.x = WIDTH
-	column.add_child(panel)
+	panels.add_child(panel)
+	_side = PanelContainer.new()
+	_side.custom_minimum_size.x = SIDE_WIDTH
+	_side.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	_side.visible = false
+	panels.add_child(_side)
+	_side_box = VBoxContainer.new()
+	_side_box.add_theme_constant_override("separation", 10)
+	_side.add_child(_side_box)
 	var scroll := ScrollContainer.new()
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	scroll.follow_focus = true   # keyboard / gamepad: the focused button scrolls into view
@@ -218,9 +234,11 @@ static func _box_style(bg: Color, border: Color, width: int, pad := 0) -> StyleB
 
 ## Clears the panel and builds `screen` in it.
 func _show(screen: Callable) -> void:
-	for c in _box.get_children():
-		_box.remove_child(c)
-		c.queue_free()
+	for box: Node in [_box, _side_box]:
+		for c in box.get_children():
+			box.remove_child(c)
+			c.queue_free()
+	_side.visible = false
 	_preview = null
 	_current = screen
 	_back = Callable()
@@ -331,7 +349,9 @@ func _screen_title() -> void:
 	if last > 0:
 		_button(tr("MENU_CONTINUE") + "    " + _slot_line(Career.summary(last)), _play.bind(last))
 	_button(tr("MENU_CAREERS"), _show.bind(_screen_careers))   # the slots: play, delete, new career
-	_button(tr("MENU_RULES"), _rules_go.bind(0))
+	var how := _button(tr("MENU_RULES"), _rules_go.bind(0))   # the tutorial lives in there too
+	if last == 0 and Career.first_empty() == 1:   # nobody has played yet: learning is the first thing on offer
+		_focus_pref = how
 	_button(tr("MENU_CONTROLS"), _show.bind(_screen_controls))
 	_button(tr("MENU_SETTINGS"), _show.bind(_screen_settings))
 	_button(tr("MENU_QUIT"), get_tree().quit)
@@ -344,6 +364,8 @@ func _slot_line(d: Dictionary) -> String:
 		return who + " · " + tr("MENU_FINISHED") % [str(d.get("ending", "")), Career.day_of(d)]
 	var line := who + " · " + tr("MENU_SLOT_LINE") % [Career.day_of(d), Economy.money(float(d.get("money", 0.0))),
 		Career.rating_of(d)]
+	if d.get("creative", false):
+		line += " · " + tr("MENU_CREATIVE_TAG")
 	if float(d.get("debt", 0.0)) > 0.0:
 		line += " · " + tr("MENU_DEBT") % Economy.money(float(d.get("debt", 0.0)))
 	return line
@@ -400,6 +422,45 @@ func _screen_ask() -> void:
 	_button(tr("MENU_YES"), _ask_yes, row)
 
 
+## The tutorial (tutorial.gd) in its own save slot: `fresh` starts it over, else it goes on from the
+## lesson it was left in.
+func _start_tutorial(fresh: bool) -> void:
+	var saved := Career.tutorial_summary()
+	if fresh or saved.is_empty() or saved.get("over", false):
+		Career.delete(Career.TUTORIAL_SLOT)
+		Career.pending = {"name": "Driver", "look": randi() % Models.PEOPLE.size()}
+		Career.look = int(Career.pending.look)
+	else:
+		Career.pending = {}
+		Career.look = int(saved.get("look", 0))
+	Career.slot = Career.TUTORIAL_SLOT
+	Career.tutorial = true
+	Career.menu = false
+	_go()
+
+
+## "How to play" on the title screen: the tutorial in a panel on the right (start, continue, restart).
+func _tutorial_block() -> void:
+	_side.visible = true
+	var col := _side_box
+	_label(tr("MENU_TUTORIAL"), 28, ACCENT, col)
+	_label(tr("MENU_TUTORIAL_DESC"), 18, DIM, col)
+	var saved := Career.tutorial_summary()
+	var b: Button
+	if saved.is_empty():
+		b = _button(tr("MENU_TUT_START"), _start_tutorial.bind(true), col)
+	elif saved.get("over", false):
+		b = _button(tr("MENU_TUT_REPLAY"), _start_tutorial.bind(true), col)
+	else:
+		b = _button(tr("MENU_TUT_CONTINUE") % [int(saved.get("tutorial_lesson", 1)), 6], _start_tutorial.bind(false), col)
+		_button(tr("MENU_TUT_RESTART"), _start_tutorial.bind(true), col)
+	_follow_mouse(_side_box)
+	b.add_theme_color_override("font_color", ACCENT)
+	if not _tut_focused and Career.last_slot() == 0 and Career.first_empty() == 1:
+		_tut_focused = true   # once: the rules tabs keep the focus after that
+		_focus_pref = b
+
+
 func _play(s: int) -> void:
 	var d: Dictionary = Career.summary(s)
 	Career.slot = s
@@ -418,9 +479,10 @@ func _go() -> void:
 # ---------------------------------------------------------------- new career
 
 func _start_wizard(s: int) -> void:
-	_draft = {"slot": s, "name": _any_name(), "look": randi() % Models.PEOPLE.size(),
+	_draft = {"slot": s, "name": _any_name(), "look": randi() % Models.PEOPLE.size(), "mode": "career",
+		"rules": Rules.all_on(), "money": Economy.START_MONEY,
 		"strength": NeedsScript.STRENGTHS[0], "flaw": NeedsScript.FLAWS[0]}
-	_show(_wiz_name)
+	_show(_wiz_mode)
 
 
 ## A random name in the current language's spelling.
@@ -432,7 +494,7 @@ func _any_name() -> String:
 
 func _wiz_header(step: int, what: String) -> void:
 	_title(tr("MENU_NEW"))
-	_label(tr("NEW_STEP") % [step, 4] + "  ·  " + what, 22, CYAN)
+	_label(tr("NEW_STEP") % [step, 5] + "  ·  " + what, 22, CYAN)
 	_gap(4)
 
 
@@ -444,9 +506,32 @@ func _wiz_nav(back: Callable, next: Callable, next_text := "") -> void:
 	b.add_theme_color_override("font_color", ACCENT)
 
 
-func _wiz_name() -> void:
+## Step 1: a normal career or a creative one (its own rules, picked in the last step).
+func _wiz_mode() -> void:
 	_back = _show.bind(_screen_title)
-	_wiz_header(1, tr("NEW_NAME"))
+	_wiz_header(1, tr("NEW_MODE"))
+	var group := ButtonGroup.new()
+	for m in ["career", "creative"]:
+		var b := Button.new()
+		b.toggle_mode = true
+		b.button_group = group
+		b.text = tr("MODE_" + m.to_upper()) + "\n" + (tr("MODE_CAREER_DESC") % Economy.money(Economy.GOAL)
+			if m == "career" else tr("MODE_CREATIVE_DESC"))
+		b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		b.add_theme_font_size_override("font_size", 20)
+		b.button_pressed = _draft.mode == m
+		b.pressed.connect(func() -> void: _draft.mode = m)
+		_box.add_child(b)
+		if b.button_pressed:
+			if _focus_pref == null:
+				_focus_pref = b
+	_wiz_nav(_back, _show.bind(_wiz_name))
+
+
+func _wiz_name() -> void:
+	_back = _show.bind(_wiz_mode)
+	_wiz_header(2, tr("NEW_NAME"))
 	var row := _row()
 	var edit := LineEdit.new()
 	edit.text = str(_draft.name)
@@ -481,7 +566,7 @@ func _wiz_name_done() -> void:
 
 func _wiz_look() -> void:
 	_back = _show.bind(_wiz_name)
-	_wiz_header(2, tr("NEW_LOOK"))
+	_wiz_header(3, tr("NEW_LOOK"))
 	var row := _row()
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
 	var count := Models.PEOPLE.size()
@@ -537,7 +622,7 @@ func _look_preview(pick: int) -> SubViewportContainer:
 
 func _wiz_traits() -> void:
 	_back = _show.bind(_wiz_look)
-	_wiz_header(3, tr("NEW_TRAITS"))
+	_wiz_header(4, tr("NEW_TRAITS"))
 	var cols := _row()
 	for kind in ["strength", "flaw"]:
 		var col := VBoxContainer.new()
@@ -560,7 +645,7 @@ func _wiz_traits() -> void:
 			col.add_child(b)
 			if b.button_pressed and kind == "strength":
 				_focus_pref = b
-	_wiz_nav(_back, _show.bind(_wiz_contract))
+	_wiz_nav(_back, _show.bind(_wiz_rules if _draft.mode == "creative" else _wiz_contract))
 
 
 func _pick_trait(kind: String, id: String) -> void:
@@ -569,7 +654,7 @@ func _pick_trait(kind: String, id: String) -> void:
 
 func _wiz_contract() -> void:
 	_back = _show.bind(_wiz_traits)
-	_wiz_header(4, tr("NEW_CONTRACT"))
+	_wiz_header(5, tr("NEW_CONTRACT"))
 	var s := str(_draft.strength)
 	var f := str(_draft.flaw)
 	_label(tr("NEW_CONTRACT_TEXT") % [str(_draft.name), tr("TRAIT_" + s), tr("TRAIT_" + s + "_DESC"),
@@ -584,9 +669,111 @@ func _sign() -> void:
 	Career.delete(s)   # replacing a finished (or chosen) career in this slot
 	Career.slot = s
 	Career.pending = {"name": _draft.name, "look": _draft.look, "strength": _draft.strength, "flaw": _draft.flaw}
+	if _draft.mode == "creative":
+		Career.pending.rules = _draft.rules
+		Career.pending.money = _draft.money
 	Career.look = int(_draft.look)
 	Career.menu = false
 	_go()
+
+
+# ---------------------------------------------------------------- creative rules
+
+var _focus_id := ""                  # the rules screen rebuilds on every click: keep the focus where it was
+
+
+## Step 5 of a creative career: presets, starting money and every rule.
+func _wiz_rules() -> void:
+	_back = _show.bind(_wiz_traits)
+	_wiz_header(5, tr("NEW_RULES"))
+	_rules_editor(_draft.rules, true)
+	_wiz_nav(_back, _sign, tr("NEW_START"))
+
+
+## In the game (pause menu, creative careers): the same switches, applied at once.
+func _screen_live_rules() -> void:
+	_back = _home
+	_title(tr("PAUSE_RULES"))
+	_label(tr("RULES_LIVE_NOTE"), 18, DIM)
+	_rules_editor(state.rules, false)
+	_gap()
+	_back_button(_home)
+
+
+## Preset buttons, the starting money (new careers only) and a toggle per rule, by group.
+## Every click changes `rules` in place and rebuilds the screen (the preset highlight follows).
+func _rules_editor(rules: Dictionary, with_money: bool) -> void:
+	var money := int(_draft.get("money", Economy.START_MONEY)) if with_money else -1
+	var now := Rules.preset_of(rules, money) if with_money else ""
+	_label(tr("RULES_PRESETS"), 20, CYAN)
+	var row := _row()
+	for p: String in Rules.PRESETS:
+		var b := _button(tr("PRESET_" + p.to_upper()), _apply_preset.bind(rules, p, with_money), row)
+		_mark(b, p == now, "preset_" + p)
+	if with_money:
+		_label(tr("RULES_START_MONEY"), 20, CYAN)
+		var mrow := _row()
+		for m: int in Rules.START_MONEY:
+			var b := _button(Economy.money(m), _set_start_money.bind(m), mrow)
+			_mark(b, m == money, "money_%d" % m)
+	for g: String in Rules.GROUPS:
+		_label(tr("RULE_GROUP_" + g.to_upper()), 20, CYAN)
+		var grid := GridContainer.new()
+		grid.columns = 2
+		grid.add_theme_constant_override("h_separation", 10)
+		grid.add_theme_constant_override("v_separation", 8)
+		_box.add_child(grid)
+		for r: Dictionary in Rules.LIST:
+			if r.group != g:
+				continue
+			var id: String = r.id
+			var on := bool(rules.get(id, true))
+			var b := _button(("✔  " if on else "✖  ") + tr("RULE_" + id.to_upper()) + "\n" + tr("RULE_" + id.to_upper() + "_DESC"),
+				_toggle_rule.bind(rules, id), grid)
+			b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			b.custom_minimum_size.x = 330.0
+			b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			b.add_theme_font_size_override("font_size", 18)
+			if not on:
+				b.add_theme_color_override("font_color", DIM)
+			_mark(b, on, "rule_" + id)
+
+
+## Chosen = filled pink (like a picked trait); `id` keeps the focus on it across rebuilds.
+func _mark(b: Button, chosen: bool, id: String) -> void:
+	if chosen:
+		b.add_theme_stylebox_override("normal", _root.theme.get_stylebox("pressed", "Button"))
+		b.add_theme_stylebox_override("hover", _root.theme.get_stylebox("pressed", "Button"))
+	if id == _focus_id:
+		_focus_pref = b
+
+
+func _apply_preset(rules: Dictionary, p: String, with_money: bool) -> void:
+	var pre := Rules.preset(p)
+	for id: String in pre:
+		rules[id] = pre[id]
+	if with_money:
+		_draft.money = int(Rules.PRESETS[p].money)
+	_focus_id = "preset_" + p
+	_rules_changed()
+
+
+func _set_start_money(m: int) -> void:
+	_draft.money = m
+	_focus_id = "money_%d" % m
+	_show(_current)
+
+
+func _toggle_rule(rules: Dictionary, id: String) -> void:
+	rules[id] = not bool(rules.get(id, true))
+	_focus_id = "rule_" + id
+	_rules_changed()
+
+
+func _rules_changed() -> void:
+	if state:
+		state.save_game()
+	_show(_current)
 
 
 # ---------------------------------------------------------------- rules, controls, settings
@@ -623,6 +810,8 @@ func _rules_go(page: int) -> void:
 func _screen_rules() -> void:
 	_back = _home
 	_title(tr("MENU_RULES"))
+	if not state:   # on the title screen the tutorial sits in a panel to the right
+		_tutorial_block()
 	var tabs := HFlowContainer.new()
 	tabs.add_theme_constant_override("h_separation", 8)
 	tabs.add_theme_constant_override("v_separation", 8)
@@ -633,7 +822,8 @@ func _screen_rules() -> void:
 			# The open page: filled pink like a chosen option, and where the focus starts.
 			b.add_theme_stylebox_override("normal", _root.theme.get_stylebox("pressed", "Button"))
 			b.add_theme_stylebox_override("hover", _root.theme.get_stylebox("pressed", "Button"))
-			_focus_pref = b
+			if _focus_pref == null:
+				_focus_pref = b
 	_gap(4)
 	_label(tr(RULES[_rules_page][0]), 26, CYAN)
 	_label(_rules_text(_rules_page))
@@ -694,7 +884,8 @@ func _screen_settings() -> void:
 		b.pressed.connect(_set_language.bind(lang))
 		row.add_child(b)
 		if b.button_pressed:
-			_focus_pref = b
+			if _focus_pref == null:
+				_focus_pref = b
 	_gap()
 	_label(tr("SET_SOUND"), 22, CYAN)
 	for key: String in Sfx.VOLUMES:
@@ -753,17 +944,30 @@ func _screen_pause() -> void:
 		Economy.money(state.money)], 20, DIM)
 	_gap(4)
 	_button(tr("PAUSE_RESUME"), _resume)
+	if tutorial:
+		_button(tr("PAUSE_TUT_SKIP"), _tutorial_skip)
+		_button(tr("MENU_TUT_RESTART"), _start_tutorial.bind(true))
+	if state.creative:
+		_button(tr("PAUSE_RULES"), _show.bind(_screen_live_rules))
 	_button(tr("MENU_RULES"), _rules_go.bind(0))
 	_button(tr("MENU_CONTROLS"), _show.bind(_screen_controls))
 	_button(tr("MENU_SETTINGS"), _show.bind(_screen_settings))
-	_button(tr("PAUSE_EXIT"), _exit_to_menu)
+	_button(tr("PAUSE_TUT_LEAVE") if Career.tutorial else tr("PAUSE_EXIT"), _exit_to_menu)
 	_button(tr("PAUSE_QUIT"), _quit_game)
+
+
+func _tutorial_skip() -> void:
+	_resume()
+	tutorial.call("skip")
 
 
 func _exit_to_menu() -> void:
 	if not state.over:
 		state.save_game()
 	Career.menu = true
+	if Career.tutorial:
+		Career.tutorial = false
+		Career.slot = 1   # out of the tutorial's hidden slot 0
 	_go()
 
 
@@ -785,9 +989,19 @@ func _screen_over() -> void:
 	_title(_over_title)
 	_label(_over_text, 24)
 	_gap()
+	if Career.tutorial:   # the tutorial's last lesson: straight on to a real career
+		_button(tr("OVER_START_CAREER"), _career_after_tutorial)
 	_button(tr("OVER_MENU"), _exit_to_menu)
-	if Career.slot > 0:
+	if Career.slot > 0 and not Career.tutorial:
 		_button(tr("OVER_NEW"), _new_in_this_slot)
+
+
+func _career_after_tutorial() -> void:
+	Career.menu = true
+	Career.tutorial = false
+	Career.slot = 1
+	Career.wizard_slot = Career.first_empty()   # 0 (every slot taken): the title screen, Careers picks one
+	_go()
 
 
 func _new_in_this_slot() -> void:

@@ -126,6 +126,14 @@ func _update_home(on_ride: bool) -> void:
 		state.say(tr("HOME_ARRIVED"))
 
 
+## The taxi backs into the home garage (home.gd): the route home is done.
+func arrived() -> void:
+	if home:
+		home = false
+		var state: GameState = fares.get("state")
+		state.say(tr("HOME_ARRIVED"))
+
+
 ## Route target for the home garage: the street in front of its mouth (facing east), reached
 ## along the street south of the home tower.
 func _home_info() -> Dictionary:

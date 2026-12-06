@@ -28,6 +28,8 @@ Read this file first; open only the scripts the task needs (see the map below) t
   `--test-police --police-scene=smog|lanes|nap|arrest|jail` goes straight to one "lost them" cut-in, a nap found by a patrol or the arrest tow (render with `--write-movie`)
 - Home: `& $g --headless --path . --quit-after 9000 -- --new-game --test-home` (uses every room thing, leaves,
   parks in the street, saves), then `... --quit-after 4000 -- --test-home` (loads that spot, flies home) -> `[test]` lines
+- Tutorial: `& $g --headless --path . --quit-after 9000 -- --test-tutorial` (every step: rings by teleport, the rest skipped
+  after 1.5 s, the police stop for real) -> `[test] tutorial step ...` / `tutorial done`; `--test-tutorial-resume` resumes slot 0 from its lesson; `-- --tutorial` plays the real one (slot9.json)
 - Damage/crash looks: a temporary `extends SceneTree` script that loads `res://scenes/main.tscn`, then sets
   `car.damage` / calls `car.fx.contact(...)` (or damage 100 for the crash), rendered with `--write-movie`.
 - The perf test runs ~9 fps on this machine even on old code (Nov 2026): compare against a baseline, not 60 fps.
@@ -43,11 +45,25 @@ Read this file first; open only the scripts the task needs (see the map below) t
   `export/Skyfare-<x.y.z>.exe`.
   Player-facing changes per version go in CHANGELOG.md (owner wants it in Ukrainian).
 - Language: the Windows display language if it's en/uk/ru, else English, until changed in Settings (one setting for the whole game). No F1/F2 keys any more: help and language live in the menu.
-- Sound effects (ElevenLabs): `powershell -File tools/make_sfx.ps1 [-Only breath_in,breath_out] [-Force]` -> assets/audio/el/<id>.mp3, played as Sfx "el/<id>" (prompt + length per effect in the script; run `--import` after).
+- Sound effects (ElevenLabs): `powershell -File tools/make_sfx.ps1 [-Only breath_in,breath_out] [-Force]` -> assets/audio/el/<id>.mp3, played as Sfx "el/<id>" (prompt + length per effect in the script; run `--import` after; `_f` = female driver takes).
 - Voice lines (ElevenLabs): `powershell -File tools/make_voices.ps1 [-Only cop_smog] [-Langs uk,ru] [-Force]`
   (needs the owner's key in the User env var ELEVENLABS_API_KEY; never type it yourself; text = the CSV caption;
-  per-line voice/model/emotion tags in the script; run `--import` after). Lines so far: cop_smog (v3, frustrated), cop_lost, cop_rights_1-3, driver_rage_1-10_m/_f (male/female driver by look; {ARGH} in a spec = a spoken "AAARGH" per language).
+  per-line voice/model/emotion tags in the script; run `--import` after). Lines so far: cop_smog (v3, frustrated), cop_lost, cop_rights_1-3, driver_rage_1-10_m/_f (male/female driver by look; {ARGH} in a spec = a spoken "AAARGH" per language), home_<group>_<n>_m/_f (room lines: enter/tea/fridge/bed/door/tv, counts in home.gd SAY_LINES) + home_tv_news_1-5 (anchor, played on the "Tv" bus).
   On a permission error from the API: stop and ask the owner to add the permission.
+  ALWAYS pass the language with every generation (owner: odd accents otherwise): `language_code` in the request, plus the
+  per-language v3 tag from the owner's A/B test (2026-12-06, `$LANG_TAG_MODE`): en/uk = native-speaker tag in front of the text,
+  ru = no tag (it sounded more native without). NO stress marks by default (they made takes worse); `-WithStress` adds them.
+  Trials go to another folder: `-OutDir export/voice_ab/<variant> -LangTag native|accent|none [-WithStress] [-Model eleven_multilingual_v2]`.
+  Voices: en = English premade voices (Callum, Laura, Daniel, cops); uk/ru = native Voice Library voices the owner picked
+  (2026-12-07, `$LANG_VOICES` in make_voices.ps1, added to the account as "Skyfare UK/RU ..."; the key has voices_write).
+  New role or language: `powershell -File tools/find_voices.ps1 [-Langs uk]` -> `export/voice_pick.html` (previews + role picker) -> owner pastes picks.
+  Spoken spellings (Hailr -> "Хейлер" in uk/ru) and optional stress marks live in `tools/voice_stress.txt` (`lang | word | say+it`),
+  never in the CSV (subtitles stay clean).
+  A take that stays wrong: list variants in `tools/voice_trials.txt` (tags, lang tag, stability, model, spelling swaps),
+  `powershell -File tools/voice_trials.ps1` -> `export/voice_trials.html` (owner picks one per take) -> copy the winner into
+  assets and add its settings to `$OVER` in make_voices.ps1 (per take, per language) so a later run makes it the same way.
+  make_voices.ps1 is read as ANSI by Windows PowerShell: no Cyrillic in it (use `Cyr 0x...`); Cyrillic goes in the .txt files.
+  Owner's listening check: `powershell -File tools/make_voice_review.ps1` -> `export/voice_review.html` (play each take, tick the bad ones, copy the `-Only` list).
   Cut a take's tail (breath, noise) without re-encoding: `python tools/trim_mp3.py <file.mp3> <seconds>` (cut inside a silence), then `--import`.
 - Sound review clips: `powershell -File tools/render_sound_review.ps1 [case ...]` -> `export/sound_review/*.avi`
   (video + sound per case, `--sound-demo=<case>` scenes in sound_demo.gd, ~1 min per clip). Headless runs may print
@@ -61,7 +77,8 @@ Read this file first; open only the scripts the task needs (see the map below) t
 - Other flags: `--spawn-y=<m>` (smog <1050, Lanes 1050-1925, Crown above), `--lang=en|uk|ru`
 - Quick one-off checks: write a temporary `extends SceneTree` script in the project, run `--script res://x.gd`, delete it.
 - Saves: `%APPDATA%\Godot\app_userdata\Skyfare\saves\slot1-3.json` are the owner's careers (never delete them);
-  tests write only `slot0.json` (fine to delete). Language: `settings.json` there.
+  `slot9.json` is the owner's tutorial progress (don't delete); tests write only `slot0.json` (fine to delete).
+  Language: `settings.json` there.
   Writes are crash-safe (`Career._write`: .tmp -> old kept as .bak -> rename; `_read` falls back to .bak);
   a slot that still can't be read is copied to `slotN-unreadable-<time>.json` before a new career replaces it.
 - Git: remote `origin` = github.com/albert-tarly/skyfare (private). Repo-local credential helper uses
@@ -71,7 +88,9 @@ Read this file first; open only the scripts the task needs (see the map below) t
 
 | File | What it does |
 |---|---|
-| career.gd / menu.gd | `Career` (static, survives scene reloads): save slots user://saves/slot1-3.json (slot 0 = hidden test slot, used whenever a test flag is passed), settings.json (language), what the menu hands the game (pending new career, look). Menu: title over the live city (main.gd menu mode), careers, 4-step new career (name, look preview, traits, contract), rules/controls/settings, Esc/Start pause, end screen; starting/leaving reloads the scene |
+| career.gd / menu.gd | `Career` (static, survives scene reloads): save slots user://saves/slot1-3.json (slot 0 = hidden test slot, used whenever a test flag is passed), settings.json (language), what the menu hands the game (pending new career, look). Menu: title over the live city (main.gd menu mode), careers, How to play (tutorial block on top), 5-step new career (mode Career/Creative, name, look preview, traits, contract or creative rules), rules/controls/settings, Esc/Start pause (creative: live rules editor; tutorial: skip step), end screen; starting/leaving reloads the scene |
+| rules.gd | `Rules`: the 12 switchable systems (fuel, hunger, fatigue, rage, lease, tolls, firing, goal, police, traffic, damage, patience), presets, creative start money. `GameState.rules` / `state.rule(id)` (saved only for `creative` careers); each system checks its rule (needs `_rules_off`, fares patience, police hides cruisers, traffic parks every car, HUD hides gauges) |
+| tutorial.gd | Tutorial (`Career.tutorial`, own save `Career.TUTORIAL_SLOT` = slot9.json with rules + `tutorial_step`/`tutorial_lesson`, resumes at the lesson start; all rules off at first, switched on per lesson; started/continued/restarted from How to play on the title, restart also in its pause menu): left card (lesson, title, text, live line: ring/station/home arrow + distance), steps {info / ring / done / back / live}, training-area fence in lessons 1-2, fares `offers_enabled`, phone hidden until the ride lesson, `police.tutorial_stop()`; ends with `state.end_career` -> end screen "Start a career" |
 | main.gd | Wires everything (or, with `Career.menu`, only the city + a drifting camera + the menu); home tower + two garages, open to the east: home = one-car box on floor 203 south face (windowless band round the tower there), leasing depot = parking hall on floor 400 north (bays A1-B8, 6 parked cars, office booth); places the car where the save left it (`GameState.saved_car_spot`), else starts in the room (Home; skipped with test flags); old hover-at-garage repair (G); test flags --autopilot/--perf |
 | world.gd | `World`: scale (BLOCK 70 m, 3.5 m/floor), layer heights, ceiling, physics layers; south coast zones (city ends at row EDGE_ROW 35 ~2.5 km south, smog fades, suburbs SUBURB_Z..BEACH_Z, sea, storm wall), `layer_at(pos)`, `in_smog(pos)` |
 | suburb_gen.gd | `SuburbGen`: PURE (called by CityGen for cells past the edge): wasteland strip + white wall, suburb plots (modern houses, pools, palms, hedges, lamps, roads on the same grid), beach; `plots(cell)` describes houses for Fares |
@@ -157,8 +176,10 @@ For small updates use `update_content` / `insert_content`; the pages use `<b>` f
 - Waiting on owner: M3 + feel-pass playtest, cab lean (car.lean: bones, torso tips at the hips against the body's bank + inertia, knees stay; mirror camera fixed to the tilting body), boarding with door/phone/handrail, translated neon signs, Ukrainian proofreading.
 - Police (built Dec 2026, needs playtest): heat 0-3, patrol cruisers, stops with fine/bribe/drive off,
   grid chases, smog as the escape, warrant, impound, jail ending, two "lost them" cut-ins, naps end in a police stop. econ_sim doesn't model fines yet.
-- Next: M4 smog extras (sonar damage/upgrades, old-city landmarks), M5 passenger
-  archetypes, upgrades, Crown permit; M6 story arcs; M7 art/audio; M8 Steam page.
+- Next (roadmap re-prioritised 2026-12-06, P0-P4 on Notion): P0 playtest + fix the "needs playtest" backlog,
+  econ_sim fines/suburbs, low-end perf, friends build 0.6 (no new features before that); P1 passenger archetypes,
+  payment denial, upgrades shop, Smog/Sky-Tier permits; P2 trademark search + Steam page; P3 Arc A + demo;
+  P4 art/music/voices/content.
 - Suburbs (built Dec 2026, needs playtest): city ends ~2.5 km south in a smog bank, coastal suburbs,
   beach, sea, storm wall; ~1 in 8 city offers go there (x1.3), suburb pickups go back to the city.
 - Home (Dec 2026, playtested, owner happy): the driver's room behind the garage (start, sleep, tea,
@@ -166,5 +187,7 @@ For small updates use `update_content` / `insert_content`; the pages use `<b>` f
   keeps where the car is (or "at home").
 - Sound first pass (Dec 2026, waiting on owner review of the clips): car, sonar, ambience, traffic, phone/money,
   garage/fuel, crash, doors, UI, volume sliders. Plan + later items (music, voices) on Notion page "Audio Design".
+- 0.6.0 (built 2026-12-06, needs playtest): Tutorial (6 lessons), Creative mode (rules + presets, live editor in
+  pause), food/station pointer with ↑↓←→ arrow and "186 пов." floors, female breathing (el/breath_*_f).
 - Known gaps: police cruisers and AI cars pass through each other (traffic avoids traffic only); econ_sim doesn't model suburb fares yet. Neon signs are brand data
   (StopNames.brand / brand_text) written out by CityStreamer and rewritten on a language switch.
