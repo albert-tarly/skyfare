@@ -241,6 +241,58 @@ class NeedGauge extends Control:
 		return PackedVector2Array([a + n, b + n, b - n, a - n])
 
 
+## The compass: a small slice of a ring at the top of the screen that turns with the car: N/E/S/W
+## letters in a dark band, small ticks between them, a fixed white pointer in the middle (where the
+## nose points). `heading` is a bearing in degrees, clockwise from north.
+class Compass extends Control:
+	const R := 300.0     # ring radius: the slice bulges up in the middle, its ends curve down
+	const ARC := 22.0    # half the drawn slice, degrees of ring
+	const VIEW := 80.0   # half the compass range shown on it, degrees of bearing
+	const TOP := 10.0    # y of the ring's top
+	const BAND := 20.0   # band thickness
+	var heading := 0.0
+
+	func _init() -> void:
+		custom_minimum_size = Vector2(2.0 * R * sin(deg_to_rad(ARC)) + 12.0,
+			TOP + R * (1.0 - cos(deg_to_rad(ARC))) + BAND + 4.0)
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	func _centre() -> Vector2:
+		return Vector2(size.x / 2.0, TOP + R)
+
+	## The point at `rel` degrees of bearing from straight ahead, `r` from the ring's centre.
+	func _pt(rel: float, r: float) -> Vector2:
+		var phi := deg_to_rad(rel / VIEW * ARC)
+		return _centre() + Vector2(sin(phi), -cos(phi)) * r
+
+	func _fade(rel: float) -> float:
+		return 1.0 - smoothstep(VIEW * 0.55, VIEW, absf(rel))
+
+	func _draw() -> void:
+		var font := get_theme_default_font()
+		var a := deg_to_rad(ARC)
+		var mid := R - BAND / 2.0
+		draw_arc(_centre(), mid, -PI / 2.0 - a, -PI / 2.0 + a, 48, Color(0, 0, 0, 0.4), BAND, true)
+		for deg in range(0, 360, 45):
+			var rel := wrapf(deg - heading, -180.0, 180.0)
+			if absf(rel) > VIEW:
+				continue
+			var f := _fade(rel)
+			if deg % 90 != 0:   # NE, SE, ...: a small tick
+				draw_line(_pt(rel, mid - 4.0), _pt(rel, mid + 4.0), Color(HudKit.INFO, 0.5 * f), 1.5, true)
+				continue
+			var key: String = ["COMPASS_N", "COMPASS_E", "COMPASS_S", "COMPASS_W"][deg / 90]
+			var fsize := 16 if deg == 0 else 14
+			var text := tr(key)
+			var w := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, fsize).x
+			var p := _pt(rel, mid) + Vector2(-w / 2.0, fsize * 0.36)
+			draw_string_outline(font, p, text, HORIZONTAL_ALIGNMENT_LEFT, -1, fsize, 3, Color(0, 0, 0, 0.8 * f))
+			draw_string(font, p, text, HORIZONTAL_ALIGNMENT_LEFT, -1, fsize, Color(HudKit.INFO, f))
+		var cx := size.x / 2.0
+		draw_colored_polygon(PackedVector2Array([Vector2(cx - 5, TOP - 8.0), Vector2(cx + 5, TOP - 8.0),
+			Vector2(cx, TOP - 1.0)]), HudKit.INFO)
+
+
 ## The altimeter: floors 0-600 top to bottom with the three layers, where you are (white),
 ## where the job is (yellow diamond) and home (orange). Fixed width, any height.
 class Tape extends Control:

@@ -3,13 +3,14 @@ extends CanvasLayer
 ##   A  top-left       career: day/clock, money (changes fly in next to it, Crown toll), rating;
 ##                     lease countdown, strikes, debt, unpaid fines; fatigue / hunger / rage meters
 ##   D  under A        event feed: routine messages (state.say level "feed"), small, gone in 5 s
-##   B  top centre     directive (next turn + floors, taxi yellow) while routing; police bar (heat)
+##   B  top centre     compass (HudKit.Compass: a small ring slice with N/E/S/W turning with the car),
+##                     directive (next turn + floors, taxi yellow) while routing; police bar (heat)
 ##   C  under B        banners: "good" / "warn" / "danger" messages, max 2 at once (more wait their
 ##                     turn), the same id refreshes one banner; out of fuel / sonar down stay up
 ##                     while they last
 ##   F  top-right      job card under the mirror (pick up / drop off / route home)
 ##   H  right edge     altimeter tape (layers, you, the target floor, home)
-##   J  bottom-right   flight cluster: speed (+ limit), floor, layer, heading; fuel, hull, sonar
+##   J  bottom-right   flight cluster: speed (+ limit), floor, layer; fuel, hull, sonar
 ##   I  bottom centre  key prompts ([T] tow, [V] breathe, [G] repair, ...), max 2, most urgent first
 ## The phone (phone.gd) and the mirror (rear_view.gd) are their own layers; in the mirror's split
 ## mode the bottom row sits on the mirror's top edge.
@@ -53,6 +54,7 @@ var _feed_box: VBoxContainer
 var _feed: Array[Dictionary] = []    # {label, time}
 # B / C top centre
 var _top: VBoxContainer
+var _compass: HudKit.Compass
 var _directive: Label
 var _police_panel: PanelContainer
 var _police_label: Label
@@ -145,7 +147,10 @@ func _build_career() -> void:
 func _build_top() -> void:
 	_top = HudKit.vbox(8, self)
 	_top.custom_minimum_size.x = TOP_W
-	_directive = HudKit.label(22, HudKit.JOB, _top)
+	_compass = HudKit.Compass.new()
+	_compass.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_top.add_child(_compass)
+	_directive =HudKit.label(22, HudKit.JOB, _top)
 	_directive.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_police_panel = HudKit.panel(Color(0.14, 0.02, 0.03, 0.85), HudKit.DANGER, 2, 10.0)
 	_top.add_child(_police_panel)
@@ -235,7 +240,10 @@ func _process(delta: float) -> void:
 	_update_top(now, inside)
 	var left := M + CAREER_W + M
 	var right := vs.x - M - TOP_W - M
-	_top.position = Vector2(left + maxf(0.0, (right - left - TOP_W) / 2.0), 16.0)
+	_top.position = Vector2(left + maxf(0.0, (right - left - TOP_W) / 2.0), 6.0)
+	_compass.visible = not inside
+	if _compass.visible:
+		_update_compass()
 
 	var job_on := not inside and _update_job()
 	var job_y := MIRROR_INSET_BOTTOM + 9.0 if inset else 18.0
@@ -529,6 +537,12 @@ func _floors_arrow(t: Vector3, p: Vector3) -> String:
 
 # ---------------------------------------------------------------- H tape, J cluster
 
+## Bearings: north is -Z, east +X (car.heading_name: rotation.y 0 = N, +90° = W).
+func _update_compass() -> void:
+	_compass.heading = fposmod(-rad_to_deg(car.global_rotation.y), 360.0)
+	_compass.queue_redraw()
+
+
 func _update_tape() -> void:
 	_tape.floor_now = World.floor_at(car.global_position.y)
 	_tape.target = _target_floor()
@@ -547,7 +561,7 @@ func _update_cluster() -> void:
 	_limit.text = tr("HUD_LIMIT") % int(limit)
 	_limit.add_theme_color_override("font_color", HudKit.level_color(lvl) if lvl > 0 else HudKit.DIM)
 	_floor.text = tr("HUD_FLOOR_N") % World.floor_at(p.y)
-	_layer.text = tr("LAYER_" + World.layer_at(p).to_upper()).to_upper() + "  ·  " + str(car.call("heading_name"))
+	_layer.text = tr("LAYER_" + World.layer_at(p).to_upper()).to_upper()   # the heading is on the compass
 
 	_fuel_row.visible = needs != null
 	if needs:

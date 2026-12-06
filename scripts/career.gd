@@ -44,7 +44,7 @@ static func path(s: int) -> String:
 
 
 static func exists(s: int) -> bool:
-	return FileAccess.file_exists(path(s))
+	return FileAccess.file_exists(path(s)) or FileAccess.file_exists(path(s) + ".bak")
 
 
 static func migrate() -> void:
@@ -63,8 +63,9 @@ static func summary(s: int) -> Dictionary:
 
 
 static func delete(s: int) -> void:
-	if exists(s):
-		DirAccess.remove_absolute(ProjectSettings.globalize_path(path(s)))
+	for ext in ["", ".bak", ".tmp"]:
+		if FileAccess.file_exists(path(s) + ext):
+			DirAccess.remove_absolute(ProjectSettings.globalize_path(path(s) + ext))
 
 
 ## The slot played most recently (0 if none can be continued).
@@ -141,17 +142,50 @@ static func set_volume(key: String, v: float) -> void:
 
 # ---------------------------------------------------------------- files
 
+## Reads a JSON file; if it is missing, empty or broken (the game was killed mid-save), the backup
+## copy (<file>.bak, the save before the last one) is used instead.
 static func _read(file: String) -> Dictionary:
+	var data := _parse(file)
+	if data.is_empty() and FileAccess.file_exists(file + ".bak"):
+		data = _parse(file + ".bak")
+		if not data.is_empty():
+			push_warning("[career] %s could not be read: using the backup" % file)
+	return data
+
+
+static func _parse(file: String) -> Dictionary:
 	if not FileAccess.file_exists(file):
 		return {}
 	var f := FileAccess.open(file, FileAccess.READ)
 	if not f:
 		return {}
-	var data: Variant = JSON.parse_string(f.get_as_text())
+	var text := f.get_as_text()
+	if text.strip_edges() == "":
+		return {}
+	var data: Variant = JSON.parse_string(text)
 	return data if typeof(data) == TYPE_DICTIONARY else {}
 
 
+## Crash-safe write: the new data goes to <file>.tmp first; only once that is complete is the old
+## file kept as <file>.bak and the .tmp renamed into place. A crash or a killed process at any
+## moment leaves either the old save or the new one, never an empty file.
 static func _write(file: String, data: Dictionary) -> void:
-	var f := FileAccess.open(file, FileAccess.WRITE)
-	if f:
-		f.store_string(JSON.stringify(data))
+	var tmp := file + ".tmp"
+	var f := FileAccess.open(tmp, FileAccess.WRITE)
+	if not f:
+		push_warning("[career] can't write %s (error %d)" % [tmp, FileAccess.get_open_error()])
+		return
+	f.store_string(JSON.stringify(data))
+	f.flush()
+	var ok := f.get_error() == OK
+	f.close()
+	if not ok or _parse(tmp).is_empty():
+		push_warning("[career] writing %s failed: the old file is kept" % file)
+		return
+	var g_file := ProjectSettings.globalize_path(file)
+	if FileAccess.file_exists(file) and not _parse(file).is_empty():
+		DirAccess.copy_absolute(g_file, g_file + ".bak")
+	DirAccess.remove_absolute(g_file)
+	var err := DirAccess.rename_absolute(ProjectSettings.globalize_path(tmp), g_file)
+	if err != OK:
+		push_warning("[career] can't move %s into place (error %d)" % [tmp, err])

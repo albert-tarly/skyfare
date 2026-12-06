@@ -334,3 +334,7 @@ RECEIPT_CAR,"Your car: %s depot, floor %d","Ваше авто: депо %s, по
 RECEIPT_BALANCE,"Balance now: %s","Баланс зараз: %s","Баланс сейчас: %s"
 RECEIPT_NEGATIVE,"Below zero: the next lease will be a missed payment unless you earn it back.","Мінус на рахунку: якщо не заробите, наступну оренду буде пропущено.","Минус на счёте: если не заработаете, следующая аренда будет пропущена."
 RECEIPT_OK,"Pick up the car","Забрати авто","Забрать машину"
+COMPASS_N,"N","Пн","С"
+COMPASS_E,"E","Сх","В"
+COMPASS_S,"S","Пд","Ю"
+COMPASS_W,"W","Зх","З"

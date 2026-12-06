@@ -62,6 +62,8 @@ Read this file first; open only the scripts the task needs (see the map below) t
 - Quick one-off checks: write a temporary `extends SceneTree` script in the project, run `--script res://x.gd`, delete it.
 - Saves: `%APPDATA%\Godot\app_userdata\Skyfare\saves\slot1-3.json` are the owner's careers (never delete them);
   tests write only `slot0.json` (fine to delete). Language: `settings.json` there.
+  Writes are crash-safe (`Career._write`: .tmp -> old kept as .bak -> rename; `_read` falls back to .bak);
+  a slot that still can't be read is copied to `slotN-unreadable-<time>.json` before a new career replaces it.
 - Git: remote `origin` = github.com/albert-tarly/skyfare (private). Repo-local credential helper uses
   the GitHub CLI, so plain `git push` works. Git is 2.19 (old): no `git init -b`, `git switch`.
 

@@ -45,6 +45,12 @@ func _ready() -> void:
 	var loaded := false
 	if Career.pending.is_empty() and not "--new-game" in args:
 		loaded = load_game()
+		if not loaded and FileAccess.file_exists(save_path()):
+			# The slot has a file that can't be read: set it aside rather than overwrite it.
+			var g := ProjectSettings.globalize_path(save_path())
+			var keep := g.replace(".json", "-unreadable-%d.json" % int(Time.get_unix_time_from_system()))
+			DirAccess.copy_absolute(g, keep)
+			push_warning("[game] the save could not be read; kept a copy as " + keep)
 	if not loaded:
 		driver_name = str(Career.pending.get("name", "Driver"))
 		look = int(Career.pending.get("look", 0))
