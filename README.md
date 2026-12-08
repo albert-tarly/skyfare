@@ -1,7 +1,7 @@
-# Skyfare (working title: Taxi 2049)
+# Skyfare: Neon Dispatch
 
 Flying-cab survival sim in a 600-floor smog megacity. Built with Godot 4.7 (GDScript).
-Design docs, roadmap and decisions live in Notion under **Taxi 2049**.
+Design docs, roadmap and decisions live in Notion.
 
 ## Run it
 

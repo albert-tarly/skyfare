@@ -1,6 +1,7 @@
 # Skyfare: brief for Claude
 
-Flying-taxi survival sim (working title "Taxi 2049") in a 600-floor smog megacity. Godot 4.7.2, GDScript,
+"Skyfare: Neon Dispatch" (title since 0.7.0; saves pinned to app_userdata/Skyfare by
+`config/custom_user_dir_name`, keep it): flying-taxi survival sim in a 600-floor smog megacity. Godot 4.7.2, GDScript,
 everything built in code (no hand-made scenes or assets yet). Target: commercial Steam release.
 Read this file first; open only the scripts the task needs (see the map below) to save tokens.
 
