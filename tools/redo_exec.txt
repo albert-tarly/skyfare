@@ -1,0 +1,2 @@
+ru_left | Налево,>[long pause] [requesting] Налево,
+uk_left | Ліворуч,>[long pause] [requesting] Ліворуч,

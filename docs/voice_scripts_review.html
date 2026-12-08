@@ -1,0 +1,665 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Skyfare · Passenger dialogues & driver self-talk · script review</title>
+<style>
+  :root { --bg:#14161a; --panel:#1d2026; --line:#2a2e36; --text:#e6e6e6; --dim:#9aa0aa; --taxi:#f5c518;
+          --ok:#3fbf6f; --edit:#f0a030; --cut:#e0504a; --p:#6cb6ff; --p2:#c89bff; --d:#f5c518; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:15px/1.5 system-ui, "Segoe UI", sans-serif; }
+  header { position:sticky; top:0; z-index:5; background:#0f1114ee; border-bottom:1px solid var(--line);
+           padding:10px 24px; display:flex; gap:16px; align-items:center; flex-wrap:wrap; }
+  header h1 { font-size:17px; margin:0; color:var(--taxi); }
+  header .stats { color:var(--dim); font-size:13px; }
+  header button { margin-left:auto; }
+  main { max-width:1100px; margin:0 auto; padding:16px 24px 120px; }
+  nav { display:flex; flex-wrap:wrap; gap:6px; margin:8px 0 20px; }
+  nav a { color:var(--dim); text-decoration:none; font-size:13px; border:1px solid var(--line); padding:2px 8px; border-radius:12px; }
+  nav a:hover { color:var(--text); }
+  h2 { color:var(--taxi); border-bottom:1px solid var(--line); padding-bottom:4px; margin-top:40px; }
+  h3 { margin:22px 0 6px; font-size:16px; }
+  .card { background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:14px 16px; margin:14px 0; }
+  .card.excluded { opacity:.45; }
+  .meta { color:var(--dim); font-size:13px; margin:2px 0 8px; }
+  .meta b { color:var(--text); font-weight:600; }
+  .block { margin:10px 0 4px; }
+  .block > .bh { display:flex; align-items:center; gap:10px; font-size:12px; text-transform:uppercase;
+                 letter-spacing:.06em; color:var(--dim); margin-bottom:4px; }
+  .block > .bh .trig { text-transform:none; letter-spacing:0; }
+  .beat { border-left:3px solid var(--line); padding:2px 0 2px 10px; margin:6px 0; }
+  .ln { display:grid; grid-template-columns:92px 1fr auto; gap:10px; align-items:start; padding:3px 0; }
+  .who { font-size:12px; font-weight:600; padding-top:2px; }
+  .who.P { color:var(--p); } .who.P2 { color:var(--p2); } .who.D { color:var(--d); }
+  .tag { display:inline-block; font-size:11px; color:var(--dim); border:1px solid var(--line); border-radius:4px; padding:0 5px; margin-right:6px; }
+  .txt [contenteditable] { outline:none; border-radius:3px; padding:0 2px; }
+  .txt [contenteditable]:focus { background:#2b2f37; }
+  .txt .edited { background:#3a2f17; }
+  .gv { display:block; }
+  .gv .gl { font-size:11px; color:var(--dim); margin-right:6px; }
+  .act { display:flex; gap:4px; align-items:center; }
+  .act button { width:28px; height:24px; padding:0; }
+  .act input { width:170px; }
+  .ln.s-ok .act button[data-s=ok] { background:var(--ok); color:#000; border-color:var(--ok); }
+  .ln.s-edit .act button[data-s=edit] { background:var(--edit); color:#000; border-color:var(--edit); }
+  .ln.s-cut .act button[data-s=cut] { background:var(--cut); color:#000; border-color:var(--cut); }
+  .ln.s-cut .txt { text-decoration:line-through; color:var(--dim); }
+  button { background:#2a2e36; color:var(--text); border:1px solid #3a3f49; border-radius:5px; padding:4px 10px; cursor:pointer; font:inherit; font-size:13px; }
+  button:hover { border-color:var(--dim); }
+  button.primary { background:var(--taxi); color:#000; border-color:var(--taxi); font-weight:600; }
+  input, textarea { background:#111318; color:var(--text); border:1px solid #3a3f49; border-radius:5px; padding:3px 6px; font:inherit; font-size:13px; }
+  textarea { width:100%; min-height:60px; }
+  .q { margin:14px 0; }
+  .q .qt { font-weight:600; }
+  .q label { display:block; margin:3px 0 3px 4px; cursor:pointer; }
+  .q label .why { color:var(--dim); font-size:13px; }
+  .rec { color:var(--ok); font-size:12px; margin-left:4px; }
+  .include { font-size:13px; color:var(--dim); }
+  .note-row { display:flex; gap:8px; align-items:center; margin-top:8px; }
+  .note-row input { flex:1; }
+  .legend span { margin-right:14px; }
+  pre#out { white-space:pre-wrap; background:#0d0f12; border:1px solid var(--line); padding:10px; border-radius:6px; max-height:400px; overflow:auto; font-size:12px; }
+  .hint { color:var(--dim); font-size:13px; }
+  @media (max-width: 760px) {
+    main, header { padding-left:12px; padding-right:12px; }
+    .ln { grid-template-columns:1fr; gap:2px; padding:6px 0; }
+    .act input { flex:1; width:auto; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1>Skyfare: voice scripts review</h1>
+  <span class="stats" id="stats"></span>
+  <button class="primary" id="copyBtn">Copy my decisions</button>
+  <button id="dlBtn">Download .md</button>
+</header>
+<main>
+  <p class="hint">Draft 1, 2026-12-07. Everything here is a <b>proposal</b>; nothing is voiced yet. For each line press
+  <b style="color:var(--ok)">✓</b> keep, <b style="color:var(--edit)">✎</b> change (click the text and rewrite it, or leave a note), or
+  <b style="color:var(--cut)">✗</b> cut. Answer the questions in section 1. Your choices are saved in this browser automatically.
+  When you're done, press <b>Copy my decisions</b> and paste the result into the chat. I record it in
+  <code>docs/voice_scripts_decisions.md</code>, then translate the kept lines to UK/RU for your proofreading, and only after that generate voices.</p>
+  <p class="hint legend"><span class="who P">Passenger</span><span class="who P2">2nd passenger</span><span class="who D">Driver</span>
+  <span class="tag">♂ / ♀</span> = the line changes with the driver's gender (in English; in UK/RU almost every driver line gets both forms anyway).</p>
+  <nav id="nav"></nav>
+
+  <h2 id="sec-q">1. How it works: decisions</h2>
+  <div id="questions"></div>
+
+  <h2 id="sec-arch">2. Passenger types and their dialogues</h2>
+  <p class="hint">Every type has: <b>boarding</b> (one line as they get in), <b>conversations</b> (one plays per ride, after ~20 s of flight,
+  only when nothing else is talking), <b>rough ride</b> (after a bump or a near-miss, at most every 20 s), and a <b>goodbye</b> (good or bad ride).
+  Each has 2-3 variants, so a type sounds different on the next ride. The "Gameplay" line is a suggestion for P1 and isn't voiced.</p>
+  <div id="arch"></div>
+
+  <h2 id="sec-self">3. Driver talking to themselves</h2>
+  <p class="hint">Short lines the driver says when the cab is empty (see the frequency question in section 1). Grouped by the moment that starts them.</p>
+  <div id="self"></div>
+
+  <h2 id="sec-out">4. Overall notes and export</h2>
+  <textarea id="general" placeholder="Anything else: new character ideas, tone, lines you want me to add..."></textarea>
+  <p><button class="primary" id="copyBtn2">Copy my decisions</button> <button id="showBtn">Show the text</button> <button id="resetBtn">Reset everything</button></p>
+  <pre id="out" hidden></pre>
+</main>
+
+<script>
+// ---------- helpers for writing scripts ----------
+const P  = (t, tag) => ["P", t, tag];
+const P2 = (t, tag) => ["P2", t, tag];
+const D  = (t, tag) => ["D", t, tag];
+const g  = (m, f) => ({ m, f });   // text differs by driver gender
+
+// ---------- decisions ----------
+const QUESTIONS = [
+  { id:"pvoice", q:"Passenger voices: who speaks for each type?",
+    opts:[
+      ["both", "Two voices per type (a man and a woman, picked by the passenger's look). Lines are written so they work for either.", true],
+      ["one", "One fixed voice per type (e.g. the Exec is always a woman). Half the cost, but the look has to match."],
+    ]},
+  { id:"dvoice", q:"Driver voice in dialogues and self-talk",
+    opts:[
+      ["same", "The same male/female driver voices as the rage lines and breathing, so the driver is one person.", true],
+      ["new", "Pick new driver voices (I'd run find_voices.ps1 for you to choose)."],
+    ]},
+  { id:"when", q:"How much passengers talk per ride",
+    opts:[
+      ["normal", "Boarding line + one conversation + rough-ride reactions + goodbye.", true],
+      ["less", "Boarding + goodbye only; conversations only on rides longer than ~60 s."],
+      ["more", "Up to two conversations on long rides (needs more variants so they don't repeat)."],
+    ]},
+  { id:"subs", q:"Where the subtitles go",
+    opts:[
+      ["mirror", "A subtitle strip under the rear-view mirror, coloured by speaker (passenger blue, driver yellow). It fits the HUD zones and doesn't cover the road.", true],
+      ["bottom", "Classic film subtitles at the bottom centre, above the key prompts."],
+    ]},
+  { id:"gameplay", q:"Passenger types: only voices now, or behaviour too?",
+    opts:[
+      ["light", "Voices + small behaviour now: each type changes patience and tips (the \"Gameplay\" lines). Events (vomiting, the tail chase, livestream rating swing) come later.", true],
+      ["voice", "Only voices and looks now; behaviour later."],
+      ["full", "Voices + full behaviour including the events, in one go."],
+    ]},
+  { id:"couple", q:"The arguing couple (two passengers, two voices, and one choice for you)",
+    opts:[
+      ["keep_nochoice", "Keep them; the choice lines play at random for now. The real 1/2 choice comes with the payment-denial dialogue system.", true],
+      ["keep_choice", "Keep them and make the choice real now (press 1 or 2 during the ride, it changes the tip)."],
+      ["cut", "Cut the couple for now."],
+    ]},
+  { id:"selffreq", q:"How often the driver talks to themselves",
+    opts:[
+      ["rare", "Only when the cab is empty, at most once every 2 minutes; area lines once per visit (and not again for 10 min). Never on top of rage outbursts, police or a passenger.", true],
+      ["often", "Every 60-90 s when empty."],
+      ["passenger", "Also with a passenger on board, as asides (more talk, more chances to overlap)."],
+    ]},
+  { id:"rage", q:"Self-talk vs. rage",
+    opts:[
+      ["replace", "At rage 70+ the existing rage outbursts take over and calm self-talk stops.", true],
+      ["mix", "Mix both."],
+    ]},
+  { id:"translate", q:"Translations",
+    opts:[
+      ["after", "I translate only the lines you keep, then you proofread UK/RU on the text review page before any voice is made.", true],
+      ["now", "Show UK/RU on this page now (a second review round anyway)."],
+    ]},
+];
+
+// ---------- passenger types ----------
+const ARCH = [
+ { id:"exec", name:"The Exec", look:"Suit, earpiece, coffee cup. Mostly Lanes to the Crown, day time.",
+   play:"Patience drains 1.5× faster; tip grows with speed; a detour (route longer than the navigator's) costs a star.",
+   board:[ [P("Crown, floor five-eighty. I have nine minutes. You have eight.")],
+           [P("Don't talk, just fly. I'm billing this minute to someone.")],
+           [P("Hailr said you're the fastest available. Hailr lies a lot, doesn't it?")] ],
+   talks:[ { t:"On a call", l:[
+             P("No, no, cut the whole department. ...Keep the coffee machine, it's the only one hitting its targets."),
+             D("Busy day?"),
+             P("Every day is busy. Busy is the product. Turn left, I can see the tower."),
+             D("The navigator says straight."),
+             P("The navigator doesn't have a meeting.") ]},
+           { t:"Passive income", l:[
+             P("How much does a cab like this make? Roughly."),
+             D("After the lease? Enough for noodles. Sometimes two."),
+             P("Have you considered passive income?"),
+             D("I passively don't sleep. Does that count?"),
+             P("...I'll mention you on my podcast.") ]} ],
+   rough:[ [P("Was that turbulence or a career choice?")], [P("If my coffee spills, it comes out of your stars.")] ],
+   good: [ [P("Seven minutes. Remarkable. Tip's in the app, don't spend it all on fuel.")], [P("Fast. I like fast. I'll remember your plate. Probably not.")] ],
+   bad:  [ [P("I missed the opening. Do you know what the opening costs? More than you.")], [P("One star. It's not personal, it's quarterly.")] ] },
+
+ { id:"tourist", name:"The Tourist", look:"Bright jacket, camera, map on the phone. Any layer, likes the suburbs.",
+   play:"Pays more for longer rides (inverts the usual rule); patience drains slowly; loves the smog for the photos.",
+   board:[ [P("Hi! Is this a real flying taxi? Can I take a picture of you? Just you and the meter?")],
+           [P("My guidebook says never fly below floor three hundred. So, let's fly below floor three hundred!")],
+           [P("Take the long way, please. I'm on holiday and I want to see everything!")] ],
+   talks:[ { t:"Sights", l:[
+             P("What's that big shiny tower?"), D("A bank."),
+             P("And that one?"), D("Another bank."),
+             P("And the dark one with the burning sign?"), D("That one owns the banks.") ]},
+           { t:"Living in the smog", l:[
+             P("Is it true people live down in the smog?"),
+             D("I do. Floor two-oh-three."),
+             P("Oh wow! What's it like?"),
+             D("Like this. But with the window closed."),
+             P("That's so authentic. Can I visit?"),
+             D("No.") ]} ],
+   rough:[ [P("Whee! Again! Can you do that again?")], [P("Is the shaking part of the tour? It's going in my review either way!")] ],
+   good: [ [P("Best ride of my life! Five stars, and I'm putting you on my fridge!")], [P("Here's a little extra. Buy yourself something local. Something with smog in it.")] ],
+   bad:  [ [P("That was... a lot of walls. My travel insurance has questions.")], [P("The brochure said \"breathtaking\". I didn't think it meant literally.")] ] },
+
+ { id:"vip", name:"Crown Resident", look:"Silk, sunglasses at night, a tiny dog maybe. Rides to and from the Crown.",
+   play:"Tips only for smoothness: every bump or scrape cuts the tip hard; a perfect ride pays ×2.",
+   board:[ [P("Gently, please. I've just had my spine aligned.")],
+           [P("Oh, a yellow one. How charming. Is it... clean in there?")],
+           [P("Floor five-ninety-two. The quiet side of the tower. You'll know it by the silence.")] ],
+   talks:[ { t:"Down there", l:[
+             P("Do you ever go down... there?"),
+             D("Into the smog? Most days."),
+             P("How brave. I went once, for a charity gala. We wore masks with little diamonds on them."),
+             D("We wear masks with little holes in them."),
+             P("Ha! You people are so funny.") ]},
+           { t:"Family business", l:[
+             P("You know, my grandfather drove a cab."),
+             D("Really?"),
+             P("Well. He owned eleven thousand of them. Same thing, isn't it?"),
+             D("Exactly the same. Did he pay himself six hundred a day too?"),
+             P("Driver. Let's enjoy the quiet.") ]} ],
+   rough:[ [P("Was that a pothole? In the sky?")], [P("I felt that in my trust fund.")] ],
+   good: [ [P("Smooth as a dividend. Here, for your... little family.")], [P("Lovely. I shall tell the others there's one decent driver left.")] ],
+   bad:  [ [P("My chiropractor will be in touch. So will my lawyer. They're the same person.")], [P("I'd rate you, but I don't want to touch the screen.")] ] },
+
+ { id:"partier", name:"The Partier", look:"Glitter, one shoe, night only. Lanes clubs to anywhere.",
+   play:"Forgets the destination once (asks to change it mid-ride); may throw up on rough flying (cleaning fee); sometimes doesn't pay, sometimes pays triple.",
+   board:[ [P("Driverrr! My hero! My... yellow hero! Take me to... where was I going?")],
+           [P("Shhh. Shh. Don't tell anyone I'm in here. Especially me.")],
+           [P("Is this the party? This is the party! Why is the party moving?")] ],
+   talks:[ { t:"Best friend", l:[
+             P(g("You know what, bro? You're my best friend. My best, best friend.", "You know what, sis? You're my best friend. My best, best friend.")),
+             D("We met forty seconds ago."),
+             P("Best forty seconds of my life. ...Hey. Hey. Do you have any water?"),
+             D("There's a bag in the seat pocket. Just in case."),
+             P("Why would I need a bag for water?") ]},
+           { t:"Philosophy", l:[
+             P("Do you ever think... the smog is just... clouds that gave up?"),
+             D("Every single day."),
+             P("Whoa. Deep. You're deep. Like the smog."),
+             D("Please don't throw up on the seats."),
+             P("It's too late for promises.") ]} ],
+   rough:[ [P("Oh no. Oh no no no. Slower. Slower is my friend.")], [P("Wheee... ugh. Okay. I'm okay. The car isn't.")] ],
+   good: [ [P("You got me home! I love you. I don't know your name, but I love you.")], [P("Here's... all of this. Is this money? Keep it. Keep everything.")] ],
+   bad:  [ [P("Wait, did I pay? I feel like I paid. Spiritually.")], [P("Sorry about the... back. The seat. All of it. Bye!")] ] },
+
+ { id:"shady", name:"The Shady Client", look:"Hood, dark glasses, a heavy bag. Pickups at the smog edge.",
+   play:"Big cash; asks to lose a \"tail\" car (a lost-the-tail bonus); getting seen by a patrol with them aboard adds heat.",
+   board:[ [P("Don't look at me. Look at the road. Good. Keep doing that.")],
+           [P("Drive. Not fast, not slow. Like a normal person. Can you do normal?")],
+           [P("If anybody asks, you picked up a dentist. I'm a dentist.")] ],
+   talks:[ { t:"The tail", l:[
+             P("See the grey car, two lanes back?"),
+             D("There are a lot of grey cars."),
+             P("The one that's been with us since floor three-forty."),
+             D("...Okay. That one."),
+             P("Lose it. In the smog. There's a bonus in it for you."),
+             D("There's a fine in it for me too."),
+             P("So it's a big bonus.") ]},
+           { t:"The bag", l:[
+             D("What's in the bag?"),
+             P("Teeth."),
+             D("...Dental supplies?"),
+             P("Sure. Let's say dental supplies.") ]} ],
+   rough:[ [P("Careful! What's in the bag doesn't like bumps.")], [P("Fly like that again and the bag goes off. Figure of speech.")] ],
+   good: [ [P("You never saw me. Here's what never seeing me costs.")], [P("Good driver. Quiet. I might call again. Hope I don't have to.")] ],
+   bad:  [ [P("You brought half the patrol with you. No bonus. Count yourself lucky.")], [P("Forget my face. Forget the bag. Forget the fare too.")] ] },
+
+ { id:"couple", name:"The Arguing Couple", look:"Two passengers, dressed for a dinner that went wrong. Evenings.",
+   play:"Patience drains whatever you do; the driver's answer in the choice conversation changes the tip (see the question in section 1).",
+   board:[ [P("Tell the driver where we're going."), P2("You tell the driver. You always know best.")],
+           [P2("Hi. Sorry in advance."), P("What do you mean, sorry in advance?")],
+           [P("Just drive. And no music, please, we're talking."), P2("We're not talking. We never talk.")] ],
+   talks:[ { t:"The anniversary", l:[
+             P2("You forgot."),
+             P("I didn't forget. I'm celebrating it on the inside."),
+             P2("Driver, would you forget your anniversary?"),
+             D("I'm going to stay out of this."),
+             P("See? A professional. Stays out of it."),
+             P2("A professional would turn around and take me to my mother's.") ]},
+           { t:"Pick a side (choice)", l:[
+             P("Driver, settle this. Is the Crown overrated?"),
+             P2("Don't answer that."),
+             D("Lovely place. To visit. Once.", "answer 1"),
+             D("I live in the smog. Everything's overrated.", "answer 2"),
+             P2("Ha! See? Even the driver agrees with me."),
+             P("The driver agreed with nobody.") ]} ],
+   rough:[ [P2("Oh great, now we're crashing. Was this part of your plan?"), P("Yes. I arranged the crash.")],
+           [P("Hold my hand."), P2("Hold your own hand.")] ],
+   good: [ [P("Thanks for listening."), P2("That means thanks for not listening.")],
+           [P2("We made up! I think. Five stars, you saved a marriage.")] ],
+   bad:  [ [P2("Great. Now even the taxi hates us.")],
+           [P("I'm not tipping. Apparently I only tip to impress people.")] ] },
+
+ { id:"elder", name:"The Old-Timer", look:"Cane, old coat, born before the smog. Smog floors, daytime.",
+   play:"Pays little, but a gentle ride gives +0.1 rating; patience drains very slowly; hard bumps hurt the rating double.",
+   board:[ [P(g("Thank you, young man. These old knees don't do ladders any more.", "Thank you, young lady. These old knees don't do ladders any more."))],
+           [P("Don't rush, dear. At my age the destination isn't going anywhere.")],
+           [P("Floor one-twelve. Yes, in the smog. I was born there, back when it was called the Park District.")] ],
+   talks:[ { t:"Before the smog", l:[
+             P("There used to be sky down there. Real sky. I flew kites from the roof."),
+             D("What happened?"),
+             P("Progress happened. Then more progress. Then nobody could see the kites."),
+             D("I'd like to see a kite one day."),
+             P("Then fly slower, dear. You'll live long enough.") ]},
+           { t:"The grandson", l:[
+             P("My grandson drives too. For the cargo app."),
+             D("Tough job."),
+             P("He says taxi drivers have it worse."),
+             D("He's not wrong."),
+             P("I told him: at least taxi drivers meet people. Cargo never says thank you.") ]} ],
+   rough:[ [P("Oh! My heart. Gently, dear, I only have the one.")], [P("I'm holding on. I'm old, not made of glass. Mostly.")] ],
+   good: [ [P("Here. It's not much, but you're a good soul. Buy yourself a hot meal.")], [P("You fly like my late husband. Like nobody's watching. Thank you, dear.")] ],
+   bad:  [ [P("I'll walk the rest. It's safer. And I'm ninety-one.")], [P("I won't complain. I'll just tell my bridge club. All forty of them.")] ] },
+
+ { id:"android", name:"The Android", look:"Too-perfect face, still posture, a faint hum. Any layer, any time.",
+   play:"Doesn't care about speed or bumps (patience barely drains); pays in vouchers that are worth a bit less than cash; a hook for story arc A later.",
+   board:[ [P("Greetings, operator. Destination uploaded. Small-talk module: optional.")],
+           [P("I have calculated the optimal route. You will not take it. That is acceptable.")],
+           [P("My threat level is zero. I mention it because humans always ask.")] ],
+   talks:[ { t:"Purpose", l:[
+             P("Operator. Do you enjoy your function?"),
+             D("My function? I drive a taxi."),
+             P("So do I, in a sense. I carry a mind from place to place."),
+             D("Does your mind pay six hundred a day?"),
+             P("My body is leased too. We are the same, you and I.") ]},
+           { t:"Sleep", l:[
+             P("Your blink rate indicates fatigue. When did you last sleep?"),
+             D("Define sleep."),
+             P("Seven hours of unconsciousness."),
+             D("Then never."),
+             P("Noted. I will keep you in my prayers. I do not have prayers. I will keep you on a list.") ]} ],
+   rough:[ [P("Impact detected. My chassis is fine. Your rating is less fine.")], [P("Interesting. Your flying raises my heart rate. I do not have a heart.")] ],
+   good: [ [P("Payment sent in vouchers. They are worth something. Somewhere.")], [P("Thank you, operator. I have saved this ride to long-term memory. It was efficient.")] ],
+   bad:  [ [P("Ride logged as \"educational\". Payment reduced accordingly.")], [P("I have filed a report. Not with Hailr. With other androids.")] ] },
+
+ { id:"influencer", name:"The Streamer", look:"Ring light on a selfie stick, neon nails. Lanes and Crown, evenings.",
+   play:"Live stream: the rating swings both ways (a stunt or a near-miss = +, a crash = −−); asks for dares (fly through the smog, go fast).",
+   board:[ [P("Hiii chat! We're in a REAL flying cab. Say hi to the driver! ...Say hi!")],
+           [P("Can you, like, fly through something? Something dangerous? Chat is bored.")],
+           [P("Don't worry, I'll blur your face. Unless you're hot. Are you hot?")] ],
+   talks:[ { t:"Chat's verdict", l:[
+             P("Chat wants to know your rating."),
+             D("Four point six."),
+             P("Ooh. Chat says that's mid."),
+             D("Tell chat to pay my lease."),
+             P("Chat says \"ratio\". I don't know what that means either.") ]},
+           { t:"The dare", l:[
+             P("Chat is asking if you can go into the smog with the lights off."),
+             D("Chat can come and drive."),
+             P("Ha! Chat loves you! Ten thousand watching! Wave!"),
+             D("Hi, chat. Tip your driver.") ]} ],
+   rough:[ [P("OH MY GOD, did you see that, chat? Clip it! Clip it!")], [P("That was SO real. Do it again but slower, the stream lagged.")] ],
+   good: [ [P("Chat says five stars! I say four. I have a brand to protect.")], [P("You're going viral, babe. Well, your bumper is.")] ],
+   bad:  [ [P("Chat says you were boring. Sorry. Chat decides.")], [P("Unfollowed. Wait, you don't even have an account? That's worse.")] ] },
+
+ { id:"worker", name:"The Night-Shift Worker", look:"Overalls, filter mask round the neck, lunch box. New type: smog floors, early morning and late night.",
+   play:"Pays the exact fare, never tips, but never complains about bumps; a calm ride with them lowers your rage a little (company of a fellow sufferer).",
+   board:[ [P("Floor sixty. Filter plant. Wake me if we crash.")],
+           [P("Double shift. Don't talk. Not you. Life.")],
+           [P("Exact change. Don't wait for a tip. I'm the tip.")] ],
+   talks:[ { t:"Shop talk", l:[
+             P("How long have you been driving?"),
+             D("Long enough to know every wall by its dent."),
+             P("I clean the air filters down there. Twelve hours a day."),
+             D("Is it working?"),
+             P("Look outside. Does it look like it's working?") ]},
+           { t:"The dream", l:[
+             P("You got a dream? A real one?"),
+             D("A house by the sea. In the suburbs."),
+             P("Ha. Me too. We'll be neighbours."),
+             D("Sure. In the next life."),
+             P("Next life I'm coming back as a cat in the Crown.") ]} ],
+   rough:[ [P("I've had worse. Today, actually. Twice.")], [P("Keep that up and I won't have to go to work tomorrow.")] ],
+   good: [ [P("Thanks. You fly like someone who's tired too. Respect.")], [P("Here's a bit extra. Don't tell my landlord.")] ],
+   bad:  [ [P("Late. Now the plant docks me an hour. Thanks.")], [P("I'd yell, but I'm too tired. Imagine I yelled.")] ] },
+];
+
+// ---------- driver self-talk ----------
+const SELF = [
+ { id:"crown", name:"Entering the Crown", trig:"Climbing above the Lanes into the Crown (once per visit).", lines:[
+   "Ah, the Crown. Even the air up here has a bank account.",
+   "Look at that. A swimming pool on the five-hundred-and-ninetieth floor. For the dog.",
+   "Up here they don't have smog. They have \"atmosphere\".",
+   "Every window up here costs more than my car. Every single window.",
+   "Smile. Fly slow. Don't look poor.",
+   "Somebody's balcony has a balcony.",
+   "Rich people are just like us. They also never look down." ]},
+ { id:"suburbs", name:"Reaching the suburbs", trig:"Crossing the smog bank into the coastal suburbs.", lines:[
+   "Look at that. A whole house. With a garden. By the sea. When I grow up I'll buy one... Maybe in the next life.",
+   "One day I'll have a house like that. Not in this economy. But one day.",
+   "A pool. Palm trees. Real grass. Who mows grass in twenty forty-nine? Rich people, that's who.",
+   "If I save every cent for three hundred years, I can afford their mailbox.",
+   "Quiet out here. You can hear yourself think. I'd rather not, actually.",
+   "They have a garden gnome. The gnome has a better house than me." ]},
+ { id:"beach", name:"Over the beach and the sea", trig:"Flying over the beach or out over the water.", lines:[
+   "The sea. That's where the hundred grand goes. Me, a towel, and absolutely no passengers.",
+   "Smells like salt instead of smog. Weird. Nice weird.",
+   "Someday I'll sit on that beach and not hear a single notification.",
+   "Look at those waves. They don't pay rent either." ]},
+ { id:"storm", name:"Near the storm wall", trig:"Approaching the storm front at the edge of the map.", lines:[
+   "Nope. Not today. Turn around.",
+   "That's where the map ends and the insurance doesn't start.",
+   "Even the weather here has a wall.",
+   "I'm brave. Not that brave." ]},
+ { id:"smog_in", name:"Diving into the smog", trig:"Dropping below the smog top.", lines:[
+   "Here we go. Lights on, sonar on, prayers on.",
+   "Down into the soup.",
+   "Hello, smog. Be nice. I'm working.",
+   "Can't see a thing. Just how I like my life choices.",
+   "Deep breath. Not too deep." ]},
+ { id:"smog_deep", name:"Deep in the smog", trig:"Below ~floor 60, near the rubble.", lines:[
+   "This deep, even the rats wear masks.",
+   "There used to be streets down here. Now there's just... down.",
+   "If I crash here, nobody finds the car till twenty-sixty.",
+   "Something's moving down there. No. Nothing's moving. Keep flying." ]},
+ { id:"smog_out", name:"Climbing out into the Lanes", trig:"Rising above the smog top.", lines:[
+   "Daylight! Well. Day-ish.",
+   "Out of the soup. Hello, traffic. I almost missed you.",
+   "I can see again. Mostly other people's bumpers.",
+   "Made it. Again. Somebody should give me a medal. Or a tip." ]},
+ { id:"idle", name:"Waiting for a fare", trig:"No ride and hovering or crawling for ~60 s.", lines:[
+   "Come on, Hailr. Somebody, somewhere, needs a ride.",
+   "Six hundred a day, and I'm hanging in the sky like a lamp.",
+   "Every minute I hover, the lease is laughing at me.",
+   "Maybe I should go somewhere busier. Wherever that is.",
+   "Hello? Anyone? I've got a clean seat. Mostly clean.",
+   "Refresh. Refresh. Refresh." ]},
+ { id:"cruise", name:"Cruising empty", trig:"Flying without a passenger for a while.", lines:[
+   "Empty seat, empty tank, empty head. Two out of three's fine.",
+   "Just me and the city. The city isn't talking to me either.",
+   "If I fly fast enough, maybe the day ends sooner.",
+   "I should get a radio. Then I'd have someone to argue with." ]},
+ { id:"night", name:"Night falls", trig:"Evening, when the windows light up.", lines:[
+   "Night shift. The weirdos come out. Good tips, though.",
+   "The windows are lighting up. Everyone's going home. Almost everyone.",
+   "Night. My favourite time to be tired." ]},
+ { id:"dawn", name:"Morning: the lease is paid", trig:"Right after the daily lease goes out.", lines:[
+   "Six hundred, gone. Good morning to you too, Fly-By-Night.",
+   "New day, same lease.",
+   "The sun's up. My balance isn't." ]},
+ { id:"garage", name:"Leaving the home garage", trig:"After the garage exit cut-in.", lines:[
+   "Right. Let's go make someone else rich.",
+   "Another day, another six hundred.",
+   "Keys, phone, dignity. Two out of three.",
+   "Okay, city. Be gentle today." ]},
+ { id:"depot", name:"Passing the leasing depot", trig:"Flying near the Fly-By-Night depot (floor 400).", lines:[
+   "Fly-By-Night Leasing. Where dreams come with a payment plan.",
+   "There it is. The place that owns me." ]},
+ { id:"fuel", name:"Low fuel", trig:"Fuel under ~20 % (once, then again under 10 %).", lines:[
+   "Fuel's low. Find a station or learn to glide.",
+   "Running on fumes. And not the good kind.",
+   "Come on, baby, just a few more floors." ]},
+ { id:"hungry", name:"Hungry", trig:"Hunger over ~70 %.", lines:[
+   "My stomach is louder than the engine.",
+   "Noodles. I need noodles. Any noodles.",
+   "I'd eat the seat cushion. I've seen what's been on it. Still." ]},
+ { id:"tired", name:"Tired", trig:"Fatigue over ~70 %.", lines:[
+   "Eyes open. Eyes... open.",
+   "If I blink any longer, it counts as a nap.",
+   "Coffee. Or a bed. Or a wall to lean on. Not a wall. Not while flying." ]},
+ { id:"scrape", name:"After a scrape", trig:"A light hit on a wall (not a crash), at most once a minute.", lines:[
+   "That's coming out of my... everything.",
+   "It was like that when I got it. Yeah.",
+   "Sorry, wall.",
+   "Nobody saw that. Nobody saw that." ]},
+ { id:"near_crash", name:"Someone else crashes nearby", trig:"A careless AI car crashes close to the taxi.", lines:[
+   "Wasn't me. Definitely wasn't me.",
+   "And that's why I don't fly that lane.",
+   "Oof. Somebody's lease just got longer." ]},
+ { id:"lost_cops", name:"Lost the police", trig:"After the \"lost them\" cut-in.", lines:[
+   "And they say the smog is bad for you.",
+   "Bye, Sky Patrol. Write if you find work.",
+   "My heart's doing a hundred and twenty. The car did more." ]},
+ { id:"tip_good", name:"Big tip", trig:"A tip over ~30 %.", lines:[
+   "A tip! An actual tip! Put it on my gravestone.",
+   "See? People are good. Some. One." ]},
+ { id:"tip_none", name:"No tip / bad rating", trig:"Zero tip or 1-2 stars.", lines:[
+   "Zero tip. Lovely. I'll frame it.",
+   "Two stars. My own mother would give me three.",
+   "Thank you, and have a terrible day." ]},
+ { id:"money", name:"Money milestones", trig:"Savings cross $25k / $50k / $75k (once each).", lines:[
+   "Twenty-five grand. A quarter of a beach. The sandy quarter.",
+   "Halfway to the sea. Only the other half to go.",
+   "Seventy-five. I can almost smell the salt. Or it's the fuel." ]},
+];
+
+// ---------- state ----------
+const KEY = "skyfare_voice_review_v1";
+// storage can be blocked (some previews, privacy modes): then the page still works, it just forgets on reload
+const store = (() => { try { localStorage.getItem(KEY); return localStorage; } catch { return null; } })();
+let S = JSON.parse((store && store.getItem(KEY)) || "null") || { st:{}, tx:{}, nt:{}, ans:{}, qn:{}, inc:{}, gen:"" };
+const save = () => { if (store) store.setItem(KEY, JSON.stringify(S)); stats(); };
+const esc = s => String(s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;"}[c]));
+const WHO = { P:"Passenger", P2:"2nd passenger", D:"Driver" };
+const ALL = []; // every reviewable line: {id, who, text|m/f, ctx}
+
+function textCell(id, t) {
+  if (typeof t === "object") {
+    return ["m","f"].map(k => {
+      const key = id + "." + k, cur = S.tx[key] ?? t[k];
+      return `<span class="gv"><span class="gl">${k==="m"?"♂ driver":"♀ driver"}</span><span contenteditable data-k="${key}" data-orig="${esc(t[k])}" class="${S.tx[key]!=null?"edited":""}">${esc(cur)}</span></span>`;
+    }).join("");
+  }
+  const cur = S.tx[id] ?? t;
+  return `<span contenteditable data-k="${id}" data-orig="${esc(t)}" class="${S.tx[id]!=null?"edited":""}">${esc(cur)}</span>`;
+}
+function lineHtml(id, who, t, tag, ctx) {
+  ALL.push({ id, who, t, tag, ctx });
+  const s = S.st[id] || "";
+  return `<div class="ln ${s?"s-"+s:""}" data-id="${id}">
+    <span class="who ${who}">${WHO[who]}</span>
+    <div class="txt">${tag?`<span class="tag">${esc(tag)}</span>`:""}${typeof t==="object"?`<span class="tag">♂ / ♀</span>`:""}${textCell(id, t)}</div>
+    <div class="act"><button data-s="ok" title="Keep">✓</button><button data-s="edit" title="Change">✎</button><button data-s="cut" title="Cut">✗</button>
+    <input data-n="${id}" placeholder="note" value="${esc(S.nt[id]||"")}"></div></div>`;
+}
+function beats(prefix, list, ctx) {
+  return list.map((b, i) => `<div class="beat">${b.map((l, j) => lineHtml(`${prefix}.${i+1}${b.length>1?"."+(j+1):""}`, l[0], l[1], l[2], ctx)).join("")}</div>`).join("");
+}
+function blockHead(title, prefix, trig) {
+  return `<div class="bh"><span>${title}</span>${trig?`<span class="trig">${esc(trig)}</span>`:""}<button data-all="${prefix}">✓ keep all</button></div>`;
+}
+
+// ---------- render ----------
+document.getElementById("nav").innerHTML =
+  `<a href="#sec-q">Decisions</a>` + ARCH.map(a => `<a href="#a-${a.id}">${a.name}</a>`).join("") +
+  `<a href="#sec-self">Self-talk</a><a href="#sec-out">Export</a>`;
+
+document.getElementById("questions").innerHTML = QUESTIONS.map(q => `
+  <div class="q card"><div class="qt">${esc(q.q)}</div>
+  ${q.opts.map(o => `<label><input type="radio" name="q-${q.id}" value="${o[0]}" ${S.ans[q.id]===o[0]?"checked":""}>
+     <span class="why">${esc(o[1])}</span>${o[2]?`<span class="rec">recommended</span>`:""}</label>`).join("")}
+  <div class="note-row"><input data-qn="${q.id}" placeholder="note (optional)" value="${esc(S.qn[q.id]||"")}"></div></div>`).join("");
+
+document.getElementById("arch").innerHTML = ARCH.map(a => {
+  const inc = S.inc[a.id] !== false;
+  return `<div class="card ${inc?"":"excluded"}" id="a-${a.id}">
+    <h3>${a.name} <label class="include"><input type="checkbox" data-inc="${a.id}" ${inc?"checked":""}> include this type</label></h3>
+    <div class="meta"><b>Look:</b> ${esc(a.look)}<br><b>Gameplay (proposal, not voiced):</b> ${esc(a.play)}</div>
+    <div class="block">${blockHead("Boarding", a.id+".board")}${beats(a.id+".board", a.board, a.name+" · boarding")}</div>
+    ${a.talks.map((t, k) => `<div class="block">${blockHead("Conversation: "+t.t, a.id+".talk"+(k+1))}
+       <div class="beat">${t.l.map((l, j) => lineHtml(`${a.id}.talk${k+1}.${j+1}`, l[0], l[1], l[2], a.name+" · "+t.t)).join("")}</div></div>`).join("")}
+    <div class="block">${blockHead("Rough ride", a.id+".rough")}${beats(a.id+".rough", a.rough, a.name+" · rough ride")}</div>
+    <div class="block">${blockHead("Goodbye: good ride", a.id+".good")}${beats(a.id+".good", a.good, a.name+" · goodbye good")}</div>
+    <div class="block">${blockHead("Goodbye: bad ride", a.id+".bad")}${beats(a.id+".bad", a.bad, a.name+" · goodbye bad")}</div>
+    <div class="note-row"><input data-n="${a.id}.__type" placeholder="note about this type (look, gameplay, tone...)" value="${esc(S.nt[a.id+".__type"]||"")}"></div>
+  </div>`;
+}).join("");
+
+document.getElementById("self").innerHTML = SELF.map(c => `
+  <div class="card" id="s-${c.id}"><div class="block">${blockHead(c.name, "self."+c.id, "When: "+c.trig)}
+  <div class="beat">${c.lines.map((t, i) => lineHtml(`self.${c.id}.${i+1}`, "D", t, null, "Self-talk · "+c.name)).join("")}</div></div>
+  <div class="note-row"><input data-n="self.${c.id}.__case" placeholder="note about this moment (trigger, more lines, cut it...)" value="${esc(S.nt["self."+c.id+".__case"]||"")}"></div></div>`).join("");
+
+document.getElementById("general").value = S.gen || "";
+
+// ---------- events ----------
+function setStatus(id, s) {
+  S.st[id] = s;
+  const el = document.querySelector(`.ln[data-id="${CSS.escape(id)}"]`);
+  if (el) el.className = "ln s-" + s;
+}
+document.addEventListener("click", e => {
+  const b = e.target.closest("button[data-s]");
+  if (b) { const id = b.closest(".ln").dataset.id; setStatus(id, S.st[id] === b.dataset.s ? "" : b.dataset.s); save(); return; }
+  const all = e.target.closest("button[data-all]");
+  if (all) { const p = all.dataset.all + "."; ALL.filter(l => l.id.startsWith(p) && !S.st[l.id]).forEach(l => setStatus(l.id, "ok")); save(); }
+});
+document.addEventListener("input", e => {
+  const t = e.target;
+  if (t.dataset.k) {
+    const v = t.innerText.trim();
+    if (v === t.dataset.orig) { delete S.tx[t.dataset.k]; t.classList.remove("edited"); }
+    else { S.tx[t.dataset.k] = v; t.classList.add("edited"); }
+    const id = t.closest(".ln").dataset.id; if (S.st[id] !== "cut") setStatus(id, "edit");
+    save();
+  } else if (t.dataset.n) { S.nt[t.dataset.n] = t.value; save(); }
+  else if (t.dataset.qn) { S.qn[t.dataset.qn] = t.value; save(); }
+  else if (t.id === "general") { S.gen = t.value; save(); }
+});
+document.addEventListener("change", e => {
+  const t = e.target;
+  if (t.type === "radio" && t.name.startsWith("q-")) { S.ans[t.name.slice(2)] = t.value; save(); }
+  if (t.dataset.inc) { S.inc[t.dataset.inc] = t.checked; t.closest(".card").classList.toggle("excluded", !t.checked); save(); }
+});
+
+// ---------- stats ----------
+function lineText(l, k) { return typeof l.t === "object" ? (S.tx[l.id+"."+k] ?? l.t[k]) : (S.tx[l.id] ?? l.t); }
+function kept(l) {
+  if (S.st[l.id] === "cut") return false;
+  const a = l.id.split(".")[0];
+  return a === "self" || S.inc[a] !== false;
+}
+function stats() {
+  const done = ALL.filter(l => S.st[l.id]).length;
+  // characters to voice: driver lines x2 voices, passenger lines x2 or x1, x3 languages
+  const pv = S.ans.pvoice === "one" ? 1 : 2;
+  let chars = 0;
+  ALL.filter(kept).forEach(l => { const n = lineText(l, "m").length; chars += n * (l.who === "D" ? 2 : pv); });
+  const answered = QUESTIONS.filter(q => S.ans[q.id]).length;
+  document.getElementById("stats").textContent =
+    `${done} / ${ALL.length} lines reviewed · ${answered} / ${QUESTIONS.length} questions · ~${Math.round(chars*3/1000)}k characters to voice (EN+UK+RU)`;
+}
+stats();
+
+// ---------- export ----------
+function exportText() {
+  const L = [];
+  L.push("# Skyfare voice scripts: owner decisions", "", "Review of docs/voice_scripts_review.html (draft 1), exported " + new Date().toISOString().slice(0,16).replace("T"," "), "");
+  L.push("## Questions");
+  QUESTIONS.forEach(q => {
+    const o = q.opts.find(o => o[0] === S.ans[q.id]);
+    L.push(`- ${q.q}: ${o ? o[0] + " (" + o[1] + ")" : "NOT ANSWERED"}${S.qn[q.id] ? "  // note: " + S.qn[q.id] : ""}`);
+  });
+  L.push("", "## Passenger types");
+  ARCH.forEach(a => {
+    L.push(`- ${a.name} [${a.id}]: ${S.inc[a.id] === false ? "EXCLUDED" : "included"}${S.nt[a.id+".__type"] ? "  // note: " + S.nt[a.id+".__type"] : ""}`);
+  });
+  const sec = (title, filter) => {
+    const ls = ALL.filter(filter);
+    const n = { ok:0, edit:0, cut:0, "":0 };
+    ls.forEach(l => n[S.st[l.id] || ""]++);
+    L.push("", `## ${title}`, `kept ${n.ok}, changed ${n.edit}, cut ${n.cut}, not reviewed ${n[""]}`);
+    ls.forEach(l => {
+      const s = S.st[l.id] || "";
+      const edited = typeof l.t === "object" ? (S.tx[l.id+".m"] != null || S.tx[l.id+".f"] != null) : S.tx[l.id] != null;
+      if (s === "ok" && !edited && !S.nt[l.id]) return;
+      const label = { ok:"KEEP", edit:"CHANGE", cut:"CUT", "":"UNREVIEWED" }[s];
+      let txt = typeof l.t === "object" ? `m: "${lineText(l,"m")}" / f: "${lineText(l,"f")}"` : `"${lineText(l)}"`;
+      if (edited) txt += typeof l.t === "object" ? ` (was m: "${l.t.m}" / f: "${l.t.f}")` : ` (was "${l.t}")`;
+      L.push(`- [${label}] ${l.id} (${WHO[l.who]}): ${txt}${S.nt[l.id] ? "  // note: " + S.nt[l.id] : ""}`);
+    });
+  };
+  sec("Passenger dialogue lines (only changed, cut, unreviewed or noted lines are listed)", l => !l.id.startsWith("self."));
+  sec("Driver self-talk lines (same)", l => l.id.startsWith("self."));
+  const caseNotes = SELF.filter(c => S.nt["self."+c.id+".__case"]).map(c => `- ${c.name} [${c.id}]: ${S.nt["self."+c.id+".__case"]}`);
+  if (caseNotes.length) L.push("", "## Self-talk moment notes", ...caseNotes);
+  if (S.gen) L.push("", "## General notes", S.gen);
+  return L.join("\n");
+}
+async function copyOut() {
+  const t = exportText();
+  try { await navigator.clipboard.writeText(t); flash("Copied. Paste it into the chat."); }
+  catch { show(); flash("Couldn't copy automatically: select the text below and copy it."); }
+}
+function show() { const o = document.getElementById("out"); o.textContent = exportText(); o.hidden = false; o.scrollIntoView({ behavior:"smooth" }); }
+function flash(msg) { const s = document.getElementById("stats"), old = s.textContent; s.textContent = msg; setTimeout(stats, 2500); }
+document.getElementById("copyBtn").onclick = copyOut;
+document.getElementById("copyBtn2").onclick = copyOut;
+document.getElementById("showBtn").onclick = show;
+document.getElementById("dlBtn").onclick = () => {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([exportText()], { type:"text/markdown" }));
+  a.download = "voice_scripts_decisions.md"; a.click();
+};
+document.getElementById("resetBtn").onclick = () => {
+  if (confirm("Clear all your marks, edits and notes on this page?")) { if (store) store.removeItem(KEY); location.reload(); }
+};
+</script>
+</body>
+</html>

@@ -1,0 +1,8 @@
+# The uk female Tourist's new voice (Marlena, owner 2026-12-08): every one of her uk lines, with the
+# fixes from the Tourist review (tools/redo/tourist.txt) carried over to her. Specific groups first.
+# langs | ids | tags | langtag | swaps
+uk | pax_tourist_bad_1_f,pax_tourist_bad_2_f | [annoyed] [tired] [frustrated] | |
+uk | pax_tourist_rough_2_f | [startled] [frustrated] [annoyed] | |
+uk | pax_tourist_talk1_3_f | [curious] [pointing at another tower] | | ота>отА
+uk | pax_tourist_talk1_5_f | | | темна>тЕмна
+uk | pax_tourist_board_1_f,pax_tourist_board_2_f,pax_tourist_board_3_f,pax_tourist_good_1_f,pax_tourist_good_2_f,pax_tourist_rough_1_f,pax_tourist_talk1_1_f,pax_tourist_talk2_1_f,pax_tourist_talk2_3_f,pax_tourist_talk2_5_f | | |

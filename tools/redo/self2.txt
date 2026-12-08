@@ -1,0 +1,6 @@
+# Owner's self-talk second pass (2026-12-08): 7 still open, owner's spellings.
+# langs | ids | tags | langtag | swaps | swaps for b
+uk | self_fuel_2_f,self_fuel_2_m | | | Летимо>Лэты+мо | Летимо>ЛэтЫмо
+uk | self_garage_4_f,self_garage_4_m | [pleading] [praying] [quiet] | | Ну,>Ну-у... | Ну,>НУ...
+uk | self_idle_5_f,self_idle_5_m | | | Хто-небудь>Хто-не+буть | Хто-небудь>Хто-нЕбуть
+uk | self_smog_in_5_m | | | Глибокий>Глыбокий | Глибокий>Hлыбокий

@@ -48,7 +48,7 @@ Read this file first; open only the scripts the task needs (see the map below) t
 - Sound effects (ElevenLabs): `powershell -File tools/make_sfx.ps1 [-Only breath_in,breath_out] [-Force]` -> assets/audio/el/<id>.mp3, played as Sfx "el/<id>" (prompt + length per effect in the script; run `--import` after; `_f` = female driver takes).
 - Voice lines (ElevenLabs): `powershell -File tools/make_voices.ps1 [-Only cop_smog] [-Langs uk,ru] [-Force]`
   (needs the owner's key in the User env var ELEVENLABS_API_KEY; never type it yourself; text = the CSV caption;
-  per-line voice/model/emotion tags in the script; run `--import` after). Lines so far: cop_smog (v3, frustrated), cop_lost, cop_rights_1-3, driver_rage_1-10_m/_f (male/female driver by look; {ARGH} in a spec = a spoken "AAARGH" per language), home_<group>_<n>_m/_f (room lines: enter/tea/fridge/bed/door/tv, counts in home.gd SAY_LINES) + home_tv_news_1-5 (anchor, played on the "Tv" bus).
+  per-line voice/model/emotion tags in the script; run `--import` after). Lines so far: cop_smog (v3, frustrated), cop_lost, cop_rights_1-3, cop_nap_m/_f + cop_pull_over (Megaphone bus: patrol finds you napping / every ordinary stop), driver_rage_1-10_m/_f (male/female driver by look; {ARGH} in a spec = a spoken "AAARGH" per language), home_<group>_<n>_m/_f (room lines: enter/tea/fridge/bed/door/tv, counts in home.gd SAY_LINES) + home_tv_news_1-5 (anchor, played on the "Tv" bus).
   On a permission error from the API: stop and ask the owner to add the permission.
   ALWAYS pass the language with every generation (owner: odd accents otherwise): `language_code` in the request, plus the
   per-language v3 tag from the owner's A/B test (2026-12-06, `$LANG_TAG_MODE`): en/uk = native-speaker tag in front of the text,
@@ -57,6 +57,16 @@ Read this file first; open only the scripts the task needs (see the map below) t
   Voices: en = English premade voices (Callum, Laura, Daniel, cops); uk/ru = native Voice Library voices the owner picked
   (2026-12-07, `$LANG_VOICES` in make_voices.ps1, added to the account as "Skyfare UK/RU ..."; the key has voices_write).
   New role or language: `powershell -File tools/find_voices.ps1 [-Langs uk]` -> `export/voice_pick.html` (previews + role picker) -> owner pastes picks.
+  Passenger voices (20 roles `pax_<type>_m/_f`, couple = one man + one woman): `powershell -File tools/find_pax_voices.ps1`
+  -> `export/pax_voice_pick.html` (per role: brief + sample line, per language native-only candidates, en premades first = no voice slot).
+  Passenger/self-talk scripts and decisions: `docs/voice_scripts_decisions.md` (key and speaker conventions for PAX_*/SELF_* rows).
+  make_voices.ps1 builds every PAX_*/SELF_* row into takes (ids = lower-case key + _m/_f; acting tags per type in `$PAX_ACT`,
+  per self-talk moment in `$SELF_ACT`; "male|female" cells split per take; voices from tools/pax_voices.txt, library voices
+  added to the account as "Skyfare <role> <lang>" on first use). `-Only` takes wildcards: `-Only "pax_partier_*"`.
+  Review one group: `powershell -File tools/make_voice_review.ps1 -Filter pax_partier`. Partier voiced as the test type (2026-12-07).
+  Old vs trial takes: `make_voices.ps1 -OutDir export/voice_ab/<name>` then `powershell -File tools/make_voice_compare.ps1 -New export/voice_ab/<name> -Label <name>`
+  -> `export/voice_compare.html` (old/new pick + a comment per take; several trials: `-New dirA,dirB -Names a,b`; takes shown = those
+  still in the first folder, so move picked takes into assets and delete the rest). Partier "drunk v2" (hiccup, drawl, giggle: `mid`/`drawl`/`after` in `$PAX_ACT`) is in export/voice_ab/partier_drunk_v2.
   Spoken spellings (Hailr -> "Хейлер" in uk/ru) and optional stress marks live in `tools/voice_stress.txt` (`lang | word | say+it`),
   never in the CSV (subtitles stay clean).
   A take that stays wrong: list variants in `tools/voice_trials.txt` (tags, lang tag, stability, model, spelling swaps),
@@ -64,7 +74,13 @@ Read this file first; open only the scripts the task needs (see the map below) t
   assets and add its settings to `$OVER` in make_voices.ps1 (per take, per language) so a later run makes it the same way.
   make_voices.ps1 is read as ANSI by Windows PowerShell: no Cyrillic in it (use `Cyr 0x...`); Cyrillic goes in the .txt files.
   Owner's listening check: `powershell -File tools/make_voice_review.ps1` -> `export/voice_review.html` (play each take, tick the bad ones, copy the `-Only` list).
+  Takes the owner made by hand on the ElevenLabs site are listed in `$HAND` in make_voices.ps1 (never overwritten, not even with -Force); add any new hand-made take there.
   Cut a take's tail (breath, noise) without re-encoding: `python tools/trim_mp3.py <file.mp3> <seconds>` (cut inside a silence), then `--import`.
+  Halve the longest pause inside a take: `python tools/cut_pause.py <file.mp3> [--keep 0.3] [--index N] [--show]` (no ffmpeg on this machine).
+  Join a take's start to a separately made ending: `python tools/join_mp3.py <head.mp3> <cut_s> <tail.mp3> <out.mp3>` (make the ending alone with a swap that removes the start).
+  Retries after a review: plan `tools/redo/<name>.txt` (`langs | ids | tags | langtag | swaps | swaps for take b`), `powershell -File tools/redo_takes.ps1 -Plan ... -Name <name>`
+  -> export/voice_ab/<name>_a,_b; one page for many batches: `powershell -File tools/make_voice_second_pass.ps1 -Groups a,b -Out export/<page>.html -Title "<pass>"`
+  (old/a/b + comment per take, auto-play; output lines `group lang/id = pick  # comment`).
 - Sound review clips: `powershell -File tools/render_sound_review.ps1 [case ...]` -> `export/sound_review/*.avi`
   (video + sound per case, `--sound-demo=<case>` scenes in sound_demo.gd, ~1 min per clip). Headless runs may print
   ogg "leaked at exit" warnings (dummy audio driver race at quit); windowed runs don't. Ignore them.
@@ -127,7 +143,10 @@ Read this file first; open only the scripts the task needs (see the map below) t
 | taxi_interior.gd + shaders/cab_inner.gdshader | `TaxiInterior`: mirror-view back cabin; walls = shrunk inside-out copy of the taxi body (measured cab: roof 0.66, sills 0.23), smoked tinted glass in the windows |
 | taxi_doors.gd | `TaxiDoors`: `build_outline()` cuts doors out of any car model (box outline + optional raked-pillar slope; "glass": the whole side window goes with the door, two-sided; used for the cruiser front doors); rear doors clipped out of the taxi mesh + cab lining + glass (outline z 0.22..0.8, y -0.42..0.6, side x 0.95), hinged at the front; `car.doors`, `TaxiDoors.open(pivot, 0..1)` |
 
-Text: `i18n/strings.csv` (keys, en, uk, ru). Assets licence log: `LICENSES.md`. Player docs: `README.md`.
+Text: `i18n/strings.csv` (keys, en, uk, ru). Number + noun: `Plural.n(count, "WORD_FLOORS")` (plural.gd; forms in
+`WORD_*` rows, "one|other" en, "one|few|many" uk/ru); never put "%d поверхів" in a string. Man/woman forms in one cell
+"Паливний скнара|Паливна скнара" -> `Plural.gender(text, Models.is_female(look))`. Text review page:
+`python tools/make_text_review.py` (suggestions in tools/text_suggestions.json) -> export/translation_review.html. Assets licence log: `LICENSES.md`. Player docs: `README.md`.
 
 ## Rules and gotchas
 

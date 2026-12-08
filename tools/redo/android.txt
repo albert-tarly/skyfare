@@ -1,0 +1,10 @@
+# Owner's Android review (2026-12-07). TALK2_2_D reworded uk/ru, TALK2_4_D ru reworded;
+# СкАргху, плАтить, полетИте, ОптимАльний, однакОві are in voice_stress.txt.
+# langs | ids | tags | langtag | swaps
+ru,uk | pax_android_talk2_2_d_f,pax_android_talk2_2_d_m | | |
+ru | pax_android_talk2_4_d_f,pax_android_talk2_4_d_m | | |
+uk | pax_android_bad_2_f,pax_android_bad_2_m | | |
+uk | pax_android_board_2_f,pax_android_board_2_m | [flat] [robotic] [precise] [clearly articulated] | |
+uk | pax_android_talk1_2_d_f | | accent |
+uk | pax_android_talk1_4_d_f,pax_android_talk1_4_d_m | | |
+uk | pax_android_talk1_5_f | | |

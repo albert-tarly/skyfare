@@ -1,0 +1,13 @@
+# Owner's fourth pass (2026-12-08): 9 still open. Owner's own spellings where given.
+# Shady ru board_2_m: only "Нормально умеешь?" is generated here (the rest swapped away), then joined after
+# "...нормальный человек." of the game take with tools/join_mp3.py.
+# langs | ids | tags | langtag | swaps | swaps for b
+ru | pax_exec_rough_2_f | [cold] [stern] [intense] [commanding] | | кофе>КОФЕ;заплатите>запла+тите | мне кофе>мне... кофе;заплатите>запла+тите
+ru | pax_shady_board_2_m | [low voice] [tense] [quick question] | | Лети. Не быстро, не медленно. Как нормальный человек.> | Лети. Не быстро, не медленно. Как нормальный человек.>;умеешь>умЕеш
+ru | pax_tourist_talk1_6_d_m | [dry] [deadpan] [tired cab driver] | | А та владеет>А та — ВЛАДЕЕЕТ | А та владеет>А та — ВЛАДЕЕЕТ
+uk | pax_tourist_talk1_6_d_m | [dry] [deadpan] [tired cab driver] | | А та володіє>А та ВОЛОДІІЄ | А та володіє>А та ВОЛОДІІЄ
+uk | pax_couple_rough_2_b_p2 | [startled] [sarcastic] [hurt] | | себе>сэбэ | себе>сэбе
+uk | pax_couple_talk2_4_d_m | | accent | Переоцінене все>Переоцінене ВСЕ;смогу>смоhгу | Переоцінене все>Переоцінене ВСЕ;смогу>смоɣу
+uk | pax_streamer_talk1_4_d_m | | | заплатить>заплатыть | заплатить>заплАтыть
+uk | pax_tourist_talk2_1_f | [excited] [cheerful] [wide-eyed] | | живуть люди?>живуть люди. | живуть люди?>живуть люди.;смогу>смоɣу
+uk | pax_vip_board_3_m | | | Поверх>ПООверх | Поверх>ПООверх

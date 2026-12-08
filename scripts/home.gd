@@ -457,7 +457,7 @@ func _play_sleep() -> void:
 			_cam_at(Vector3(-7.2, 1.35, 12.1), Vector3(-9.8, 0.85, 10.9))
 			cutscenes.call("set_fade", 1.0 - clampf((t - 3.9) / 0.7, 0.0, 1.0))
 		_caption_layer.visible = t > 2.9 and t < 4.2
-		_caption.text = tr("HOME_SLEEP_CAPTION") % Economy.SLEEP_HOURS,
+		_caption.text = tr("HOME_SLEEP_CAPTION") % Plural.n(Economy.SLEEP_HOURS, "WORD_HOURS"),
 		3.0, func() -> void: needs.call("sleep_full"))
 
 

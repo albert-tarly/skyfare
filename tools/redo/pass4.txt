@@ -1,0 +1,15 @@
+# Owner's third pass (2026-12-08): what is still open. The stress mark ("+") worked for платить and some поверх
+# takes, so stubborn stress words get two more rolls with it.
+# langs | ids | tags | langtag | swaps | swaps for b
+uk | pax_exec_board_1_f | | | поверх>по+верх | поверх>по+верх
+uk | pax_vip_board_3_m | | | Поверх>По+верх | Поверх>По+верх
+uk | pax_streamer_talk1_4_d_m | | | заплатить>запла+тить | заплатить>запла+тить
+ru | pax_exec_rough_2_f | | | кофе>КОФЕ;заплатите>запла+тите | мне кофе>мне... кофе;заплатите>запла+тите
+ru | pax_shady_board_2_m | [low voice] [tense] [almost whispering] [stressing the last word] | | умеешь>умЕеш | Нормально умеешь>Нормально... умЕеш
+ru | pax_tourist_rough_2_f | [startled] [mildly annoyed] | | | Тряска>Тряска,
+ru | pax_tourist_talk1_6_d_m | [dry] [deadpan] [tired cab driver] | | А та владеет>А та — ВЛАДЕЕТ | А та владеет>А та — владе+ет
+uk | pax_tourist_talk1_6_d_m | [dry] [deadpan] [tired cab driver] | | А та володіє>А та — ВОЛОДІЄ | А та володіє>А та — володі+є
+uk | pax_tourist_talk2_1_f | [excited] [cheerful] [wide-eyed] | | живуть люди?>живуть люди. | живуть люди?>живуть... люди.
+uk | pax_couple_board_3_b_p2 | [bitter] [hurt] [annoyed] | | | ніколи>НІКОЛИ
+uk | pax_couple_rough_2_b_p2 | [startled] [sarcastic] [hurt] | | себе>сЕбе | себе>се+бе
+uk | pax_couple_talk2_4_d_m | | accent | Переоцінене все>Переоцінене ВСЕ | Переоцінене все>Переоцінене ВСЕ;смогу>смоhу

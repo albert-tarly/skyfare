@@ -183,6 +183,11 @@ static func pick_for(shirt: Color) -> int:
 	return hash(shirt.to_html())
 
 
+## Whether look `pick` (Career.look / the menu's draft) is a woman: female voice takes and word forms.
+static func is_female(pick: int) -> bool:
+	return str(PEOPLE[posmod(pick, PEOPLE.size())]).get_file().begins_with("F_")
+
+
 ## A person, ~1.8 m tall, feet at the origin, facing -Z. `pick` chooses the character (any int).
 ## `anim`: "Idle", "Wave" (waves then idles, repeating) or "" (still pose).
 static func person(pick: int, anim := "Idle") -> Node3D:

@@ -1,0 +1,13 @@
+# Owner's Shady Client review (2026-12-07). Stress spellings ЛетИ, рвонЕ are in voice_stress.txt.
+# langs | ids | tags | langtag | swaps
+en | pax_shady_good_2_f | | |
+ru | pax_shady_board_2_f,pax_shady_board_2_m | | | Нормально умеешь?>Нормально УМЕЕШЬ?
+uk | pax_shady_board_2_f | | |
+ru,uk | pax_shady_board_3_f | [low voice] [tense] [ominous] | |
+uk | pax_shady_rough_1_f | [startled] [low voice] [tense] [ominous] | |
+ru | pax_shady_talk1_1_f | [low voice] [tense] | | Видишь>ВИДИШЬ
+ru | pax_shady_talk1_2_d_f,pax_shady_talk1_2_d_m | [surprised] [dry] | |
+uk | pax_shady_talk1_2_d_m | [surprised] [dry] | |
+uk | pax_shady_good_2_f | [low voice] [mysterious] | accent |
+uk | pax_shady_rough_2_f,pax_shady_rough_2_m | | |
+uk | pax_shady_talk2_2_f | | accent |

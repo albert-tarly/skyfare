@@ -7,7 +7,36 @@
 # "uk!" (lang + "!") = always applied, stress included: words the owner heard stressed wrong.
 # IPA (/.../) was tried for "смог" and came out worse ("шмог"); a spelling swap per take works better
 # (make_voices.ps1 $OVER swap, e.g. "смог>смох").
-uk! | поверх      | по+верх
+uk | поверх       | пОверх
+uk | Поверх       | ПОверх
+uk | Лети         | ЛетИ
+uk | рвоне        | рвонЕ
+uk | Впізнаєте    | ВпізнАєте
+uk | впізнаєте    | впізнАєте
+ru | Узнаете      | УзнАете
+ru | узнаете      | узнАете
+ru | заплатите    | заплАтите
+# Owner 2026-12-07: stress глИбоко, soft Ukrainian г; "ГхлИбоко" won over "ХлИбоко" / "Г'лИбоко".
+uk | Глибоко      | ГхлИбоко
+uk | глибоко      | гхлИбоко
+uk | Ого          | О-гхо
+uk | ого          | о-гхо
+uk | смог         | смох
+uk | Смог         | Смох
+# "смогу"/"смогом" stay as written: "смогху"/"смогхом" came out as "смохху"/"смоххом" (owner, 2nd pass 2026-12-08).
+uk | ненавидить   | ненАвидить
+uk | Чайових      | ЧайовИх
+uk | чайових      | чайовИх
+ru | Водитель-ль  | Водителлль
+# Owner's Android review (2026-12-07)
+# (2nd pass: "СкАргху" came out as "скарху"; "ОптимАльний" as "оптімальний", so it's left as written;
+#  3rd pass: "полетИте" came out as "політите", dropped. Stress marks ("+" in a redo swap) fixed платить and
+#  some поверх takes where capitals didn't.)
+uk | Скаргу       | СкАргу
+uk | платить      | плАтить
+uk | однакові     | однакОві
+# Owner's Streamer review (2026-12-07): the voices said "заплатІть".
+uk | заплатить    | заплАтить
 uk! | Вечеря      | Вече+ря
 en | Hailr        | Hailer
 uk | Hailr        | Хейлер
@@ -16,7 +45,6 @@ uk | терапія      | терапі+я
 ru | терапия      | терапи+я
 uk | Вечеря       | Вече+ря
 ru | Ужин         | У+жин
-uk | заплатить    | запла+тить
 uk | борги        | борги+
 ru | долги        | долги+
 uk | гроші        | гро+ші

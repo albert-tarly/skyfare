@@ -1,0 +1,5 @@
+# Owner's Night-Shift Worker review (2026-12-08). BOARD_3 last sentence reworded uk/ru; чайовИх is in voice_stress.txt.
+# langs | ids | tags | langtag | swaps
+ru,uk | pax_worker_board_3_f,pax_worker_board_3_m | | |
+ru | pax_worker_good_2_f | [exhausted] [flat] [deadpan] [quiet] [soft-spoken] | |
+uk | pax_worker_board_1_f | | | Шістдесятий>Шіздесятий

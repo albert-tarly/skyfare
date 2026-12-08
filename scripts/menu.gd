@@ -635,7 +635,7 @@ func _wiz_traits() -> void:
 			var b := Button.new()
 			b.toggle_mode = true
 			b.button_group = group
-			b.text = tr("TRAIT_" + id) + "\n" + tr("TRAIT_" + id + "_DESC")
+			b.text = _trait(id) + "\n" + tr("TRAIT_" + id + "_DESC")
 			b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 			b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 			b.custom_minimum_size.x = 320.0
@@ -652,13 +652,18 @@ func _pick_trait(kind: String, id: String) -> void:
 	_draft[kind] = id
 
 
+## A trait's name in the drafted driver's gender ("Паливний скнара|Паливна скнара").
+func _trait(id: String) -> String:
+	return Plural.gender(tr("TRAIT_" + id), Models.is_female(int(_draft.look)))
+
+
 func _wiz_contract() -> void:
 	_back = _show.bind(_wiz_traits)
 	_wiz_header(5, tr("NEW_CONTRACT"))
 	var s := str(_draft.strength)
 	var f := str(_draft.flaw)
-	_label(tr("NEW_CONTRACT_TEXT") % [str(_draft.name), tr("TRAIT_" + s), tr("TRAIT_" + s + "_DESC"),
-		tr("TRAIT_" + f), tr("TRAIT_" + f + "_DESC"), Economy.money(Economy.START_MONEY),
+	_label(tr("NEW_CONTRACT_TEXT") % [str(_draft.name), _trait(s), tr("TRAIT_" + s + "_DESC"),
+		_trait(f), tr("TRAIT_" + f + "_DESC"), Economy.money(Economy.START_MONEY),
 		Economy.money(Economy.LEASE), Economy.money(Economy.GOAL), Economy.MAX_STRIKES,
 		Economy.RATING_FIRE_BELOW, Economy.RATING_MIN_RIDES])
 	_wiz_nav(_back, _sign, tr("NEW_SIGN"))
@@ -789,8 +794,8 @@ func _rules_text(i: int) -> String:
 	var key: String = RULES[i][1]
 	match key:
 		"RULES_MONEY":
-			return tr(key) % [Economy.money(Economy.LEASE), Economy.MAX_STRIKES, Economy.money(Economy.GOAL),
-				Economy.money(Economy.TOTALLED_DEBT)]
+			return tr(key) % [Economy.money(Economy.LEASE), Plural.n(Economy.MAX_STRIKES, "WORD_PAYMENTS"),
+				Economy.money(Economy.GOAL), Economy.money(Economy.TOTALLED_DEBT)]
 		"RULES_RATING":
 			return tr(key) % [Economy.RATING_FIRE_BELOW, Economy.RATING_MIN_RIDES]
 		"RULES_LAYERS":

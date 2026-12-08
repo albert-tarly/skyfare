@@ -268,6 +268,10 @@ func _set_heat(h: int) -> void:
 		1:
 			_timer = PULL_OVER_TIME
 			state.say(tr("MSG_POLICE_PULL_OVER") % [_reason_text(), int(PULL_OVER_TIME)], "warn", "police")
+			# the loudspeaker right after the whoop, if they still want you to stop by then
+			get_tree().create_timer(1.2, false).timeout.connect(func() -> void:
+				if heat == 1 and not _stopped:
+					Sfx.voice("cop_pull_over", 0.0, "Megaphone"))
 		2:
 			_unseen = 0.0
 			_chase_time = 0.0
@@ -393,7 +397,7 @@ func _impound(owed: float) -> void:
 	var inside := World.garage_xf(World.LEASE_PAD_Y, -1.0, false)
 	car.call("place", inside)
 	state.advance_minutes(Economy.BUSTED_HOURS * 60.0)
-	state.say(tr("MSG_POLICE_BUSTED") % [Economy.money(owed), Economy.BUSTED_HOURS, tr("LEASE_NAME")], "feed", "police")
+	state.say(tr("MSG_POLICE_BUSTED") % [Economy.money(owed), Plural.n(Economy.BUSTED_HOURS, "WORD_HOURS"), tr("LEASE_NAME")], "feed", "police")
 	state.save_game()
 	if state.over:
 		return
@@ -401,7 +405,7 @@ func _impound(owed: float) -> void:
 	var lines: Array[String] = [
 		tr("RECEIPT_FINES") % Economy.money(owed - Economy.IMPOUND_FEE),
 		tr("RECEIPT_FEE") % Economy.money(Economy.IMPOUND_FEE),
-		tr("RECEIPT_CELL") % Economy.BUSTED_HOURS,
+		tr("RECEIPT_CELL") % Plural.n(Economy.BUSTED_HOURS, "WORD_HOURS"),
 		tr("RECEIPT_CAR") % [tr("LEASE_NAME"), World.LEASE_FLOOR],
 		tr("RECEIPT_BALANCE") % Economy.money(state.money)]
 	if state.money < 0.0:
@@ -991,6 +995,7 @@ func nap_found() -> bool:
 	_timer = PULL_OVER_TIME
 	_lights()
 	state.say(tr("MSG_NAP_POLICE"), "warn")
+	Sfx.voice("cop_nap_f" if Models.is_female(Career.look) else "cop_nap_m", 0.0, "Megaphone")   # "Sir! Hey, sir!..."
 	print("[police] caught napping, fine %s" % Economy.money(fine))
 	_open_stop()
 	return true

@@ -1,0 +1,12 @@
+# Owner's Arguing Couple review (2026-12-07). Spellings ненАвидить, чайовИх, смогху are in voice_stress.txt.
+# langs | ids | tags | langtag | swaps
+ru,uk | pax_couple_good_1_b_p2 | [sarcastic] [frustrated] [annoyed] | |
+ru | pax_couple_rough_2_b_p2 | [startled] [sarcastic] [hurt] | | Сам себя>САМ себя
+uk | pax_couple_rough_2_b_p2 | [startled] [sarcastic] [hurt] | accent |
+ru,uk | pax_couple_talk1_6_p2 | [angry] [sarcastic] | |
+ru | pax_couple_talk2_4_d_f | | | Переоценено всё>Переоценено ВСЁ
+uk | pax_couple_talk2_4_d_m | | | Переоцінене все>Переоцінене ВСЕ
+ru,uk | pax_couple_talk2_6 | [angry] [irritated] | |
+uk | pax_couple_bad_1_p2,pax_couple_bad_2 | | |
+uk | pax_couple_board_3_b_p2 | [frustrated] [hurt] | | ніколи>НІКОЛИ
+uk | pax_couple_rough_2_a | [warm] [tender] [pleading] | |

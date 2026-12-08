@@ -135,7 +135,7 @@ func earn(amount: float, what := "BANK_OTHER") -> void:
 	money += amount
 	book(amount, what)
 	if money - debt >= Economy.GOAL and rule("goal"):
-		_end(tr("END_WIN_TITLE"), tr("END_WIN_TEXT") % [Economy.money(money), day()])
+		_end(tr("END_WIN_TITLE"), tr("END_WIN_TEXT") % [Economy.money(money), Plural.n(day(), "WORD_DAYS")])
 
 
 ## Money out, only if there's enough.

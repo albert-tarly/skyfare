@@ -1,0 +1,7 @@
+# Owner's fifth pass (2026-12-08): 5 still open, with the owner's sound-spellings.
+# langs | ids | tags | langtag | swaps | swaps for b
+ru | pax_shady_board_2_m | [low voice] [tense] [almost whispering] | | Нормально умеешь?>НО-рмально... умееш? | Нормально умеешь?>НОрмально умЕеш?
+uk | pax_couple_rough_2_b_p2 | [startled] [sarcastic] [hurt] | | себе>сэбэ;тримай>трымай | себе>сэбэ;тримай>трЫмай
+uk | pax_couple_talk2_4_d_m | [tired cab driver] [wry] [warm] [lively] | accent | Переоцінене все>Переоцінене ВСЕ;смогу>смоhгу | Переоцінене все>Переоцінене ВСЕ;смогу>смоɣу
+uk | pax_streamer_talk1_4_d_m | | | заплатить>заплАтыть | заплатить>заплАтыть
+uk | pax_tourist_talk1_6_d_m | [dry] [deadpan] [tired cab driver] | | А та володіє>А та володІІІє | А та володіє>А та володІІІє

@@ -74,6 +74,14 @@ $lines = [ordered]@{
                         fix = @{ uk = @{ $VYRAKHUYE = $VYRAKHUYE.Insert(2, $STRESS) } } }
     "cop_rights_3" = @{ key = "CUT_RIGHTS_3"; voice = $COP_READER; style = 0.35; model = "eleven_v3"; stability = 0.0
                         tags = "[condescending] "; cue = @{ "..." = "[long pause] [menacing, sarcastic] ..." } }
+    # Megaphone (played on the Megaphone bus): a patrol finds the driver napping in a lane (sir / ma'am by
+    # the driver's look), and the start of every ordinary stop.
+    "cop_nap_m"     = @{ key = "COP_NAP_M"; voice = $COP_DRIVER; style = 0.4; model = "eleven_v3"; stability = 0.5
+                         tags = "[loud, shouting to wake someone up] "; cue = @{ "? " = "? [stern, annoyed] " } }
+    "cop_nap_f"     = @{ key = "COP_NAP_F"; voice = $COP_DRIVER; style = 0.4; model = "eleven_v3"; stability = 0.5
+                         tags = "[loud, shouting to wake someone up] "; cue = @{ "? " = "? [stern, annoyed] " } }
+    "cop_pull_over" = @{ key = "COP_PULL_OVER"; voice = $COP_DRIVER; style = 0.4; model = "eleven_v3"; stability = 0.5
+                         tags = "[stern, commanding, shouting into a megaphone] " }
 }
 
 # The driver raging to himself / herself (Needs: rage 70+): DRIVER_RAGE_1..10, each in a male (_m) and
@@ -136,6 +144,10 @@ $ARGH = @{ en = "AAARGH!"; uk = (Cyr 0x410, 0x410, 0x410, 0x440, 0x433, 0x445, 0
 # langtag (native/accent/none), tags, after, stability, model, swap ("from>to;..."). They beat the defaults
 # for that take only (Russian accent with the native tag, a cut-off ending, no yawn, robotic tone, stress).
 $SMOG_SOFT = (Cyr 0x441, 0x43C, 0x43E, 0x433) + ">" + (Cyr 0x441, 0x43C, 0x43E, 0x445)   # uk "smog>smokh"
+# Takes the owner made by hand in the ElevenLabs site (lang/id): never overwritten in assets, not even with -Force.
+# Trials into another -OutDir still run.
+$HAND = @("uk/pax_couple_talk2_4_d_m", "uk/pax_streamer_talk1_4_d_m", "uk/pax_tourist_talk1_6_d_m",
+    "uk/self_fuel_2_m", "uk/self_fuel_2_f", "uk/self_idle_5_m", "uk/self_idle_5_f")
 $OVER = @{
     "driver_rage_1_m"  = @{ uk = @{ langtag = "accent" } }
     "driver_rage_1_f"  = @{ uk = @{ langtag = "accent" } }
@@ -154,6 +166,10 @@ $OVER = @{
     "home_door_2_m"    = @{ uk = @{ langtag = "accent" } }
     "home_tea_4_f"     = @{ uk = @{ langtag = "accent"; swap = $SMOG_SOFT } }
     "home_tea_4_m"     = @{ uk = @{ langtag = "accent"; swap = $SMOG_SOFT } }
+    # Round 3 (2026-12-07): EN nap line cut off at the end -> a breath after it takes the cut (trimmed off
+    # after: python tools/trim_mp3.py assets/audio/voice/en/cop_nap_f.mp3 5.6); UA weather sounded Russian -> the accent tag and the soft "smokh", like tea 4.
+    "cop_nap_f"        = @{ en = @{ after = " [exhales]" } }
+    "home_tv_news_5"   = @{ uk = @{ langtag = "accent"; swap = $SMOG_SOFT } }
 }
 
 # Native voices per language (owner's picks from tools/find_voices.ps1, 2026-12-07; added to the account's
@@ -181,6 +197,103 @@ function VoiceFor([string]$english, [string]$lang) {
     if ($role -and $LANG_VOICES[$lang] -and $LANG_VOICES[$lang][$role]) { return $LANG_VOICES[$lang][$role] }
     return $english
 }
+
+# ---------------------------------------------------------------------------------------------------------
+# Passengers (PAX_*) and driver self-talk (SELF_*): docs/voice_scripts_decisions.md has the key rules.
+# Speaker from the key: _D = the driver (male _m / female _f take), _P2 = the couple's woman, the couple's
+# other lines = the man, any other PAX key = the passenger in both voices of its type (take _m / _f).
+# A CSV cell "male|female" is split by the take's gender ("form"). Passenger voices per language come from
+# tools/pax_voices.txt (owner's picks); library voices are added to the account the first time they're used.
+# Ids: lower-case key + _m/_f, e.g. pax_partier_board_1_f, pax_exec_talk1_2_d_m, self_crown_1_m.
+$PAX_PICKS = @{}
+foreach ($l in (Get-Content -Path (Join-Path $PSScriptRoot "pax_voices.txt") -Encoding UTF8)) {
+    if ($l -match '^(en|uk|ru)\s+(pax_\w+)\s*=\s*(\S+)\s*(#\s*(.*))?$') {
+        if (-not $PAX_PICKS[$Matches[2]]) { $PAX_PICKS[$Matches[2]] = @{} }
+        $PAX_PICKS[$Matches[2]][$Matches[1]] = @{ ref = $Matches[3]; name = "$($Matches[5])".Trim() }
+    }
+}
+# Acting per type (v3 tags in front of the text; the subtitle never sees them) and per part of the ride.
+# Partier lessons (2026-12-07): one short [tag] per idea (comma lists + the English native tag gave stray words at the
+# start), no language tag in English passenger lines ($PAX_LANGTAG; a type's own langtag wins).
+$PAX_LANGTAG = @{ en = "none" }
+$PAX_ACT = @{
+    EXEC     = @{ tags = "[brisk] [impatient] [businesslike] " }
+    TOURIST  = @{ tags = "[excited] [cheerful] [wide-eyed] " }
+    VIP      = @{ tags = "[slow] [posh] [softly condescending] " }
+    # v1 (2026-12-07, "not drunk enough"): tags "[drunk, slurring, giggly] " only.
+    # v2: heavier tags + a hiccup after the first sentence + "..." between sentences + a giggle at the end
+    #     (58 takes kept; the long tag list + the native tag gave English takes stray words at the start: "nom", "not").
+    # v3: short tags, no language tag in English, the accent tag in Ukrainian (Russian-sounding starts in v2).
+    PARTIER  = @{ tags = "[very drunk] [slurring] "; stability = 0.0; langtag = @{ en = "none"; uk = "accent" }
+                  mid = "[hiccups]"; drawl = $true; after = " [giggles drunkenly]" }
+    SHADY    = @{ tags = "[low voice] [tense] [almost whispering] " }
+    COUPLE   = @{ tags = "[irritated] [defensive] "; tags2 = "[sarcastic] [hurt] " }
+    ELDER    = @{ tags = "[elderly voice] [slow] [warm] [slightly shaky] " }
+    ANDROID  = @{ tags = "[flat] [robotic] [precise] [emotionless] " }
+    STREAMER = @{ tags = "[bubbly] [loud] [talking to a camera] " }
+    WORKER   = @{ tags = "[exhausted] [flat] [deadpan] " }
+}
+$PART_ACT = @{ ROUGH = "[startled] "; BAD = "[annoyed] "; GOOD = "" ; BOARD = ""; TALK1 = ""; TALK2 = "" }
+$DRIVER_REPLY = "[dry] [deadpan] [tired cab driver] "
+$SELF_ACT = @{
+    CROWN = "[ironic] [muttering to self] "; SUBURBS = "[wistful] [dreamy] "; BEACH = "[dreamy] [quiet] "
+    STORM = "[nervous] "; SMOG_IN = "[bracing] [muttering to self] "; SMOG_DEEP = "[uneasy] [quiet] "
+    SMOG_OUT = "[relieved] "; IDLE = "[bored] [impatient] "; CRUISE = "[bored] [musing] "; NIGHT = "[tired] [wry] "
+    DAWN = "[sighs] [resigned] "; GARAGE = "[sighs] [resigned] "; DEPOT = "[bitter] [muttering] "; FUEL = "[worried] "
+    HUNGRY = "[groaning] [hungry] "; TIRED = "[very sleepy] [yawning] "; SCRAPE = "[wincing] "; NEAR_CRASH = "[startled] "
+    LOST_COPS = "[relieved] [out of breath] "; TIP_GOOD = "[delighted] "; TIP_NONE = "[sarcastic] "; MONEY = "[proud] [wry] "
+}
+foreach ($row in (Import-Csv -Path (Join-Path $root "i18n/strings.csv") -Encoding UTF8)) {
+    $k = $row.keys
+    if ($k -match '^SELF_(.+)_\d+$') {
+        foreach ($g in @(@("m", $DRIVER_M), @("f", $DRIVER_F))) {
+            $lines["$($k.ToLower())_$($g[0])"] = @{ key = $k; voice = $g[1]; form = $g[0]; style = 0.4; model = "eleven_v3"
+                stability = 0.5; tags = $SELF_ACT[$Matches[1]] }
+        }
+        continue
+    }
+    if ($k -notmatch '^PAX_([A-Z]+)_([A-Z]+\d?)_') { continue }
+    $type = $Matches[1]; $part = $Matches[2]; $act = $PAX_ACT[$type]
+    $st = if ($act.Contains("stability")) { $act.stability } else { 0.5 }
+    if ($k -match '_D$') {
+        foreach ($g in @(@("m", $DRIVER_M), @("f", $DRIVER_F))) {
+            $lines["$($k.ToLower())_$($g[0])"] = @{ key = $k; voice = $g[1]; form = $g[0]; style = 0.4; model = "eleven_v3"
+                stability = 0.5; tags = $DRIVER_REPLY }
+        }
+    } elseif ($type -eq "COUPLE") {
+        $her = $k -match '_P2$'
+        $role = if ($her) { "pax_couple_f" } else { "pax_couple_m" }
+        $lines[$k.ToLower()] = @{ key = $k; voices = $PAX_PICKS[$role]; role = $role; form = $(if ($her) { "f" } else { "m" })
+            style = 0.4; model = "eleven_v3"; stability = $st; langtag = $PAX_LANGTAG; tags = $PART_ACT[$part] + $(if ($her) { $act.tags2 } else { $act.tags }) }
+    } else {
+        foreach ($g in @("m", "f")) {
+            $role = "pax_$($type.ToLower())_$g"
+            $lines["$($k.ToLower())_$g"] = @{ key = $k; voices = $PAX_PICKS[$role]; role = $role; form = $g; style = 0.4
+                model = "eleven_v3"; stability = $st; tags = $PART_ACT[$part] + $act.tags
+                mid = $act.mid; drawl = $act.drawl; langtag = $(if ($act.langtag) { $act.langtag } else { $PAX_LANGTAG }); after = $(if ($part -in "ROUGH", "BAD") { "" } else { $act.after }) }
+        }
+    }
+}
+# A picked voice as the account knows it: premades as they are, library voices added once (named
+# "Skyfare <role> <lang>") and found by that name on later runs. Needs the key's voices_write permission.
+$ACCOUNT = $null
+function PaxVoice([hashtable]$pick, [string]$role, [string]$lang) {
+    if (-not $pick) { throw "No voice picked for $role in $lang (tools/pax_voices.txt)" }
+    $owner, $id = $pick.ref -split "/", 2
+    if ($owner -eq "premade") { return $id }
+    $name = "Skyfare $role $lang"
+    if ($null -eq $script:ACCOUNT) { $script:ACCOUNT = @((Invoke-RestMethod -Uri "https://api.elevenlabs.io/v1/voices" -Headers @{ "xi-api-key" = $key }).voices) }
+    # Found by id (an added library voice keeps its id); a re-picked role gets the new voice's first name in its name.
+    $have = $script:ACCOUNT | Where-Object { $_.voice_id -eq $id } | Select-Object -First 1
+    if ($have) { return $have.voice_id }
+    if ($script:ACCOUNT | Where-Object { $_.name -eq $name }) { $name = "$name $(($pick.name -split '\s')[0])" }
+    if ($DryRun) { return "$id (would be added as '$name')" }
+    $r = Invoke-RestMethod -Uri "https://api.elevenlabs.io/v1/voices/add/$owner/$id" -Method Post -Headers @{ "xi-api-key" = $key } `
+        -ContentType "application/json" -Body (@{ new_name = $name } | ConvertTo-Json -Compress)
+    Write-Host "added voice '$name' ($($pick.name)) to the account"
+    $script:ACCOUNT += @{ name = $name; voice_id = $r.voice_id }
+    return $r.voice_id
+}
 # Spoken-only word fixes and stress marks (tools/voice_stress.txt: lang | word | say it as, "+" = stress).
 $SAY_AS = @()
 foreach ($l in (Get-Content -Path (Join-Path $PSScriptRoot "voice_stress.txt") -Encoding UTF8)) {
@@ -196,7 +309,8 @@ foreach ($row in $csv) { $byKey[$row.keys] = $row }
 
 $made = 0
 foreach ($id in $lines.Keys) {
-    if ($Only.Count -gt 0 -and -not ($Only -contains $id)) { continue }
+    # -Only takes ids or wildcards ("pax_partier_*")
+    if ($Only.Count -gt 0 -and -not @($Only | Where-Object { $id -like $_ }).Count) { continue }
     $spec = $lines[$id]
     $row = $byKey[$spec.key]
     if (-not $row) { throw "No CSV row $($spec.key)" }
@@ -205,9 +319,16 @@ foreach ($id in $lines.Keys) {
         New-Item -ItemType Directory -Force $dir | Out-Null
         $out = Join-Path $dir "$id.mp3"
         if ((Test-Path $out) -and -not $Force) { "skip $lang/$id (exists)"; continue }
+        if (-not $OutDir -and $HAND -contains "$lang/$id" -and (Test-Path $out)) { "skip $lang/$id (made by hand)"; continue }
         # The caption without its quote marks.
         $text = ($row.$lang).Trim().Trim('"', [char]0x201C, [char]0x201D, [char]0x00AB, [char]0x00BB).Trim()
+        # "male|female" cells (Plural.gender): the take's own form
+        $forms = $text -split "\|"
+        $text = $(if ($spec.form -eq "f" -and $forms.Count -gt 1) { $forms[1] } else { $forms[0] }).Trim()
         $spoken = $text
+        # Drunk delivery (spoken only, subtitles stay clean): a tag after the first sentence, "..." between sentences.
+        if ($spec.mid) { $spoken = ([regex]'([.!?])\s+(?=\S)').Replace($spoken, "`$1 $($spec.mid) ", 1) }
+        if ($spec.drawl) { $spoken = $spoken -replace '(?<!\.)\.\s+(?=[^\s\[])', '... ' }
         if ($spec.cue) { foreach ($k in $spec.cue.Keys) { $spoken = $spoken.Replace($k, $spec.cue[$k]) } }
         if ($spec.fix -and $spec.fix[$lang]) { foreach ($k in $spec.fix[$lang].Keys) { $spoken = $spoken.Replace($k, $spec.fix[$lang][$k]) } }
         $o = if ($OVER[$id]) { $OVER[$id][$lang] } else { $null }   # this take's own settings (owner's trial picks)
@@ -232,7 +353,7 @@ foreach ($id in $lines.Keys) {
         $tail = if ($After -ne "-") { $After } elseif ($o -and $o.Contains("after")) { $o.after } else { $spec.after }
         $full = "$lead$spoken$tail".Replace("{ARGH}", $ARGH[$lang])
         if ($model -eq "eleven_v3") {
-            $mode = if ($LangTag) { $LangTag } elseif ($o -and $o.langtag) { $o.langtag } else { $LANG_TAG_MODE[$lang] }
+            $mode = if ($LangTag) { $LangTag } elseif ($o -and $o.langtag) { $o.langtag } elseif ($spec.langtag -and $spec.langtag[$lang]) { $spec.langtag[$lang] } else { $LANG_TAG_MODE[$lang] }
             if ($mode -eq "native") { $full = $LANG_TAG[$lang] + $full }
             elseif ($mode -eq "accent") { $full = $ACCENT_TAG[$lang] + $full }
         } else {
@@ -244,7 +365,7 @@ foreach ($id in $lines.Keys) {
             language_code = $lang   # say which language it is: guessed, uk "vy" came out "vi", ru "khrena" as "khrena" with an E
             voice_settings = $settings
         } | ConvertTo-Json -Compress
-        $voice = VoiceFor $spec.voice $lang
+        $voice = if ($spec.role) { PaxVoice $spec.voices[$lang] $spec.role $lang } else { VoiceFor $spec.voice $lang }
         if ($DryRun) { "$lang/$id [$model, $voice]: $full"; continue }
         $url = "https://api.elevenlabs.io/v1/text-to-speech/$($voice)?output_format=mp3_44100_128"
         Invoke-WebRequest -Uri $url -Method Post -Headers $headers -ContentType "application/json; charset=utf-8" `

@@ -1,0 +1,8 @@
+# Owner's self-talk third pass (2026-12-08): 5 still open.
+# fuel_2: stress mark and capital both gave "лэтымО"; try a long vowel (worked for ВЛАДЕЕЕТ, ПООверх) and syllables.
+# idle_5: the stress is хто-небУдь (owner: "не'будь"); Hлыбокий worked for the soft г, so АHов.
+# langs | ids | tags | langtag | swaps | swaps for b
+uk | self_fuel_2_f,self_fuel_2_m | | | Летимо>ЛэтЫЫмо | Летимо>Лэ-тЫ-мо
+uk | self_garage_4_m | [begging] [praying softly] [pleading] | | Ну,>Ну-у... | Ну,>НУ...
+uk | self_idle_5_f | | | Хто-небудь>Хто-небу+дь | Хто-небудь>Хто-небУдь
+uk | self_idle_5_m | | | Агов>АHов;Хто-небудь>Хто-небу+дь | Агов>АHов;Хто-небудь>Хто-небУдь

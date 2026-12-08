@@ -1,0 +1,8 @@
+# The uk male Streamer's new voice (AniVoxTaler, owner 2026-12-08): every one of his uk lines, plus the
+# driver replies he flagged (driver voice). Specific groups first: a take already made is skipped later.
+# langs | ids | tags | langtag | swaps
+uk | pax_streamer_board_1_m,pax_streamer_board_2_m,pax_streamer_board_3_m | [hyped] [very energetic] [fast] [young vlogger talking to a camera] | |
+uk | pax_streamer_bad_2_m | [bubbly] [loud] [firm] [decisive] | |
+uk | pax_streamer_bad_1_m,pax_streamer_good_1_m,pax_streamer_good_2_m,pax_streamer_rough_1_m,pax_streamer_rough_2_m,pax_streamer_talk1_1_m,pax_streamer_talk1_3_m,pax_streamer_talk1_5_m,pax_streamer_talk2_1_m,pax_streamer_talk2_3_m | | |
+uk | pax_streamer_talk2_2_d_m | | | сам>САМ
+uk | pax_streamer_talk1_4_d_m,pax_streamer_talk2_4_d_m | | |

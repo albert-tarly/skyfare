@@ -1,0 +1,9 @@
+# Owner's Crown resident (VIP) review (2026-12-07). Stress fixes (ПОверх, ВпізнАєте, УзнАете) are in voice_stress.txt.
+# langs | ids | tags | langtag | swaps
+ru,uk | pax_vip_board_3_f,pax_vip_board_3_m | | |
+ru,uk | pax_vip_rough_1_f,pax_vip_rough_1_m | [startled] [sarcastic] [frustrated] | |
+ru | pax_vip_talk2_4_d_f,pax_vip_talk2_4_d_m | [sarcastic] [mocking] | | самое.>самое. [dry] [deadpan]
+uk | pax_vip_talk2_4_d_m | [sarcastic] [mocking] | | саме.>саме. [dry] [deadpan]
+ru,uk | pax_vip_talk2_5_f,pax_vip_talk2_5_m | [tense] [frustrated] [clipped] | |
+uk | pax_vip_bad_1_f | [formal] [cold] [demanding] | |
+uk | pax_vip_talk1_3_f,pax_vip_talk1_3_m | [surprised] [impressed] [respectful] | |

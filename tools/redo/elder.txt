@@ -1,0 +1,6 @@
+# Owner's Old-Timer review (2026-12-07). TALK2_4_D reworded in uk/ru; пОверх, смогху are in voice_stress.txt.
+# langs | ids | tags | langtag | swaps
+ru,uk | pax_elder_talk2_4_d_f,pax_elder_talk2_4_d_m | | |
+uk | pax_elder_board_3_f | | accent |
+uk | pax_elder_board_3_m | | |
+uk | pax_elder_talk1_1_m | | | зміїв>ЗМІЇВ

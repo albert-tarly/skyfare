@@ -337,7 +337,7 @@ func hint() -> String:
 	var flat := Vector2(v.x, v.z)
 	var floors := int(absf(v.y) / World.FLOOR_HEIGHT)
 	if absf(v.y) > flat.length() and floors >= 3:
-		return (tr("NAV_UP") if v.y > 0.0 else tr("NAV_DOWN")) % floors
+		return (tr("NAV_UP") if v.y > 0.0 else tr("NAV_DOWN")) % Plural.n(floors, "WORD_FLOORS")
 	var fwd3 := -car.global_transform.basis.z
 	var fwd := Vector2(fwd3.x, fwd3.z).normalized()
 	var to := flat.normalized()

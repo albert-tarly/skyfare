@@ -1,0 +1,33 @@
+# Owner's second pass (2026-12-08): what still needs work. "old" on the page = the take now in the game
+# (for picked-with-a-comment takes that's the one just picked). Stress words that capitals didn't fix:
+# a = the stress mark ("+"), b = a hyphenated spelling. "смогу"/"смогом"/"Скаргу" now come from voice_stress.txt.
+# langs | ids | tags | langtag | swaps | swaps for b
+# --- stress
+uk | pax_android_talk1_4_d_f,pax_android_talk1_4_d_m | | | платить>пла+тить | платить>плА-тить
+uk | pax_streamer_talk1_4_d_m | | | заплатить>запла+тить | заплатить>заплА-тить
+ru | pax_exec_rough_2_f | | | заплатите>запла+тите | заплатите>заплА-тите
+uk | pax_exec_board_1_f,pax_exec_board_1_m | | | поверх>по+верх | поверх>пО-верх
+uk | pax_vip_board_3_m | | | Поверх>По+верх | Поверх>ПО-верх
+uk | pax_vip_board_3_f | | | Поверх>По+верх;за тишею>за... тИшею | Поверх>ПО-верх;за тишею>за тИшею!
+ru | pax_vip_board_3_f | | | Узнаете>Узна+ете | Узнаете>УзнА-ете
+uk | pax_couple_bad_1_p2 | | | ненавидить>нена+видить | ненавидить>ненА-видить
+uk | pax_couple_talk2_6 | | | чиєму>чиє+му | чиєму>чи-Єму
+uk | pax_shady_talk2_2_f | | | Зуби>Зубы | Зуби>Зу-би
+ru | pax_shady_board_2_m | | | умеешь>УМЕЕШЬ | умеешь>умЕешь
+# --- emphasis and acting
+ru | pax_couple_talk2_6 | | | ни на чьей>НИ НА ЧЬЕЙ | ни на чьей>ни на ЧЬЕЙ
+ru | pax_partier_rough_2_m | | | машина>МАШИНА | машина>машина...
+ru | pax_tourist_talk1_6_d_m | [dry] [deadpan] [tired cab driver] [stressing one word] | | та владеет>та... владЕет | владеет>ВЛАДЕЕТ
+uk | pax_tourist_talk1_6_d_m | [dry] [deadpan] [tired cab driver] [stressing one word] | | та володіє>та... володіє | та володіє>та — володіє
+en | pax_tourist_talk2_6_d_f | [dry] [firm] [insistent] [tired cab driver] | | No.>No! |
+uk | pax_shady_talk1_2_d_m | [puzzled] [confused] [not getting it] | | |
+uk | pax_couple_board_3_b_p2 | [angry] [furious] [raising voice] | | ніколи>НІКОЛИ
+ru | pax_couple_rough_2_b_p2 | [angry] [snapping] [hurt] | | Сам себя>САМ себя
+uk | pax_couple_rough_2_b_p2 | [startled] [sarcastic] [hurt] | native |
+uk | pax_exec_talk1_3_f | [brisk] [impatient] [businesslike] [demanding] [commanding] | | Ліворуч,>Ліворуч! |
+uk | pax_elder_talk1_1_m | [elderly voice] [slow] [warm] [nostalgic] [trailing off] | | зміїв>ЗМІЇВ
+ru | pax_tourist_rough_2_f | [startled] [frustrated] [annoyed] | | входит>ВХОДИТ
+# --- spelling fixed in voice_stress.txt (смогу, Скаргу, Оптимальний)
+uk | pax_couple_talk2_4_d_m | | | Переоцінене все>Переоцінене ВСЕ
+uk | pax_android_board_2_m | [flat] [robotic] [precise] [clearly articulated] | |
+uk | pax_elder_board_3_f,pax_elder_board_3_m,pax_tourist_good_2_f,pax_tourist_talk2_1_f,pax_android_bad_2_f,pax_android_bad_2_m | | |

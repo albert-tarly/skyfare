@@ -1,0 +1,8 @@
+# Owner's Streamer review (2026-12-07). TALK2_4_D reworded uk/ru; заплАтить is in voice_stress.txt.
+# The uk male Streamer gets a new voice (younger, more energetic): ALL his uk lines are redone with it
+# (tools/redo/streamer_uk_m.txt), so none of his uk takes are here.
+# langs | ids | tags | langtag | swaps
+ru | pax_streamer_bad_2_m | [bubbly] [loud] [talking to a camera] [long pause between sentences] | |
+ru | pax_streamer_talk2_4_d_f,pax_streamer_talk2_4_d_m | | |
+uk | pax_streamer_talk2_4_d_f,pax_streamer_talk1_4_d_f | | |
+uk | pax_streamer_talk2_2_d_f | | | сам>САМ

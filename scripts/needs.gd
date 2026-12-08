@@ -261,7 +261,7 @@ func _rage_chatter(delta: float) -> void:
 
 ## The driver's look is a woman's (Models.PEOPLE file names start with F_).
 func _female() -> bool:
-	return str(Models.PEOPLE[posmod(Career.look, Models.PEOPLE.size())]).get_file().begins_with("F_")
+	return Models.is_female(Career.look)
 
 
 ## "f" for a woman driver's voice takes, "m" for a man's (driver_rage_*, home_*).
@@ -295,7 +295,7 @@ func _stations(delta: float, p: Vector3, speed: float) -> void:
 	if at < 7.0 or at > 19.5:
 		_pump.seek(randf_range(7.0, 9.0))
 	if not refuelling and _refuel_units > 0.5:
-		state.say(tr("MSG_REFUELED") % [int(_refuel_units), Economy.money(_refuel_cost)])
+		state.say(tr("MSG_REFUELED") % [Plural.n(int(_refuel_units), "WORD_UNITS"), Economy.money(_refuel_cost)])
 		_refuel_units = 0.0
 		_refuel_cost = 0.0
 
@@ -368,7 +368,7 @@ func _offer(st: Dictionary) -> Dictionary:
 				text = tr("MSG_NO_MONEY")
 				can = false
 			else:
-				text = tr("DOCK_FUEL") % [int(units), Economy.money(units * Economy.FUEL_PRICE)]
+				text = tr("DOCK_FUEL") % [Plural.n(int(units), "WORD_UNITS"), Economy.money(units * Economy.FUEL_PRICE)]
 		Stations.Type.FOOD:
 			title = StopNames.name_text(st.name_data)
 			var price := Stations.meal_price(float((st.pos as Vector3).y))
@@ -404,7 +404,7 @@ func _serve(st: Dictionary) -> void:
 			fuel += units
 			Sfx.play("fs/fuel_pump", -4.0, 1.0, "Effects", 7.0, 2.5)
 			state.advance_minutes(units / Economy.REFUEL_RATE * Economy.GAME_MINUTES_PER_SECOND)
-			state.say(tr("MSG_REFUELED") % [int(units), Economy.money(cost)])
+			state.say(tr("MSG_REFUELED") % [Plural.n(int(units), "WORD_UNITS"), Economy.money(cost)])
 			state.save_game()
 		Stations.Type.FOOD:
 			_eat(st)
@@ -517,7 +517,7 @@ func refuel_full() -> void:
 	var cost := units * Economy.FUEL_PRICE
 	state.spend(cost, "BANK_FUEL")
 	fuel += units
-	state.say(tr("MSG_REFUELED") % [int(units), Economy.money(cost)])
+	state.say(tr("MSG_REFUELED") % [Plural.n(int(units), "WORD_UNITS"), Economy.money(cost)])
 
 
 func _tow() -> void:

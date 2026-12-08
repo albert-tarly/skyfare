@@ -1,0 +1,688 @@
+{
+"notes": [
+[
+"Female drivers",
+"The driver can be a woman, but a few strings are masculine («Уволен», «знайшов вас сплячим», trait names like «Економний», «Вспыльчивый»). Rows tagged gender rephrase them so they fit both."
+],
+[
+"Ukrainian consistency",
+"Both «у смогу» and «у смозі» appear; «у смозі» is the standard form, rows here use it. The car is called «авто», «машина» and «таксі» at random; a gentle rule: «таксі» for your car, «машина» for others."
+],
+[
+"Voiced lines",
+"Rows marked with the mic are recorded voice lines. Changing them means new takes (ElevenLabs) for that language, so take them only if the gain is worth it."
+]
+],
+"rows": [
+{
+"k": "MSG_POLICE_BUSTED",
+"t": [
+"flavour"
+],
+"why": "«Попалися! / Попались!» is what people actually say. (Hours now come from the plural helper.)",
+"en": "Busted! Fines and impound: %s, plus %s in a holding cell. The car waits at the %s depot.",
+"uk": "Попалися! Штрафи й штрафмайданчик: %s, плюс %s у камері. Авто чекає в депо: %s.",
+"ru": "Попались! Штрафы и штрафстоянка: %s, плюс %s в камере. Машина ждёт в депо: %s."
+},
+{
+"k": "RECEIPT_CELL",
+"t": [
+"flavour"
+],
+"why": "«Час минув» is flat; a dry joke fits a police receipt. (Hours now come from the plural helper.)",
+"en": "Holding cell: %s (the clock kept running)",
+"uk": "Камера: %s (годинник не чекав)",
+"ru": "Камера: %s (часы не ждали)"
+},
+{
+"k": "END_FIRED_TITLE",
+"t": [
+"gender"
+],
+"why": "«Уволен» is masculine. «Вас уволили» fits everyone and sounds more like a blow.",
+"en": "You're fired",
+"uk": "Вас звільнено",
+"ru": "Вас уволили"
+},
+{
+"k": "MSG_NAP_POLICE",
+"t": [
+"gender",
+"calque"
+],
+"why": "«знайшов вас сплячим» is masculine and stiff. «Застав уві сні» is neutral and natural.",
+"en": "A knock on the glass: Sky Patrol caught you asleep in a traffic lane.",
+"uk": "Стук у скло: Небесний патруль застав вас уві сні посеред траси.",
+"ru": "Стук в стекло: Небесный патруль застал вас во сне посреди трассы."
+},
+{
+"k": "TRAIT_FUEL_MISER",
+"t": [
+"gender",
+"flavour"
+],
+"why": "«Економний / Экономный» is a masculine adjective. «Скнара / Скряга» works for both and matches the English «Miser».",
+"uk": "Скнара",
+"ru": "Скряга"
+},
+{
+"k": "TRAIT_SHORT_FUSE",
+"t": [
+"gender",
+"flavour"
+],
+"why": "«Запальний / Вспыльчивый» is masculine. «Гаряча голова» is an idiom and neutral.",
+"uk": "Гаряча голова",
+"ru": "Горячая голова"
+},
+{
+"k": "TRAIT_SMOOTH_TALKER",
+"t": [
+"flavour"
+],
+"why": "«Майстер розмови» sounds like a course title. «Підвішений язик» is the idiom, and it rhymes with the other body-part traits (Iron Stomach, Heavy Foot).",
+"uk": "Підвішений язик",
+"ru": "Подвешенный язык"
+},
+{
+"k": "TRAIT_HEAVY_FOOT",
+"t": [
+"calque"
+],
+"why": "«Важка нога / Тяжёлая нога» is a word-for-word English idiom. Drivers say «газ у підлогу / газ в пол».",
+"uk": "Газ у підлогу",
+"ru": "Газ в пол"
+},
+{
+"k": "TRAIT_BIG_APPETITE",
+"t": [
+"flavour"
+],
+"why": "«Великий апетит» is a description, not a character. «Ненажера / Обжора» is funnier and fits both genders.",
+"uk": "Ненажера",
+"ru": "Обжора"
+},
+{
+"k": "LEASE_NAME",
+"t": [
+"flavour"
+],
+"why": "«Fly-by-night» = a shady firm that vanishes overnight. «Одноденка» is close but flat. «Ищи-свищи» and «Вітер у полі» (from «шукай вітра в полі») carry the «gone with your money» joke. SIGN_LEASE must match.",
+"uk": "Лізинг «Вітер у полі»",
+"ru": "Лизинг «Ищи-свищи»"
+},
+{
+"k": "SIGN_LEASE",
+"t": [
+"flavour"
+],
+"why": "Matches LEASE_NAME. «Без зайвих питань / без лишних вопросов» is the set phrase.",
+"uk": "ЛІЗИНГ «ВІТЕР У ПОЛІ» · без зайвих питань",
+"ru": "ЛИЗИНГ «ИЩИ-СВИЩИ» · без лишних вопросов"
+},
+{
+"k": "MENU_TAGLINE",
+"t": [
+"flavour"
+],
+"why": "The first line a player reads. The current one is a definition; this one is a pitch.",
+"en": "A flying cab, 600 floors of smog, and rent due every single morning.",
+"uk": "Летюче таксі, 600 поверхів смогу й оренда, яку треба платити щоранку.",
+"ru": "Летающее такси, 600 этажей смога и аренда, которую надо платить каждое утро."
+},
+{
+"k": "WARN_HUNGER",
+"t": [
+"calque"
+],
+"why": "In both languages it's the belly that growls, not «шлунок / желудок».",
+"uk": "У животі бурчить!",
+"ru": "В животе урчит!"
+},
+{
+"k": "WARN_RAGE",
+"t": [
+"calque"
+],
+"why": "«Ви кипите від люті» is bookish. People say «трусить від злості».",
+"en": "You're seething!",
+"uk": "Вас аж трусить від злості!",
+"ru": "Вас трясёт от злости!"
+},
+{
+"k": "MSG_BLACKOUT",
+"t": [
+"calque",
+"flavour"
+],
+"why": "«Знепритомніли від утоми» is a medical report. This is about falling asleep at the wheel.",
+"en": "You blacked out at the wheel!",
+"uk": "Ви відключилися за кермом!",
+"ru": "Вы вырубились за рулём!"
+},
+{
+"k": "MSG_PUNCH",
+"t": [
+"flavour"
+],
+"why": "«Ви вдарили по панелі» is a dry log line for a rage outburst.",
+"en": "You slammed your fist into the dashboard (+5% damage)",
+"uk": "Ви з усієї сили гупнули по панелі (+5% пошкоджень)",
+"ru": "Вы со всей дури врезали по приборке (+5% повреждений)"
+},
+{
+"k": "MSG_OUT_OF_FUEL",
+"t": [
+"flavour"
+],
+"why": "Shorter and more urgent; the key goes first, like other prompts.",
+"en": "Tank's dry! The car is sinking. T: call a tow (%s)",
+"uk": "Бак сухий! Авто просідає. T — викликати евакуатор (%s)",
+"ru": "Бак пуст! Машина проседает. T — вызвать эвакуатор (%s)"
+},
+{
+"k": "MSG_NO_SLEEP_RIDE",
+"t": [
+"calque"
+],
+"why": "«Не з пасажиром у салоні!» copies the English word order.",
+"uk": "Спати з пасажиром у салоні? Ні вже.",
+"ru": "Спать с пассажиром в салоне? Ну уж нет."
+},
+{
+"k": "MSG_TOTALLED",
+"t": [
+"flavour"
+],
+"why": "Only the first sentence changes: «розбите вщент» → a punchier write-off.",
+"uk": "Таксі — на брухт! До боргу додано %s. %s лишив вам нове авто (номер «%s») у своєму депо на %d-му поверсі, у Трасах.",
+"ru": "Такси — в металлолом! К долгу добавлено %s. %s оставил вам новую машину (номер «%s») в своём депо на %d-м этаже, в Трассах."
+},
+{
+"k": "END_FIRED_LEASE",
+"t": [
+"flavour"
+],
+"why": "A bit of bitter humour on the end screen.",
+"uk": "Три платежі поспіль — повз касу. Авто забрали за борги.",
+"ru": "Три платежа подряд — мимо кассы. Машину забрали за долги."
+},
+{
+"k": "MSG_WEEK",
+"t": [
+"flavour"
+],
+"why": "Shorter, sounds like a milestone.",
+"en": "One week down!",
+"uk": "Тиждень вистояли!",
+"ru": "Неделю выстояли!"
+},
+{
+"k": "HUD_STRIKES_SHORT",
+"t": [
+"clarity"
+],
+"why": "A strike is a missed lease payment. «Попередження / Предупреждения» sounds like a police warning; «Прострочки» says what it is.",
+"uk": "Прострочки %s",
+"ru": "Просрочки %s"
+},
+{
+"k": "MSG_LEASE_MISSED",
+"t": [
+"clarity"
+],
+"why": "Same word as HUD_STRIKES_SHORT.",
+"uk": "День %d: бракує грошей на оренду! Прострочка %d/%d",
+"ru": "День %d: не хватает денег на аренду! Просрочка %d/%d"
+},
+{
+"k": "MSG_NOT_PAID",
+"t": [
+"flavour"
+],
+"why": "Shows what happened instead of stating a refusal.",
+"en": "The passenger walked off without paying · ★1",
+"uk": "Пасажир пішов, не заплативши · ★1",
+"ru": "Пассажир ушёл, не заплатив · ★1"
+},
+{
+"k": "HOME_ITEM_BED",
+"t": [
+"calque"
+],
+"why": "«Ліжко-лавка / Кровать-скамья» is a translation of «bench bed»; the word exists: «тапчан / топчан».",
+"uk": "Тапчан",
+"ru": "Топчан"
+},
+{
+"k": "MSG_HOME_TV",
+"t": [
+"calque"
+],
+"why": "«Ви спокійніші / Вы спокойнее» reads like a stat. «І відпустило» is how people say it.",
+"en": "Some mindless TV. That helped.",
+"uk": "Трохи безглуздого телевізора — і відпустило.",
+"ru": "Немного бессмысленного телевизора — и отпустило."
+},
+{
+"k": "CTRL_BREATHE",
+"t": [
+"calque"
+],
+"why": "«Дихати» sounds like you don't breathe otherwise. «Видихнути» is the idiom for calming down.",
+"uk": "Видихнути (заспокоїтися)",
+"ru": "Выдохнуть (успокоиться)"
+},
+{
+"k": "PROMPT_BREATHE",
+"t": [
+"calque"
+],
+"why": "Same as CTRL_BREATHE.",
+"uk": "Затисніть, щоб видихнути",
+"ru": "Зажмите, чтобы выдохнуть"
+},
+{
+"k": "PROMPT_NAP",
+"t": [
+"clarity"
+],
+"why": "Key prompts are actions («Спати %d год»); this one was an order.",
+"en": "Nap %d h",
+"uk": "Подрімати %d год",
+"ru": "Вздремнуть %d ч"
+},
+{
+"k": "HUD_CEILING",
+"t": [
+"flavour"
+],
+"why": "Shorter and reads like a real airspace sign.",
+"uk": "ВИЩЕ НЕ МОЖНА: польоти над дахами заборонені",
+"ru": "ВЫШЕ НЕЛЬЗЯ: полёты над крышами запрещены"
+},
+{
+"k": "HINT_FUEL",
+"t": [
+"calque"
+],
+"why": "«Підлетіть повільно, щоб сісти» → the pilot phrase «заходьте на посадку».",
+"uk": "Заправка · %s за 10 одиниць · заходьте на посадку повільно",
+"ru": "Заправка · %s за 10 единиц · заходите на посадку медленно"
+},
+{
+"k": "HINT_FOOD",
+"t": [
+"calque"
+],
+"why": "Same as HINT_FUEL.",
+"uk": "%s · їжа %s · заходьте на посадку повільно",
+"ru": "%s · еда %s · заходите на посадку медленно"
+},
+{
+"k": "HINT_POD",
+"t": [
+"calque"
+],
+"why": "Same as HINT_FUEL.",
+"uk": "Капсули для сну · %s · заходьте на посадку повільно",
+"ru": "Капсулы для сна · %s · заходите на посадку медленно"
+},
+{
+"k": "PHONE_OFFER_2",
+"t": [
+"clarity"
+],
+"why": "«забрати за 800 м» reads like «pick up for 800 m»; «до клієнта» is clear.",
+"uk": "до клієнта %s, поверх %d · поїздка %s",
+"ru": "до клиента %s, этаж %d · поездка %s"
+},
+{
+"k": "MENU_EMPTY",
+"t": [
+"clarity"
+],
+"why": "It describes a slot, so it should agree with «слот».",
+"uk": "порожній",
+"ru": "пустой"
+},
+{
+"k": "MENU_DELETE_ASK",
+"t": [
+"clarity"
+],
+"why": "Names don't decline (кар'єру Олена?). Quotes avoid that.",
+"uk": "Видалити кар'єру «%s»? Цю дію не можна скасувати.",
+"ru": "Удалить карьеру «%s»? Это действие нельзя отменить."
+},
+{
+"k": "RULE_TOLLS",
+"t": [
+"consistency"
+],
+"why": "The toll is «мито / пошлина» in the message, «плата» in rules and bank. One term everywhere.",
+"uk": "Мито Корони",
+"ru": "Пошлина Короны"
+},
+{
+"k": "BANK_TOLL",
+"t": [
+"consistency"
+],
+"why": "Same as RULE_TOLLS.",
+"uk": "Мито Корони",
+"ru": "Пошлина Короны"
+},
+{
+"k": "RULE_RAGE_DESC",
+"t": [
+"calque"
+],
+"why": "«Смикучою / дёрганой машиной» is odd; the controls get nervous.",
+"uk": "злість робить пасажирів нетерплячими, а кермо — нервовим",
+"ru": "злость делает пассажиров нетерпеливыми, а руль — нервным"
+},
+{
+"k": "RULE_PATIENCE_DESC",
+"t": [
+"clarity"
+],
+"why": "The dash made it read as two unrelated facts.",
+"uk": "за повільну їзду пасажири йдуть і ставлять низьку оцінку",
+"ru": "за медленную езду пассажиры уходят и ставят низкую оценку"
+},
+{
+"k": "RULE_FATIGUE_DESC",
+"t": [
+"calque"
+],
+"why": "«Ви вимикаєтесь» is what a device does.",
+"uk": "спіть, інакше керування запізнюється, а ви відключаєтеся"
+},
+{
+"k": "HUD_CHASE",
+"t": [
+"calque"
+],
+"why": "«Поза зором» is not a phrase; «вас не бачать» is.",
+"uk": "ПОГОНЯ · вас не бачать %d/%d с",
+"ru": "ПОГОНЯ · вас не видят %d/%d с"
+},
+{
+"k": "HUD_MANHUNT",
+"t": [
+"calque"
+],
+"why": "Same as HUD_CHASE.",
+"uk": "ОБЛАВА · вас не бачать %d/%d с",
+"ru": "ОБЛАВА · вас не видят %d/%d с"
+},
+{
+"k": "POLICE_EVADING",
+"t": [
+"calque"
+],
+"why": "The real legal wording, which is what a police form would say.",
+"uk": "невиконання вимоги про зупинку",
+"ru": "невыполнение требования об остановке"
+},
+{
+"k": "POLICE_STOP_TITLE",
+"t": [
+"calque"
+],
+"why": "In a police context a stop is a «перевірка / проверка».",
+"uk": "НЕБЕСНИЙ ПАТРУЛЬ — перевірка",
+"ru": "НЕБЕСНЫЙ ПАТРУЛЬ — проверка"
+},
+{
+"k": "MSG_POLICE_PULL_OVER",
+"t": [
+"flavour"
+],
+"why": "«Водію, зупиніться!» / «Водитель, остановитесь!» is the real loudspeaker phrase.",
+"uk": "Небесний патруль: %s. Водію, зупиніться! Скиньте швидкість і станьте біля патрульної машини (%d с).",
+"ru": "Небесный патруль: %s. Водитель, остановитесь! Сбросьте скорость и встаньте рядом с патрульной машиной (%d с)."
+},
+{
+"k": "POLICE_STOP_BRIBE",
+"t": [
+"clarity"
+],
+"why": "Shorter on a choice card; «шанс» is clearer than «спрацьовує в N% випадків».",
+"en": "Offer a bribe of %s (%d%% chance)",
+"uk": "Дати хабар %s (шанс %d%%)",
+"ru": "Дать взятку %s (шанс %d%%)"
+},
+{
+"k": "POLICE_STOP_FLEE",
+"t": [
+"clarity"
+],
+"why": "Says what it is: running away.",
+"en": "Drive off (they'll chase you)",
+"uk": "Втекти (буде погоня)",
+"ru": "Сбежать (будет погоня)"
+},
+{
+"k": "MSG_POLICE_DROVE_OFF",
+"t": [
+"flavour"
+],
+"why": "«Ви поїхали» is flat for the start of a chase.",
+"en": "You floor it. Now it's a chase!",
+"uk": "Ви дали по газах. Почалася погоня!",
+"ru": "Вы дали по газам. Началась погоня!"
+},
+{
+"k": "MSG_POLICE_LOST",
+"t": [
+"calque"
+],
+"why": "«До сплати на наступній зупинці» is a bank form; «стягнуть» is how police money works.",
+"uk": "Ви відірвалися. Несплачені штрафи: %s (стягнуть на наступній зупинці).",
+"ru": "Вы оторвались. Неоплаченные штрафы: %s (взыщут при следующей остановке)."
+},
+{
+"k": "RECEIPT_FINES",
+"t": [
+"clarity"
+],
+"why": "«Неоплачений ордер» is confusing: a warrant isn't paid. Say what's in the sum.",
+"en": "Fines, old unpaid ones included: %s",
+"uk": "Штрафи, зокрема старі несплачені: %s",
+"ru": "Штрафы, включая старые неоплаченные: %s"
+},
+{
+"k": "TUT_STOP",
+"t": [
+"flavour"
+],
+"why": "«Засік» is how drivers talk about speed traps.",
+"uk": "Патруль засік перевищення. Чуєте сирену? Скиньте швидкість нижче 20 км/год і дайте машині під'їхати.",
+"ru": "Патруль засёк превышение. Слышите сирену? Сбросьте скорость ниже 20 км/ч и дайте машине подъехать."
+},
+{
+"k": "RULES_JOB",
+"t": [
+"calque"
+],
+"why": "«Ви водите таксі в застосунку» = you drive the taxi inside the app. Only the first sentence changes.",
+"uk": "Ви працюєте водієм летючого таксі через застосунок Hailr. Відкрийте телефон (Tab), прийміть одну з трьох пропозицій (1-3), долетіть до променя посадки й зависніть: пасажир вийде й сяде. Далі летіть маршрутом до зеленого променя й знову зависніть, щоб висадити його.",
+"ru": "Вы работаете водителем летающего такси через приложение Hailr. Откройте телефон (Tab), примите одно из трёх предложений (1-3), долетите до луча посадки и зависните: пассажир выйдет и сядет. Потом летите по маршруту к зелёному лучу и снова зависните, чтобы высадить его."
+},
+{
+"k": "RULES_BODY",
+"t": [
+"calque"
+],
+"why": "Only the last sentence: «щоб дихати» → «щоб видихнути» (see CTRL_BREATHE).",
+"uk": "Стежте за пальним, втомою, голодом і люттю вгорі ліворуч (жовте — обережно, червоне — небезпека). Заправляйтеся, зависнувши над колонкою, їжте в закусочних (G), спіть удома чи в капсулах (Z) або подрімайте будь-де. Втомлений водій реагує із запізненням і відключається; злий смикається й б'є панель. Затисніть V, щоб видихнути.",
+"ru": "Следите за топливом, усталостью, голодом и яростью вверху слева (жёлтое — осторожно, красное — опасно). Заправляйтесь, зависнув над колонкой, ешьте в закусочных (G), спите дома или в капсулах (Z) или вздремните где угодно. Уставший водитель реагирует с опозданием и отключается; злой дёргается и бьёт панель. Зажмите V, чтобы выдохнуть."
+},
+{
+"k": "RULES_LAYERS",
+"t": [
+"calque",
+"consistency"
+],
+"why": "«Траси, повні руху» → «з щільним рухом»; «багаті поїздки» → «багаті клієнти»; UK «у смогу» → «у смозі».",
+"uk": "Поверхи 1-300 — Смог: нічого не видно, тож пінгуйте сонаром (R). Сильні удари його пошкоджують; гараж лагодить. Поїздки в смозі платять x%s. Поверхи 300-550 — Траси з щільним рухом. Поверхи 550-600 — Корона: багаті клієнти (x%s), але мито щосекунди й дороге пальне. Ваш гараж на 203-му поверсі.",
+"ru": "Этажи 1-300 — Смог: ничего не видно, поэтому пингуйте сонаром (R). Сильные удары его повреждают; гараж чинит. Поездки в смоге платят x%s. Этажи 300-550 — Трассы с плотным движением. Этажи 550-600 — Корона: богатые клиенты (x%s), но пошлина каждую секунду и дорогое топливо. Ваш гараж на 203-м этаже."
+},
+{
+"k": "TUT_WELCOME",
+"t": [
+"calque"
+],
+"why": "«Ви літаєте на таксі» sounds like a passenger. Only the first sentence changes.",
+"uk": "Ви — водій летючого таксі в 600-поверховому місті. Спершу — закрита навчальна зона високо в Трасах: без трафіку, поліції й рахунків. Блакитні кільця показують, куди летіти.",
+"ru": "Вы — водитель летающего такси в 600-этажном городе. Сначала — закрытая учебная зона высоко в Трассах: без трафика, полиции и счетов. Голубые кольца показывают, куда лететь."
+},
+{
+"k": "TUT_TURN",
+"t": [
+"clarity"
+],
+"why": "«На чверть оберту» makes you stop and think; «на 90°» doesn't.",
+"uk": "A / D повертають таксі на 90° у сусідню вулицю. Натисніть A біля наступного перехрестя, щоб повернути ліворуч, і пролетіть крізь кільце.",
+"ru": "A / D поворачивают такси на 90° в соседнюю улицу. Нажмите A у следующего перекрёстка, чтобы повернуть налево, и пролетите сквозь кольцо."
+},
+{
+"k": "TUT_DAMAGE",
+"t": [
+"calque"
+],
+"why": "«від 50 % видно тріщини й за це зупиняє патруль» runs two ideas together.",
+"uk": "Корпус пошкоджено на 55 %. Кожен удар додає пошкоджень: з 50 % з'являються тріщини, і за таке вже зупиняє патруль; пасажири швидше втрачають терпіння, а на 100 % таксі розбите, і ви винні лізинговій компанії за нове. Сильні удари ламають і сонар.",
+"ru": "Корпус повреждён на 55 %. Каждый удар добавляет повреждений: с 50 % появляются трещины, и за такое уже останавливает патруль; пассажиры быстрее теряют терпение, а на 100 % такси разбито, и вы должны лизинговой компании за новое. Сильные удары ломают и сонар."
+},
+{
+"k": "TUT_DELIVER",
+"t": [
+"calque"
+],
+"why": "«Чиста поїздка / чистая поездка» is English «clean ride».",
+"uk": "Картка під дзеркалом показує, куди летіти, і терпіння пасажира. Швидка поїздка без ударів — це чайові й п'ять зірок; удари й повільність коштують зірок.",
+"ru": "Карточка под зеркалом показывает, куда лететь, и терпение пассажира. Быстрая поездка без столкновений — это чаевые и пять звёзд; удары и медлительность стоят звёзд."
+},
+{
+"k": "TUT_FUEL",
+"t": [
+"calque"
+],
+"why": "RU «быстрее, чем выше летите» is a grammar error («чем выше, тем быстрее»). «Коштує окремо» is vague.",
+"uk": "Що вище летите, то швидше горить пальне, а підйом з'їдає ще більше. Повільно підлетіть до майданчика заправки: таксі сяде, натисніть G, щоб заправитися. Домашній гараж теж заправляє.",
+"ru": "Чем выше летите, тем быстрее горит топливо, а подъём съедает ещё больше. Медленно подлетите к площадке заправки: такси сядет, нажмите G, чтобы заправиться. Домашний гараж тоже заправляет."
+},
+{
+"k": "TUT_SLEEP",
+"t": [
+"calque"
+],
+"why": "«Tired hands ... black out» is odd in every language: hands don't black out.",
+"en": "A tired driver reacts late, drifts and can black out. Slow down and press Z for a nap in the air (half the rest, a patrol may wake you up), or sleep a whole night in a capsule hostel or at home.",
+"uk": "Втомлений водій реагує із запізненням, його хитає, і він може відключитися. Пригальмуйте й натисніть Z, щоб подрімати в повітрі (половина відпочинку, може розбудити патруль), або виспіться в капсульному хостелі чи вдома.",
+"ru": "Уставший водитель реагирует с опозданием, его ведёт, и он может отключиться. Притормозите и нажмите Z, чтобы вздремнуть в воздухе (половина отдыха, может разбудить патруль), или выспитесь в капсульном хостеле либо дома."
+},
+{
+"k": "TUT_RAGE",
+"t": [
+"calque"
+],
+"why": "Only the end: «продихайтеся» → «видихніть» (see CTRL_BREATHE).",
+"uk": "Удари, відсутність чайових і голод доводять водія до люті: пасажири нетерплячі, машину смикає, а на 100 ви б'єте панель. Затисніть V і видихніть.",
+"ru": "Удары, отсутствие чаевых и голод доводят водителя до ярости: пассажиры нетерпеливы, машину дёргает, а на 100 вы бьёте панель. Зажмите V и выдохните."
+},
+{
+"k": "TUT_DONE",
+"t": [
+"calque"
+],
+"why": "«Ви знаєте роботу» is English «you know the job».",
+"en": "You know the job now. A real career starts in your room on floor 203, with the lease due every morning. Good luck out there.",
+"uk": "Тепер ви знаєте, як усе влаштовано. Справжня кар'єра починається у вашій кімнаті на 203-му поверсі, а оренда — щоранку. Щасти!",
+"ru": "Теперь вы знаете, как всё устроено. Настоящая карьера начинается в вашей комнате на 203-м этаже, а аренда — каждое утро. Удачи!"
+},
+{
+"k": "CUT_RIGHTS_1",
+"t": [
+"flavour"
+],
+"why": "«Небесний суд / Небесный суд» = the Last Judgement. Idea: «Crown Court» is a real British court name AND your rich top layer, so the pun works in all three.",
+"en": "\"You have the right to remain silent. Anything you say can and will be used against you in Crown Court.\"",
+"uk": "«Ви маєте право зберігати мовчання. Усе, що ви скажете, може бути й буде використано проти вас у суді Корони.»",
+"ru": "«Вы имеете право хранить молчание. Всё, что вы скажете, может быть и будет использовано против вас в суде Короны.»"
+},
+{
+"k": "CUT_RIGHTS_2",
+"t": [
+"calque"
+],
+"why": "«Вирахує адвоката з поїздок» = deducts the lawyer himself. Make it his cost, from your earnings.",
+"uk": "«Ви маєте право на адвоката. Якщо не можете його собі дозволити, Hailr вирахує його вартість із вашої виручки.»",
+"ru": "«Вы имеете право на адвоката. Если не можете его себе позволить, Hailr вычтет его стоимость из вашей выручки.»"
+},
+{
+"k": "CUT_RIGHTS_3",
+"t": [
+"flavour"
+],
+"why": "«Шеф» is the street word for a cab driver in both languages: a cop would say exactly that.",
+"uk": "«Вам зрозумілі ваші права? ...Добре. Сидіть сумирно, шефе.»",
+"ru": "«Вам понятны ваши права? ...Хорошо. Сидите смирно, шеф.»"
+},
+{
+"k": "DRIVER_RAGE_1",
+"t": [
+"flavour"
+],
+"why": "«Летающая табуретка» is the classic Russian insult for a clumsy aircraft. UK «летюча праско» is already great.",
+"ru": "Подвинься! Подвинься, табуретка летающая!"
+},
+{
+"k": "HOME_SAY_DOOR_2",
+"t": [
+"calque"
+],
+"why": "RU «Аренда сама себя не оплатит» is the English idiom word for word; the UK line already says it naturally.",
+"ru": "За меня аренду никто не заплатит."
+},
+{
+"k": "HOME_SAY_FRIDGE_1",
+"t": [
+"flavour"
+],
+"why": "A noodle cup is a «стаканчик», not a «пачка»; «Ого» lands the sarcasm better.",
+"uk": "Ого, бенкет: стаканчик локшини й самотній огірок.",
+"ru": "Ого, пир: стаканчик лапши и одинокий огурец."
+},
+{
+"k": "HOME_SAY_FRIDGE_3",
+"t": [
+"flavour"
+],
+"why": "«Наповнює нічим» is clumsy; «забиває порожнечею» keeps the joke and sounds natural.",
+"uk": "Хтось старанно забиває цей холодильник порожнечею.",
+"ru": "Кто-то старательно забивает этот холодильник пустотой."
+},
+{
+"k": "HOME_SAY_TV_4",
+"t": [
+"clarity"
+],
+"why": "RU «Пожалуйста» can mean «please». «Не за що / Не за что» is clearly the sarcastic answer to their «thanks».",
+"uk": "Нема за що, панове офіцери.",
+"ru": "Не за что, господа офицеры."
+},
+{
+"k": "HOME_TV_NEWS_5",
+"t": [
+"flavour"
+],
+"why": "«Місцями сильний смог / местами сильный смог» parodies the real TV forecast phrase («местами сильный дождь»).",
+"uk": "А тепер погода: смог, місцями сильний смог. Сонце — лише вище чотирисотого поверху.",
+"ru": "А теперь погода: смог, местами сильный смог. Солнце — только выше четырёхсотого этажа."
+}
+]
+}

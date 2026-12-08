@@ -1,0 +1,24 @@
+# Owner's self-talk review (2026-12-08): 53 to redo. New texts (dawn_3, depot_2, smog_out_2, tip_good_2, tired_1 uk/ru) are in the CSV.
+# A swap that maps a word to itself = take b is a plain retry.
+# langs | ids | tags | langtag | swaps | swaps for b
+en | self_cruise_2_f,self_night_3_m,self_tired_1_f | | | |
+ru | self_crown_1_f,self_crown_1_m | | | собаки>СОБАКИ | каждой собаки>каждой... собаки
+uk | self_crown_1_f,self_crown_1_m | | | собака>СОБАКА | кожна собака>кожна... собака
+uk | self_smog_out_2_f,self_smog_out_2_m | | | Виринули>Ви+ринули | Виринули>ВИринули
+ru,uk | self_dawn_3_f,self_dawn_3_m,self_depot_2_f,self_depot_2_m,self_smog_out_2_f,self_smog_out_2_m,self_tip_good_2_f,self_tip_good_2_m,self_tired_1_f,self_tired_1_m | | | |
+ru | self_fuel_1_f | | | |
+ru | self_fuel_3_m | [pleading] [desperate] [praying under breath] | | Ну давай,>Ну давай... | Ну давай,>Ну да-ава-ай...
+ru,uk | self_garage_4_f,self_garage_4_m | [pleading] [praying] [quiet] | | Ну,>Ну-у... | Ну,>НУ...
+uk | self_depot_1_m | | | Лізинг>Лі+зинг | Лізинг>Лізинґ
+uk | self_fuel_2_f,self_fuel_2_m | | | Летимо>Лэтымо | Летимо>Лэтимо
+uk | self_hungry_2_m | [long hungry groan] [hungry] | | Локшина. Мені>Ааах... Локшина. Мені | Локшина>Локшина
+uk | self_idle_5_f,self_idle_5_m | | | Хто-небудь>Хто-не+будь | Хто-небудь>Хто-нЕбудь
+uk | self_lost_cops_2_m | | | Небесний>Небесный | Небесний>Нэбэсный
+uk | self_lost_cops_3_f,self_smog_in_4_m | | | |
+uk | self_money_1_m | | | Двадцять п'ять>Двадцять... п'ять | Двадцять>Двадцять
+uk | self_near_crash_3_f,self_near_crash_3_m | | | подовшала>подо+вшала | подовшала>подОвшала
+uk | self_scrape_1_f,self_scrape_1_m | | | вирахують>ви+рахують | вирахують>вИрахують
+uk | self_scrape_2_m,self_scrape_3_m | [wincing] [groans] | | Так і було>Ахх... Так і було;Вибач>Ахх... Вибач | Так>Так
+uk | self_smog_in_5_m | | | Глибокий>Hлибокий | Глибокий>ɦлибокий
+uk | self_suburbs_3_f,self_suburbs_3_m | | | косить>ко+сить | косить>кОсить
+uk | self_tired_3_m | [exhausted] [very sleepy] [yawning] [slurring] | | | Кава. Або в ліжко.>Кава... Або... в ліжко...
