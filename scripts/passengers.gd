@@ -1,0 +1,198 @@
+class_name Passengers
+## The ten passenger types (docs/voice_scripts_decisions.md): who they look like, how often they ride,
+## and where their spoken lines are. PURE data + lookups; fares.gd plays the rules, RideTalk the lines.
+##
+## Lines live in i18n/strings.csv as PAX_<TYPE>_<PART>_<n>[_A|_B][_P2|_D][_TO_M|_TO_F] and SELF_<MOMENT>_<n>;
+## voice takes in assets/audio/voice/<lang>/<key lower-case>[_m|_f].mp3 (passenger lines by the passenger's
+## gender, _D and SELF_ lines by the driver's, the couple's without a suffix).
+
+## Model looks (Models.PEOPLE): 0 M_Casual_2, 1 M_Casual_Hoodie, 2 M_Suit, 3 M_Beach, 4 M_Punk, 5 M_Worker,
+## 6 F_Casual, 7 F_Formal, 8 F_Suit, 9 F_Punk, 10 F_Worker. Weight = share of offers (see pick()).
+const TYPES := {
+	"EXEC": {"m": [2], "f": [8], "weight": 12.0},
+	"TOURIST": {"m": [3, 0], "f": [6], "weight": 11.0},
+	"VIP": {"m": [2], "f": [7], "weight": 0.0},        # only rides that start or end in the Crown (pick())
+	"PARTIER": {"m": [4, 1], "f": [9], "weight": 0.0}, # only at night (pick())
+	"SHADY": {"m": [1], "f": [6], "weight": 7.0},
+	"COUPLE": {"m": [0], "f": [7], "weight": 7.0},     # a man (look "m") and a woman (look "f")
+	"ELDER": {"m": [0], "f": [7], "weight": 9.0},
+	"ANDROID": {"m": [5, 2], "f": [8], "weight": 6.0},
+	"STREAMER": {"m": [1], "f": [6, 9], "weight": 9.0},
+	"WORKER": {"m": [5], "f": [10], "weight": 11.0},
+}
+const VIP_WEIGHT := 40.0          # a Crown ride: mostly Crown residents
+const PARTIER_WEIGHT := 14.0      # at night
+const NIGHT_FROM := 21.0          # hours: the partiers' night
+const NIGHT_TO := 5.0
+const PARTS := ["BOARD", "TALK1", "TALK2", "ROUGH", "GOOD", "BAD"]
+
+static var _cache := {}
+
+
+## A type for a new offer. `crown`: the ride starts or ends in the Crown; `hour`: the game clock.
+static func pick(rng: RandomNumberGenerator, crown: bool, hour: float) -> String:
+	var night := hour >= NIGHT_FROM or hour < NIGHT_TO
+	var total := 0.0
+	var weights := {}
+	for t: String in TYPES:
+		var w: float = TYPES[t].weight
+		if t == "VIP":
+			w = VIP_WEIGHT if crown else 0.0
+		elif t == "PARTIER":
+			w = PARTIER_WEIGHT if night else 0.0
+		elif t == "WORKER" and night:
+			w *= 1.5
+		weights[t] = w
+		total += w
+	var r := rng.randf() * total
+	for t: String in weights:
+		r -= float(weights[t])
+		if r <= 0.0:
+			return t
+	return "WORKER"
+
+
+## A look (Models.PEOPLE index) for a passenger of `type`: a woman's when `female`.
+static func look(rng: RandomNumberGenerator, type: String, female: bool) -> int:
+	var list: Array = TYPES[type]["f" if female else "m"]
+	return int(list[rng.randi() % list.size()])
+
+
+## Hailr shows the rider's first name and an initial (not their type: you find out at the pickup).
+## Each name: [en, uk, ru]. Made-up everyday names, nobody famous.
+const NAMES_F := [
+	["Mira", "Міра", "Мира"], ["Lena", "Лена", "Лена"], ["Ada", "Ада", "Ада"], ["Nadia", "Надія", "Надя"],
+	["Kira", "Кіра", "Кира"], ["Sofia", "Софія", "София"], ["Yara", "Яра", "Яра"], ["Zoya", "Зоя", "Зоя"],
+	["Ines", "Інес", "Инес"], ["Talia", "Талія", "Талия"], ["Rosa", "Роза", "Роза"], ["Vera", "Віра", "Вера"],
+	["Lina", "Ліна", "Лина"], ["Maya", "Мая", "Майя"], ["Olena", "Олена", "Алёна"], ["Nina", "Ніна", "Нина"],
+	["Eva", "Єва", "Ева"], ["Dana", "Дана", "Дана"], ["Ira", "Іра", "Ира"], ["Hana", "Хана", "Хана"],
+	["Marta", "Марта", "Марта"], ["Oksana", "Оксана", "Оксана"], ["Leila", "Лейла", "Лейла"], ["Tess", "Тесс", "Тесс"],
+]
+const NAMES_M := [
+	["Leo", "Лео", "Лео"], ["Max", "Макс", "Макс"], ["Taras", "Тарас", "Тарас"], ["Ivan", "Іван", "Иван"],
+	["Oscar", "Оскар", "Оскар"], ["Dmytro", "Дмитро", "Дмитрий"], ["Kai", "Кай", "Кай"], ["Marco", "Марко", "Марко"],
+	["Felix", "Фелікс", "Феликс"], ["Yuri", "Юрій", "Юрий"], ["Omar", "Омар", "Омар"], ["Bogdan", "Богдан", "Богдан"],
+	["Theo", "Тео", "Тео"], ["Mykola", "Микола", "Николай"], ["Andre", "Андре", "Андре"], ["Ruslan", "Руслан", "Руслан"],
+	["Sami", "Самі", "Сами"], ["Victor", "Віктор", "Виктор"], ["Pavlo", "Павло", "Павел"], ["Ezra", "Езра", "Эзра"],
+	["Artem", "Артем", "Артём"], ["Nico", "Ніко", "Нико"], ["Hugo", "Юго", "Юго"], ["Stepan", "Степан", "Степан"],
+]
+const INITIALS := [   # surname initials, [latin, cyrillic]
+	["K", "К"], ["M", "М"], ["S", "С"], ["T", "Т"], ["B", "Б"], ["D", "Д"], ["L", "Л"], ["N", "Н"],
+	["O", "О"], ["P", "П"], ["R", "Р"], ["V", "В"], ["Z", "З"], ["A", "А"], ["F", "Ф"], ["Y", "Я"],
+]
+
+
+## A random rider name: {f, i, s} (woman's name, name index, initial index); shown by name_text().
+static func random_name(rng: RandomNumberGenerator, female: bool) -> Dictionary:
+	var names := NAMES_F if female else NAMES_M
+	return {"f": female, "i": rng.randi() % names.size(), "s": rng.randi() % INITIALS.size()}
+
+
+## "Mira K." / "Міра К." in the current language.
+static func name_text(n: Dictionary) -> String:
+	if n.is_empty():
+		return ""
+	var lang := 0
+	var loc := TranslationServer.get_locale()
+	if loc.begins_with("uk"):
+		lang = 1
+	elif loc.begins_with("ru"):
+		lang = 2
+	var names := NAMES_F if bool(n.f) else NAMES_M
+	var first: Array = names[int(n.i) % names.size()]
+	var initial: Array = INITIALS[int(n.s) % INITIALS.size()]
+	return "%s %s." % [first[lang], initial[0 if lang == 0 else 1]]
+
+
+## Whether the key exists in the translation table (every key is in all three languages).
+static func has_key(key: String) -> bool:
+	return TranslationServer.translate(key) != key
+
+
+## The beats of one part of a type: BOARD/ROUGH/GOOD/BAD = one beat per variant (n), a beat being its
+## lines in order (_A, _B...); TALK1/TALK2 = one beat, the whole conversation in order. Both _TO_M and
+## _TO_F keys are listed: lines() keeps the one for the driver.
+static func beats(type: String, part: String) -> Array:
+	var id := type + "_" + part
+	if _cache.has(id):
+		return _cache[id]
+	var out: Array = []
+	var talk := part.begins_with("TALK")
+	var conversation: Array = []
+	for n in range(1, 13):
+		var keys: Array = []
+		var prefix := "PAX_%s_%s_%d" % [type, part, n]
+		for letter in ["", "_A", "_B", "_C"]:
+			for who in ["", "_P2", "_D"]:
+				for to in ["", "_TO_M", "_TO_F"]:
+					var k: String = prefix + letter + who + to
+					if has_key(k):
+						keys.append(k)
+		if keys.is_empty():
+			if n > 1:
+				break
+			continue
+		if talk:
+			conversation.append_array(keys)
+		else:
+			out.append(keys)
+	if talk and not conversation.is_empty():
+		out.append(conversation)
+	_cache[id] = out
+	return out
+
+
+## Self-talk keys of a moment (SELF_CROWN_1...).
+static func self_keys(moment: String) -> Array:
+	var id := "SELF_" + moment
+	if _cache.has(id):
+		return _cache[id]
+	var out: Array = []
+	for n in range(1, 13):
+		var k := "SELF_%s_%d" % [moment, n]
+		if not has_key(k):
+			break
+		out.append(k)
+	_cache[id] = out
+	return out
+
+
+## The lines of a beat ready to play: {key, voice, text, who}. Keeps the _TO_M / _TO_F line that fits
+## the driver, and of two driver answers in a row (the couple's "pick a side") plays one at random.
+## who: "pax", "pax2" (the couple's woman) or "driver".
+static func lines(keys: Array, pax_female: bool, driver_female: bool) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	var skip_d := false
+	for i in keys.size():
+		var k: String = keys[i]
+		if k.ends_with("_TO_M") and driver_female or k.ends_with("_TO_F") and not driver_female:
+			continue
+		var base := k.trim_suffix("_TO_M").trim_suffix("_TO_F")
+		if base.ends_with("_D"):
+			if skip_d:
+				skip_d = false
+				continue
+			var next: String = keys[i + 1] if i + 1 < keys.size() else ""
+			if next.ends_with("_D") and randf() < 0.5:
+				continue   # the second answer plays instead
+			skip_d = next.ends_with("_D")
+		out.append(line(k, pax_female, driver_female))
+	return out
+
+
+## One line: its voice take id, its caption in the speaker's gender, and who says it.
+static func line(key: String, pax_female: bool, driver_female: bool) -> Dictionary:
+	var base := key.trim_suffix("_TO_M").trim_suffix("_TO_F")
+	var who := "pax"
+	var female := pax_female
+	if key.begins_with("SELF_") or base.ends_with("_D"):
+		who = "driver"
+		female = driver_female
+	elif key.begins_with("PAX_COUPLE_"):
+		female = base.ends_with("_P2")
+		who = "pax2" if female else "pax"
+	var voice := key.to_lower()
+	if not key.begins_with("PAX_COUPLE_") or who == "driver":
+		voice += "_f" if female else "_m"
+	var text := Plural.gender(TranslationServer.translate(key), female)
+	return {"key": key, "voice": voice, "text": text, "who": who}

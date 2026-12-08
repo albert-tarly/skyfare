@@ -16,6 +16,8 @@ extends Node3D
 @export var vertical_range := 140.0  # cars spawn within this height of the player (clamped to the Lanes)
 @export var turn_chance := 0.3       # chance to turn at each intersection
 
+signal wreck(pos: Vector3)           # two cars crashed into each other here (self_talk.gd)
+
 var target: Node3D
 var state: GameState                 # the game's rules (creative / tutorial "traffic" off); null in the menu
 var _off := false                    # every car parked out of the world
@@ -297,6 +299,7 @@ func _crash(a: Dictionary, b: Dictionary) -> void:
 		c.spin_rate = _rng.randf_range(1.2, 3.5)
 		c.smoke = _smoke(c.node as Node3D, (c.type as Dictionary).size)
 	_sparks(mid)
+	wreck.emit(mid)
 	Sfx.play_at("fs/impact_hard", mid, 4.0, _rng.randf_range(0.8, 1.0), "World", 450.0)
 	_stats.crashes += 1
 

@@ -205,6 +205,21 @@ func play(sound: String, db := 0.0, pitch := 1.0, bus := "Effects", from := 0.0,
 	return p
 
 
+## Per-take gain (dB) that evens out the voice takes' loudness: assets/audio/voice/gain.txt, written by
+## tools/voice_loudness.py (`lang/id <tab> dB`), loaded on first use.
+static var _gains := {}
+static var _gains_read := false
+static func _loudness() -> Dictionary:
+	if not _gains_read:
+		_gains_read = true
+		var f := FileAccess.open("res://assets/audio/voice/gain.txt", FileAccess.READ)
+		while f and not f.eof_reached():
+			var parts := f.get_line().split("	")
+			if parts.size() == 2:
+				_gains[parts[0]] = parts[1].to_float()
+	return _gains
+
+
 ## A spoken line, if it has been recorded: res://assets/audio/voice/<en|uk|ru>/<line>.ogg or .mp3
 ## (tools/make_voices.ps1; English when the current language has no take). Returns the player, or null
 ## (the caption alone carries the line). `fx` = "" plain, "Megaphone" (police loudspeaker) or "Radio"
@@ -214,7 +229,8 @@ func voice(line: String, db := 0.0, fx := "") -> AudioStreamPlayer:
 	if path == "":
 		return null
 	var stream: AudioStream = load(path)
-	db += float(VOICE_GAIN.get(path.get_base_dir().get_file() + "/" + line, 0.0))
+	var key := path.get_base_dir().get_file() + "/" + line
+	db += float(_loudness().get(key, 0.0)) + float(VOICE_GAIN.get(key, 0.0))
 	if fx == "Radio":
 		_squelch(db)   # before taking a player: the squelch picks free players too
 		get_tree().create_timer(stream.get_length() + 0.05, false).timeout.connect(_squelch.bind(db))

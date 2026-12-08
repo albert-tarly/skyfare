@@ -35,6 +35,9 @@ const CLOSE_TIME := 0.9                   # getting out: pushing it shut by its 
 const SLIDE_TIME := 1.0                   # ducking and sliding along the seat (pulling the door shut)
 const DOOR_TIME := 0.6                    # building door sliding open or shut
 const RIDE_SPEED := 1.5
+const FOLLOW := 0.4                       # the couple: he walks and rides this many seconds behind her (a foot or so)
+const STEP_BACK := 0.55                   # ... and waits this far down the stairs while she gets in
+const TURN2 := 0.3                        # getting out he turns to the stairs quickly, she's already on them
 const DRIFT_SINK := 5.0                   # m/s: the burning wreck sinks slowly
 const DRIFT_SIDE := 2.0                   # m/s of forward drift it keeps
 const CRASH_FADE_AT := 4.2
@@ -54,6 +57,8 @@ var chase_cam: Camera3D
 var overlays: Array = []                  # HUD, mirror, phone, route arrows: hidden during scenes
 
 var busy := false
+
+signal seated   # boarding: the (first) passenger has just sat down in the cab (Fares plays the hello)
 
 var _kind := ""
 var _t := 0.0
@@ -105,6 +110,21 @@ var _times := {}
 var _cam_a: Vector3
 var _cam_b: Vector3
 var _glide := GLIDE                       # lining up takes longer from further out
+# The arguing couple (car.passenger2_look >= 0): two people use the stairs. Getting in they come out of
+# the doorway side by side, she goes first and he follows a step behind (FOLLOW), waits a step down
+# while she gets in, then gets in and shuts the door. Getting out she goes first and leaves it open, he
+# follows a step behind and the door swings shut by itself. The helpers work on _person: _as_second() runs them on the other one.
+var _couple := false
+var _person2: Node3D
+var _anim2 := ""
+var _seat_sign := 1.0                     # which back seat _door_pose() aims at (x sign of Car.PASSENGER_SEAT)
+var _sign1 := 1.0
+var _sign2 := -1.0
+var _part2 := 1                           # the car's seated part (Car.passenger_part) that is the second one
+var _ik2: SkeletonModifier3D              # the second one's door-side arm (swapped in by _as_second)
+var _ik_target2: Node3D
+var _ik_pole2: Node3D
+var _path2 := PackedVector3Array()       # the couple's second one's walk: beside her at the doorway end
 
 # Station landing (dock) scene
 var _dock_in := 2.0                       # gliding down onto the pad
@@ -205,8 +225,31 @@ func play_stairs(boarding: bool, spot: Vector3, side: Vector3, shirt: Color, ski
 	_door = doors[0 if use_right else 1] if doors.size() == 2 else null
 	_build_stairs()
 
+	# The couple: the man (the fare's look) sits on the right, the woman (passenger2_look) on the left.
+	var look1 := Models.pick_for(shirt)
+	var look2 := int(car.get("passenger2_look"))
+	_couple = Models.ENABLED and look2 >= 0
+	_sign1 = 1.0
+	_sign2 = -1.0
+	_part2 = 1
+	_seat_sign = 1.0
+	if _couple:
+		# Ladies first, in and out (owner): she goes first, he follows a step behind.
+		var man_first := false
+		if not man_first:
+			var l := look1
+			look1 = look2
+			look2 = l
+			_sign1 = -1.0
+			_sign2 = 1.0
+			_part2 = 0
+		_seat_sign = _sign1
+		_person2 = Models.person(look2, "Idle")
+		add_child(_person2)
+		_anim2 = "Idle"
+		_person2.visible = boarding
 	if Models.ENABLED:
-		_person = Models.person(Models.pick_for(shirt), "Idle")
+		_person = Models.person(look1, "Idle")
 	else:
 		var capsule := CapsuleMesh.new()
 		capsule.radius = 0.3
@@ -219,23 +262,22 @@ func play_stairs(boarding: bool, spot: Vector3, side: Vector3, shirt: Color, ski
 	add_child(_person)
 	_anim = "Idle"
 	_ik = null
+	_ik2 = null
 	if Models.ENABLED:
 		# Phone glowing in one palm (eyes on it while walking and riding); the hand on the car door's
 		# side is free for the handrail and the door, placed there by arm IK (Models.arm_ik).
 		_hand = "R" if _sgn > 0.0 else "L"
-		var holds := _holds()
-		if _hand == "R":
-			for group: String in holds:
-				holds[group] = Models.mirrored(holds[group])
-		Models.give_phone(_person, holds.phone, "L" if _hand == "R" else "R")
-		for group: String in holds:
-			Models.hold(_person, group, holds[group], 0.0)
-		_ik_target = Node3D.new()
-		_ik_pole = Node3D.new()
-		_person.add_child(_ik_target)
-		_person.add_child(_ik_pole)
-		_ik = Models.arm_ik(_person, _hand, _ik_target, _ik_pole)
+		var kit := _equip(_person)
+		_ik = kit.ik
+		_ik_target = kit.target
+		_ik_pole = kit.pole
 		_anim = "pose"   # hold() froze the neutral frame; the next _play() starts the animation
+		if _couple:
+			kit = _equip(_person2)
+			_ik2 = kit.ik
+			_ik_target2 = kit.target
+			_ik_pole2 = kit.pole
+			_anim2 = "pose"
 	# Walks: out of the building's doorway (if any) to the stairs, or from the stairs back in.
 	_gate = gate
 	if not gate.is_empty():
@@ -244,9 +286,17 @@ func play_stairs(boarding: bool, spot: Vector3, side: Vector3, shirt: Color, ski
 		_path = PackedVector3Array([inside, _spot, _foot]) if boarding else PackedVector3Array([_foot, _spot, inside])
 	else:
 		_path = PackedVector3Array([_spot, _foot]) if boarding else PackedVector3Array([_foot, _away])
+	_path2 = _path.duplicate()
+	if _couple:   # standing side by side at the doorway end, single file on the way to the stairs
+		var lat := (gate.slide as Vector3).normalized() if not gate.is_empty() \
+			else Vector3.UP.cross(_foot - _spot).normalized()
+		_path2[0 if boarding else _path2.size() - 1] += lat * 0.5
 	if boarding:
 		_person.global_position = _path[0]
 		_face(_path[1] - _path[0])
+		if _couple:
+			_person2.global_position = _path2[0]
+			_person2.rotation.y = _person.rotation.y
 	else:
 		_person.visible = false
 
@@ -270,18 +320,50 @@ func play_stairs(boarding: bool, spot: Vector3, side: Vector3, shirt: Color, ski
 		_times.retract = _times.inside + 0.1
 		_times.end = _times.retract + RETRACT + 0.2
 		_times.door_open = t - DOOR_TIME           # open by the time they start walking
-		_times.door_close = t + 1.4                 # shut behind them
+		_times.door_close = t + 1.4 + (FOLLOW + 0.6 if _couple else 0.0)   # shut behind them
+		if _couple:   # he walks and rides a step behind her, waits a step down while she gets in (she
+			# leaves the door open), steps up as she slides across, gets in and pulls the door shut.
+			var len2 := 0.0
+			for i in _path2.size() - 1:
+				len2 += _path2[i].distance_to(_path2[i + 1])
+			_times.walk2 = t + FOLLOW
+			_times.walk2_len = maxf(len2 / WALK_SPEED, 0.4)
+			_times.ride2 = maxf(_times.ride + FOLLOW, _times.walk2 + float(_times.walk2_len))
+			_times.turn2 = _times.slide + 0.4
+			_times.sit2 = _times.turn2 + TURN_TIME
+			_times.slide2 = _times.sit2 + SIT_TIME
+			_times.inside2 = _times.slide2 + SLIDE_TIME
+			_times.retract = _times.inside2 + 0.1
+			_times.end = _times.retract + RETRACT + 0.2
 	else:
 		_times = {"slide": t}
 		_times.stand = _times.slide + SLIDE_TIME
 		_times.close = _times.stand + SIT_TIME
-		_times.turn = _times.close + CLOSE_TIME
+		_times.turn = _times.close + (0.0 if _couple else CLOSE_TIME)   # she leaves it open for him
 		_times.ride = _times.turn + TURN_TIME
 		_times.walk = _times.ride + ride
 		_times.retract = _times.walk + 0.2
 		_times.end = maxf(_times.walk + walk, _times.retract + RETRACT) + 0.3
 		_times.door_open = _times.walk                  # opens as they head for it
 		_times.door_close = _times.walk + walk + 0.1    # shuts once they're in
+		if _couple:   # he slides across right behind her, stands up as she turns to the stairs, follows
+			# a step behind all the way, and the door swings shut by itself once he's off.
+			var len2 := 0.0
+			for i in _path2.size() - 1:
+				len2 += _path2[i].distance_to(_path2[i + 1])
+			var walk2 := 0.0
+			_times.slide2 = _times.slide + 0.4
+			_times.stand2 = _times.close
+			_times.turn2 = _times.stand2 + SIT_TIME
+			_times.ride2 = _times.turn2 + TURN2
+			_times.door_auto = _times.ride2 + 0.4
+			_times.walk2 = _times.ride2 + ride
+			# Arrives FOLLOW after her, but never faster than a brisk walk.
+			_times.walk2_len = maxf(_times.walk + walk + FOLLOW - _times.walk2, len2 / (WALK_SPEED * 1.6))
+			walk2 = float(_times.walk2_len)
+			_times.retract = _times.walk2 + 0.2
+			_times.end = maxf(_times.walk2 + walk2, _times.retract + RETRACT) + 0.3
+			_times.door_close = _times.walk2 + walk2 + 0.1
 		if not gate.is_empty():
 			_times.end = maxf(_times.end, _times.door_close + DOOR_TIME + 0.2)
 
@@ -306,8 +388,12 @@ func _stairs_frame() -> void:
 	_update_door()
 	if _boarding:
 		_board_person()
+		if _couple:
+			_as_second(_board_second)
 	else:
 		_alight_person()
+		if _couple:
+			_as_second(_alight_second)
 	_place_cam(_cam_a.lerp(_cam_b, smoothstep(0.0, float(_times.end), _t)))
 	if _t >= float(_times.end):
 		_end_scene()
@@ -318,16 +404,19 @@ func _board_person() -> void:
 		if not _passenger_done:
 			_person.visible = false
 			_seat_passenger()
-		_car_door(0.0)
+		if not _couple:   # (the couple's second one has the door now)
+			_car_door(0.0)
 	elif _t >= float(_times.slide):
 		# Ducking in and sliding along the seat; the door-side hand takes the door by its inner edge
 		# and pulls it shut on the way, letting go once it's closed.
 		var u := _phase("slide", SLIDE_TIME)
 		_door_pose(1.0, u)
 		# The door only swings in once the knees are past the sill (long legs used to poke through it).
-		_car_door(1.0 - _ease(clampf((u - 0.62) / 0.33, 0.0, 1.0)))
+		# With him right behind her she leaves it open.
+		if not _couple:
+			_car_door(1.0 - _ease(clampf((u - 0.62) / 0.33, 0.0, 1.0)))
 		var w := _ease(clampf((u - 0.4) / 0.2, 0.0, 1.0)) * (1.0 - _ease(clampf((u - 0.92) / 0.08, 0.0, 1.0)))
-		_arms(0.0, w, _inner_grip())
+		_arms(0.0, 0.0 if _couple else w, _inner_grip())
 	elif _t >= float(_times.sit):
 		_door_pose(_ease(_phase("sit", SIT_TIME)), 0.0)
 		_arms(0.0)
@@ -357,6 +446,122 @@ func _board_person() -> void:
 		_arms(1.0)
 	else:
 		_arms(1.0)
+
+
+## Runs `f` with the couple's second person as _person (and their own animation and seat).
+func _as_second(f: Callable) -> void:
+	var p := _person
+	var a := _anim
+	var s := _seat_sign
+	var kit := [_ik, _ik_target, _ik_pole]
+	var path := _path
+	_path = _path2
+	_person = _person2
+	_anim = _anim2
+	_seat_sign = _sign2
+	_ik = _ik2
+	_ik_target = _ik_target2
+	_ik_pole = _ik_pole2
+	f.call()
+	_anim2 = _anim
+	_person = p
+	_anim = a
+	_seat_sign = s
+	_ik = kit[0]
+	_ik_target = kit[1]
+	_ik_pole = kit[2]
+	_path = path
+
+
+## The walk cycle's playback speed (so the feet keep up with how fast they move).
+func _anim_speed(k: float) -> void:
+	var ap := _person.find_child("AnimationPlayer", true, false) as AnimationPlayer
+	if ap:
+		ap.speed_scale = k
+
+
+## The couple's second one getting in (run through _as_second): a step behind her out of the doorway and
+## up the stairs, waits a step down while she gets in, then steps up, gets in and pulls the door shut.
+func _board_second() -> void:
+	var run := _top.distance_to(_foot)
+	var wait := clampf(1.0 - STEP_BACK / maxf(run, 0.1), 0.0, 1.0)   # how far up the stairs he waits
+	if _t >= float(_times.inside2):
+		if _person.visible:
+			_person.visible = false
+			var seated_part: Node3D = car.call("passenger_part", _part2)
+			if seated_part:
+				seated_part.visible = true
+		_car_door(0.0)
+	elif _t >= float(_times.slide2):
+		var u := _phase("slide2", SLIDE_TIME)
+		_door_pose(1.0, u)
+		_car_door(1.0 - _ease(clampf((u - 0.62) / 0.33, 0.0, 1.0)))
+		var w := _ease(clampf((u - 0.4) / 0.2, 0.0, 1.0)) * (1.0 - _ease(clampf((u - 0.92) / 0.08, 0.0, 1.0)))
+		_arms(0.0, w, _inner_grip())
+	elif _t >= float(_times.sit2):
+		_door_pose(_ease(_phase("sit2", SIT_TIME)), 0.0)
+		_arms(0.0)
+	elif _t >= float(_times.turn2):
+		_hold_pose(0.0, 0.0, 1.0)
+		_person.global_position = _top
+		_turn(_top - _foot, _diag(), _ease(_phase("turn2", TURN_TIME)))
+		_arms(0.0)
+	elif _t >= float(_times.slide):   # she's sliding across: he steps up to the door
+		_hold_pose(0.0, 0.0, 1.0)
+		_person.global_position = _foot.lerp(_top, wait).lerp(_top, _ease(_phase("slide", 0.4)))
+		_face(_top - _foot)
+		_arms(1.0)
+	elif _t >= float(_times.ride2):
+		_hold_pose(0.0, 0.0, 1.0)
+		var u := minf((_t - float(_times.ride2)) * RIDE_SPEED / maxf(run, 0.1), wait)
+		_person.global_position = _foot.lerp(_top, u)
+		_face(_top - _foot)
+		_arms(1.0, _ease(clampf(u / 0.15, 0.0, 1.0)), _rail_grip())
+	elif _t >= float(_times.walk2):
+		_play("Walk")
+		_walk(_phase("walk2", float(_times.walk2_len)))
+		_arms(1.0)
+	else:
+		_arms(1.0)
+
+
+## The couple's second one getting out (run through _as_second): slides across right behind her, stands
+## up as she turns to the stairs, follows a step behind; the door swings shut by itself once he's off.
+func _alight_second() -> void:
+	if not _passenger_done:
+		return
+	_person.visible = true
+	if _t >= float(_times.door_auto):
+		_car_door(1.0 - _ease(_phase("door_auto", 0.8)))
+	if _t < float(_times.slide2):
+		_door_pose(1.0, 1.0)
+		_arms(0.0)
+	elif _t < float(_times.stand2):
+		_door_pose(1.0, 1.0 - _phase("slide2", SLIDE_TIME))
+		_arms(0.0)
+	elif _t < float(_times.turn2):
+		_door_pose(1.0 - _ease(_phase("stand2", SIT_TIME)), 0.0)
+		_arms(0.0)
+	elif _t < float(_times.ride2):
+		_hold_pose(0.0, 0.0, 1.0)
+		_person.global_position = _top
+		_turn(_diag(), _foot - _top, _ease(_phase("turn2", TURN2)))
+		_arms(0.5)
+	elif _t < float(_times.walk2):
+		_hold_pose(0.0, 0.0, 1.0)
+		var u := _phase("ride2", float(_times.walk2) - float(_times.ride2))
+		_person.global_position = _top.lerp(_foot, u)
+		_face(_foot - _top)
+		_arms(1.0, _ease(clampf(u / 0.15, 0.0, 1.0)) * (1.0 - _ease(clampf((u - 0.9) / 0.1, 0.0, 1.0))),
+			_rail_grip())
+	else:
+		var u := _phase("walk2", float(_times.walk2_len))
+		_play("Walk" if u < 1.0 else "Idle")
+		_anim_speed(clampf(_path_length() / float(_times.walk2_len) / WALK_SPEED, 1.0, 1.6) if u < 1.0 else 1.0)
+		_walk(u)
+		_arms(1.0)
+		if not _gate.is_empty() and u >= 1.0:
+			_person.visible = false   # gone into the light in the doorway
 
 
 func _alight_person() -> void:
@@ -403,8 +608,8 @@ func _alight_person() -> void:
 		_play("Walk" if u < 1.0 else "Idle")
 		_walk(u)
 		_arms(1.0)
-		if not _gate.is_empty() and _t > float(_times.door_close) + DOOR_TIME * 0.8:
-			_person.visible = false   # gone inside, door shut
+		if not _gate.is_empty() and u >= 1.0:
+			_person.visible = false   # gone into the light in the doorway
 
 
 ## The phone stays in one hand throughout (`look` 0..1: eyes down on it); the other hand reaches
@@ -451,6 +656,23 @@ static func _bump(u: float, edge := 0.25) -> float:
 	return _ease(clampf(u / edge, 0.0, 1.0)) * _ease(clampf((1.0 - u) / edge, 0.0, 1.0))
 
 
+## Gives a person on the stairs the phone (in the hand away from the car door) and the door-side arm IK
+## (Models.arm_ik): {ik, target, pole}.
+func _equip(p: Node3D) -> Dictionary:
+	var holds := _holds()
+	if _hand == "R":
+		for group: String in holds:
+			holds[group] = Models.mirrored(holds[group])
+	Models.give_phone(p, holds.phone, "L" if _hand == "R" else "R")
+	for group: String in holds:
+		Models.hold(p, group, holds[group], 0.0)
+	var target := Node3D.new()
+	var pole := Node3D.new()
+	p.add_child(target)
+	p.add_child(pole)
+	return {"ik": Models.arm_ik(p, _hand, target, pole), "target": target, "pole": pole}
+
+
 ## Phone and head holds (model space of the rig: faces +Z, left is +X; see Models.pose), for the
 ## phone in the right hand (Models.mirrored() for the left).
 static func _holds() -> Dictionary:
@@ -486,16 +708,36 @@ func _diag() -> Vector3:
 	return (_forward() + Vector3(out.x, 0, out.z).normalized()).normalized()
 
 
-## Along the walking path (_path) by distance, facing where they're going.
+## Along the walking path (_path) by distance, facing where they're going; round a corner they turn
+## gradually over CORNER metres either side of it instead of snapping.
+const CORNER := 0.45
 func _walk(u: float) -> void:
 	var d := u * _path_length()
 	for i in _path.size() - 1:
 		var seg := _path[i].distance_to(_path[i + 1])
 		if d <= seg or i == _path.size() - 2:
 			_person.global_position = _path[i].lerp(_path[i + 1], clampf(d / maxf(seg, 0.001), 0.0, 1.0))
-			_face(_path[i + 1] - _path[i])
+			var here := _path[i + 1] - _path[i]
+			if i < _path.size() - 2 and d > seg - CORNER:     # coming up to the next corner
+				var k := 0.5 * smoothstep(seg - CORNER, seg, d)
+				_turn(here, _path[i + 2] - _path[i + 1], k)
+			elif i > 0 and d < CORNER:                        # just round the last one
+				_turn(_path[i] - _path[i - 1], here, 0.5 + 0.5 * smoothstep(0.0, CORNER, d))
+			else:
+				_face(here)
 			return
 		d -= seg
+
+
+## The point at `u` (0..1) along the walking path.
+func _path_at(u: float) -> Vector3:
+	var d := u * _path_length()
+	for i in _path.size() - 1:
+		var seg := _path[i].distance_to(_path[i + 1])
+		if d <= seg or i == _path.size() - 2:
+			return _path[i].lerp(_path[i + 1], clampf(d / maxf(seg, 0.001), 0.0, 1.0))
+		d -= seg
+	return _path[_path.size() - 1]
 
 
 func _path_length() -> float:
@@ -511,12 +753,20 @@ func _update_door() -> void:
 		return
 	var o := _ease(_phase("door_open", DOOR_TIME)) * (1.0 - _ease(_phase("door_close", DOOR_TIME)))
 	(_gate.door as Node3D).global_position = _door_shut + (_gate.slide as Vector3) * o
+	if _gate.has("glow"):   # the light through the doorway: shaped and cut by the door
+		(_gate.glow as ShaderMaterial).set_shader_parameter("open", o)
+		(_gate.light as OmniLight3D).light_energy = 1.8 * o
 
 
 func _seat_passenger() -> void:
 	_passenger_done = true
 	if _boarding:
 		car.call("set_passenger", true, _shirt, _skin)
+		seated.emit()
+		if _couple:   # the other one is still outside
+			var seated: Node3D = car.call("passenger_part", _part2)
+			if seated:
+				seated.visible = false
 	else:
 		car.call("set_passenger", false)
 
@@ -629,7 +879,7 @@ func _door_pose(sit: float, slide: float) -> void:
 	var sc := lerpf(1.0, seat_scale, h)
 	_person.scale = Vector3.ONE * sc
 	var sill: Vector3 = _to * (SILL * Vector3(_sgn, 1.0, 1.0))
-	var seat: Vector3 = _to * (consts.PASSENGER_SEAT as Vector3)
+	var seat: Vector3 = _to * ((consts.PASSENGER_SEAT as Vector3) * Vector3(_seat_sign, 1.0, 1.0))
 	var pos := _top.lerp(sill, sit).lerp(seat, h)
 	# Feet: on the top tread while sitting on the sill (the seat lands about knee-high), then lifted
 	# over the sill onto the cab floor first (never under the car), then across.
@@ -1112,6 +1362,14 @@ func _end_scene() -> void:
 		car.call("place", _to)
 		_stairs.queue_free()
 		_person.queue_free()
+		if _couple:   # (a skipped scene: both seated, the door shut)
+			_person2.queue_free()
+			_person2 = null
+			var seated: Node3D = car.call("passenger_part", _part2)
+			if seated and _boarding:
+				seated.visible = true
+			_car_door(0.0)
+			_couple = false
 	if _pending.is_valid():
 		# Straight on into the next scene: no control, no HUD in between.
 		var d0 := _done

@@ -63,6 +63,8 @@ func _ready() -> void:
 	_autopilot = "--autopilot" in args
 	if "--reel-chase" in args:   # the police chase reel (chase_reel.gd; tools/render_reel.ps1 -Chase)
 		add_child.call_deferred(preload("res://scripts/chase_reel.gd").new())
+	if "--reel-voices" in args:   # the voiced ride reel (voices_reel.gd; tools/render_reel.ps1 -Voices)
+		add_child.call_deferred(preload("res://scripts/voices_reel.gd").new())
 	_perf = "--perf" in args
 	var spawn_y := World.HOME_PAD_Y + 1.5
 	for a in args:
@@ -236,6 +238,30 @@ func _ready() -> void:
 	fares.set("police", police)
 	needs.set("police", police)
 	_hud.set("police", police)
+
+	# Spoken lines in the cab with subtitles: passengers (fares.gd) and the driver's self-talk.
+	var talk := RideTalk.new()
+	talk.name = "RideTalk"
+	talk.mirror = mirror
+	talk.cutscenes = cutscenes
+	talk.home = _home
+	add_child(talk)
+	fares.set("talk", talk)
+	_hud.set("talk", talk)
+	needs.set("talk", talk)
+	if not Career.tutorial:   # the tutorial card does the talking there
+		var self_talk := SelfTalk.new()
+		self_talk.name = "SelfTalk"
+		self_talk.car = car
+		self_talk.state = _state
+		self_talk.fares = fares
+		self_talk.needs = needs
+		self_talk.police = police
+		self_talk.cutscenes = cutscenes
+		self_talk.home = _home
+		self_talk.talk = talk
+		add_child(self_talk)
+		self_talk.watch_traffic(traffic)
 
 	var ambience: Node = AmbienceScript.new()
 	ambience.name = "Ambience"

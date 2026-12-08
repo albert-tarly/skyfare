@@ -22,6 +22,8 @@ extends Node3D
 const POOL := 8
 const PATROLS := 3                   # patrol cruisers kept around you in the Lanes ...
 const PATROLS_CROWN := 5             # ... and in the Crown (strict up there)
+const PATROLS_SUBURB := 2            # ... and low over the suburbs, the beach and the sea
+const SUBURB_PATROL_Y := Vector2(45.0, 160.0)   # how high they fly out there
 const PURSUERS := [0, 1, 2, 4]       # cruisers after you, by heat
 const PATROL_RADIUS := 650.0
 const PATROL_SPEED := Vector2(24.0, 34.0)
@@ -41,6 +43,7 @@ const WRECK_TIME := 6.0              # a crashed cruiser falls burning this long
 const TOP_Y := World.CEILING - 10.0
 const EDGE_Z := World.CITY_EDGE_Z - 12.0  # no patrols past the city's south edge
 const SIGHT := 150.0                 # a patrol notices offences this close
+const SIGHT_SUBURB := 250.0          # ... or this close over the open suburbs
 const SIGHT_CHASE := 300.0           # ... and keeps track of you this far in a chase
 const SIGHT_OPEN := 500.0            # ... or this far over the open suburbs
 const THERMAL_RANGE := 70.0          # smog: a chaser this close sideways tracks your engine heat ...
@@ -68,6 +71,8 @@ var needs: Node
 var cutscenes: Node
 var home: Node
 var traffic: Node                    # borrows its crash sparks and smoke
+
+signal lost_them(in_smog: bool)      # a chase got away (self_talk.gd)
 
 var heat := 0
 var warrant := 0.0                   # unpaid fines from chases you escaped (saved)
@@ -230,6 +235,9 @@ func _watch(p: Vector3) -> void:
 		return
 	if _seer.is_empty():
 		return
+	if fares and fares.call("report_shady"):   # a Shady Client on board (Passengers)
+		_offend("POLICE_SHADY", Economy.FINE_SHADY)
+		return
 	if kmh > LANES_LIMIT_KMH:
 		_offend("POLICE_SPEEDING", Economy.FINE_SPEEDING)
 	elif float(car.get("damage")) >= DAMAGE_LIMIT and _damage_grace <= 0.0:
@@ -331,6 +339,7 @@ func _chase(delta: float, p: Vector3) -> void:
 
 ## They lost you: the fine becomes a warrant. `scene`: show them giving up (a cut-in: in the smog or up here).
 func _lose(scene := false) -> void:
+	lost_them.emit(World.in_smog(car.global_position))
 	warrant += fine
 	var crew: Array[Dictionary] = []
 	for c in _cruisers:
@@ -470,7 +479,7 @@ func _find_seer(p: Vector3) -> Dictionary:
 			if str(c.mode) == "chase" and Vector2(cp.x - p.x, cp.z - p.z).length() < THERMAL_RANGE:
 				return c
 		return {}
-	var reach := SIGHT if heat == 0 else (SIGHT_OPEN if p.z > EDGE_Z else SIGHT_CHASE)
+	var reach := (SIGHT_SUBURB if _out_there(p) else SIGHT) if heat == 0 else (SIGHT_OPEN if p.z > EDGE_Z else SIGHT_CHASE)
 	var near: Array = []
 	for c in _cruisers:
 		if str(c.mode) == "off":
@@ -575,11 +584,12 @@ func _to_patrol(c: Dictionary) -> void:
 	c.speed = _rng.randf_range(PATROL_SPEED.x, PATROL_SPEED.y)
 
 
-## Patrols around the player (none in the suburbs); more in the Crown.
+## Patrols around the player: a few in the Lanes, more in the Crown, two low over the suburbs. A patrol
+## belongs to the side of the city's edge the taxi is on (_out_there); crossing it swaps them.
 func _keep_patrols(p: Vector3) -> void:
 	var want := PATROLS_CROWN if p.y >= World.CROWN_BOTTOM - 100.0 else PATROLS
-	if p.z > EDGE_Z:
-		want = 0
+	if _out_there(p):
+		want = PATROLS_SUBURB
 	var have := 0
 	for c in _cruisers:
 		if str(c.mode) == "patrol":
@@ -606,8 +616,10 @@ func _spawn_patrol(c: Dictionary, p: Vector3, anywhere: bool) -> void:
 	if anywhere:
 		along = along_p + _rng.randf_range(250.0, PATROL_RADIUS * 0.9) * (1.0 if _rng.randf() < 0.5 else -1.0)
 	var y := clampf(p.y + _rng.randf_range(-120.0, 120.0), maxf(FLOOR_Y, World.TRAFFIC_MIN), TOP_Y)
+	if _out_there(p):
+		y = clampf(p.y + _rng.randf_range(-40.0, 60.0), SUBURB_PATROL_Y.x, SUBURB_PATROL_Y.y)
 	var pos := Vector3(along, y, lateral) if east_west else Vector3(lateral, y, along)
-	if pos.z > EDGE_Z:
+	if _out_there(pos) != _out_there(p) or pos.z > World.STORM_Z - 150.0:
 		return
 	c.mode = "patrol"
 	c.lane = lane
@@ -640,8 +652,13 @@ func _patrol_move(c: Dictionary, delta: float, p: Vector3) -> void:
 	pos = _keep_apart(c, pos, delta)
 	node.global_position = pos
 	var off := pos - p
-	if Vector2(off.x, off.z).length() > PATROL_RADIUS * 1.15 or absf(off.y) > 320.0 or pos.z > EDGE_Z:
+	if Vector2(off.x, off.z).length() > PATROL_RADIUS * 1.15 or absf(off.y) > 320.0 			or _out_there(pos) != _out_there(p) or pos.z > World.STORM_Z - 150.0:
 		_hide(c)   # _keep_patrols brings a fresh one in
+
+
+## Past the city's south edge (suburbs, beach, sea): low patrols there, the Lanes ones stay over the city.
+func _out_there(at: Vector3) -> bool:
+	return at.z > EDGE_Z
 
 
 ## A chasing cruiser: along the street grid to just behind the taxi (heat 1) or onto its tail.
@@ -963,7 +980,8 @@ func _make_cruiser() -> Dictionary:
 # ---------------------------------------------------------------- caught napping
 
 ## A patrol finds the taxi hanging in the air while the driver naps: it pulls up alongside, lights on, and
-## the stop opens at once (FINE_NAP). False where no patrol flies (smog, suburbs) or during a chase.
+## the stop opens at once (FINE_NAP). False in the smog, past the city's edge (too few patrols out
+## there to find you) or during a chase.
 func nap_found() -> bool:
 	var p := car.global_position
 	if heat > 0 or World.in_smog(p) or p.z > EDGE_Z or not state.rule("police"):

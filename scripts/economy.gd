@@ -97,6 +97,37 @@ const STOP_PATIENCE := 12.0          # a passenger on board loses this much pati
 # Ride offers: share of pickups / drop-offs in the Crown (rich clients mostly arrive, rarely leave).
 const CROWN_PICKUP_SHARE := 0.03
 const CROWN_DROPOFF_SHARE := 0.12
+# Passenger types (passengers.gd, fares.gd; rules approved in docs/voice_scripts_decisions.md)
+const PAX_TALK_AFTER := 20.0         # seconds of flight before the passenger starts a conversation
+const PAX_ROUGH_GAP := 20.0          # at most one rough-ride reaction per this many seconds
+const PAX_DETOUR := 1.6              # Exec: flying this many times the route length costs a star
+const PAX_EXEC_PATIENCE := 1.5       # patience drain multipliers
+const PAX_TOURIST_PATIENCE := 0.6
+const PAX_COUPLE_PATIENCE := 1.3     # the couple drains whatever you do (damage and mood don't matter)
+const PAX_ELDER_PATIENCE := 0.5
+const PAX_EXEC_FAST_TIP := 0.25      # Exec: extra tip share for a ride faster than the estimate
+const PAX_TOURIST_PER_KM := 0.06     # Tourist: pay +6 % per km of trip
+const PAX_VIP_PERFECT := 2.0         # Crown resident: tip x2 with no bumps, none after a hard one
+const PAX_PARTIER_NO_PAY := 0.15     # Partier: chance of not paying / of paying triple
+const PAX_PARTIER_TRIPLE := 0.1
+const PAX_PARTIER_SICK := 0.35       # chance per rough moment that they throw up (cleaning fee)
+const PAX_CLEANING_FEE := 150.0
+const PAX_PARTIER_REROUTE := 0.6     # share of partier rides that change the destination once
+const PAX_SHADY_PAY := 1.6           # Shady: big cash
+const PAX_SHADY_TAIL_BONUS := 0.5    # bonus share of the fare for losing the "tail"
+const PAX_SHADY_TAIL_TIME := 8.0     # seconds in the smog or over PAX_SHADY_TAIL_KMH to lose it
+const PAX_SHADY_TAIL_KMH := 160.0
+const FINE_SHADY := 250.0            # a patrol sees you carrying them
+const PAX_ELDER_PAY := 0.75          # Old-timer: pays little; a ride with no bumps rates 5 stars
+const PAX_ANDROID_VOUCHER := 0.85    # Android: vouchers worth this much of the fare in cash
+const PAX_STREAMER_DARE := 0.4       # Streamer: tip share for a dare done
+const PAX_STREAMER_DARE_TIME := 15.0 # seconds to do it
+const PAX_STREAMER_DARE_KMH := 180.0
+const PAX_STREAMER_DARE_DIVE := 100.0   # metres down
+const PAX_WORKER_TIP := 0.2          # Night-shift worker: tips a fifth as often (as much)
+const PAX_WORKER_CALM := 8.0         # rage taken off after a ride with no bumps
+# Driver self-talk (self_talk.gd)
+const SELF_AREA_AGAIN := 600.0       # an area's lines wait this long before another visit counts
 const OFFER_REFRESH := 40.0          # seconds between new sets of ride offers
 const PICKUP_WAIT_EXTRA := 45.0      # seconds a passenger waits on top of the expected travel time
 

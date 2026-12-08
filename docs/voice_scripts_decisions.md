@@ -115,4 +115,7 @@ Owner review of [voice_scripts_review.html](voice_scripts_review.html) (draft 1)
      sound-spellings: "ВЛАДЕЕЕТ", "ВОЛОДІІЄ", "сэбэ", "заплатыть", "ПООверх"; soft г tried as "смоhгу" / "смоɣу" (IPA, with the
      accent tag). A line whose ending needs its own delivery: generate the ending alone (swap the start away) and join it
      after the game take's start with tools/join_mp3.py (ru shady board_2_m "Нормально умеешь?").
-4. Build: passenger types + events, dialogue player + subtitle strip, self-talk triggers
+4. ~~Build: passenger types + events, dialogue player + subtitle strip, self-talk triggers~~ (2026-12-08:
+   scripts/passengers.gd, ride_talk.gd, self_talk.gd, rules in fares.gd; see CLAUDE.md). First versions of two events:
+   the Shady "tail" = stay in the smog or over 160 km/h for 8 s (no chasing car yet); Streamer dares = hit 180 km/h or
+   drop 28 floors within 15 s. Every line the game can pick has a take in all three languages (2,922 checked).

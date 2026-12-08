@@ -21,6 +21,7 @@ var fares: Node
 var navigator: Node
 var needs: Node
 var police: Node
+var talk: Node                       # RideTalk: its subtitle strip sits between the mirror and the job card
 var mirror: CanvasLayer
 var garage_prompt: Dictionary = {}   # set by main on the garage pad: {key, text, enabled, note}
 
@@ -249,6 +250,8 @@ func _process(delta: float) -> void:
 
 	var job_on := not inside and _update_job()
 	var job_y := MIRROR_INSET_BOTTOM + 9.0 if inset else 18.0
+	if talk:
+		job_y += float(talk.call("strip_height"))
 	_job.visible = job_on
 	_job.reset_size()
 	_job.position = Vector2(vs.x - M - TOP_W, job_y)

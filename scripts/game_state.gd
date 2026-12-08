@@ -155,8 +155,9 @@ func charge(amount: float, what: String) -> void:
 
 ## Writes a statement line (the money has already moved). Tiny repeated charges of the same kind
 ## (the garage pump, the Crown toll per frame) add up into one line.
-func book(amount: float, what: String, debt_added := 0.0) -> void:
-	if absf(amount) < 0.005 and debt_added == 0.0:
+## Only real money moves: debts (the totalled car) are owed to the leasing company and stay off it.
+func book(amount: float, what: String) -> void:
+	if absf(amount) < 0.005:
 		return
 	if not ledger.is_empty():
 		var last: Dictionary = ledger[-1]
@@ -167,8 +168,6 @@ func book(amount: float, what: String, debt_added := 0.0) -> void:
 			last.m = total_minutes
 			return
 	var e := {"m": total_minutes, "a": amount, "k": what, "b": money}
-	if debt_added != 0.0:
-		e.d = debt_added
 	ledger.append(e)
 	while ledger.size() > LEDGER_SIZE:
 		ledger.pop_front()
@@ -304,7 +303,7 @@ func load_game() -> bool:
 		ratings.append(float(r))
 	ledger.clear()
 	for e in d.get("ledger", []):
-		if e is Dictionary:
+		if e is Dictionary and not (e as Dictionary).has("d"):   # older saves listed debts too
 			ledger.append(e)
 	if car:
 		car.set("damage", float(d.get("damage", 0.0)))

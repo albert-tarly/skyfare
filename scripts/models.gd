@@ -180,7 +180,12 @@ static func paint(color: Color) -> StandardMaterial3D:
 
 ## Stable character choice for a fare (same person at the pickup and in the back seat).
 static func pick_for(shirt: Color) -> int:
-	return hash(shirt.to_html())
+	return int(shirt_looks.get(shirt.to_html(), hash(shirt.to_html())))
+
+
+## Looks chosen for a fare's passenger type (fares.gd), by the fare's shirt colour, so every place that
+## shows that passenger (waiting, the stairs, the seat) picks the same person.
+static var shirt_looks := {}
 
 
 ## Whether look `pick` (Career.look / the menu's draft) is a woman: female voice takes and word forms.

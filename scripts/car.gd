@@ -58,6 +58,7 @@ var _spawn: Transform3D
 var _shirt_mat: StandardMaterial3D
 var _skin_mat: StandardMaterial3D
 var _passenger_parts: Array = []
+var passenger2_look := -1             # a second passenger on the other side of the bench (the couple), -1 = none
 var _prev_vel := Vector3.ZERO
 var _lean_vel := Vector2.ZERO
 
@@ -203,6 +204,11 @@ func passenger() -> Node3D:
 	return _passenger_parts[0] if USE_MODELS and not _passenger_parts.is_empty() else null
 
 
+## Seated person `i` (0 = the passenger, 1 = the couple's second one), or null.
+func passenger_part(i: int) -> Node3D:
+	return _passenger_parts[i] if USE_MODELS and i < _passenger_parts.size() else null
+
+
 func set_plate(text: String) -> void:
 	plate = text
 	for l in _plate_labels:
@@ -279,10 +285,10 @@ func _update_sway(delta: float) -> void:
 	_lean_vel += ((target - lean) * 70.0 - _lean_vel * 10.0) * delta
 	lean += _lean_vel * delta
 	lean = lean.limit_length(LEAN_MAX * 1.3)
-	var p := passenger()
-	if p:
-		# Leaning back is stopped by the backrest; forward is free.
-		Models.pose(p, 1.0, 0.0, 0.3, "Idle_Neutral", PASSENGER_RECLINE, Vector2(lean.x, minf(lean.y, 0.04)))
+	if passenger():
+		for p: Node3D in _passenger_parts:
+			# Leaning back is stopped by the backrest; forward is free.
+			Models.pose(p, 1.0, 0.0, 0.3, "Idle_Neutral", PASSENGER_RECLINE, Vector2(lean.x, minf(lean.y, 0.04)))
 	if driver:
 		# He holds the wheel and braces; his head is right at the mirror, so a little goes a long way.
 		Models.pose(driver, 1.0, 0.0, 0.3, "Idle_Neutral", DRIVER_RECLINE, lean * 0.15, breath)
@@ -395,6 +401,15 @@ func set_passenger(on: bool, shirt := Color.WHITE, skin := Color(0.85, 0.65, 0.5
 			_body.add_child(p)
 			Models.pose(p, 1.0, 0.0, 0.3, "Idle_Neutral", PASSENGER_RECLINE)
 			_passenger_parts = [p]
+			if passenger2_look >= 0:   # the couple: the other one behind the driver
+				var q := Models.person(passenger2_look, "Idle")
+				q.scale = Vector3.ONE * PASSENGER_SCALE
+				q.position = PASSENGER_SEAT * Vector3(-1, 1, 1)
+				for mi in q.find_children("*", "MeshInstance3D", true, false):
+					(mi as MeshInstance3D).layers = 1 | CarFx.LAYER_PASSENGER
+				_body.add_child(q)
+				Models.pose(q, 1.0, 0.0, 0.3, "Idle_Neutral", PASSENGER_RECLINE)
+				_passenger_parts.append(q)
 		return
 	_shirt_mat.albedo_color = shirt
 	_skin_mat.albedo_color = skin

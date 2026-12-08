@@ -18,6 +18,7 @@ var state: GameState
 var fares: Node
 var police: Node   # set by main after the police node exists (naps can end in a stop)
 var cutscenes: Node                  # the totalled-car crash scene
+var talk: Node                       # RideTalk: no rage outburst over someone talking
 
 var fuel := Economy.FUEL_TANK
 var fatigue := 0.0
@@ -241,7 +242,7 @@ func _breathe(delta: float, holding: bool) -> void:
 ## screams; a male or female take by the driver's look), never the same line twice running. Quiet
 ## at home and while breathing it off.
 func _rage_chatter(delta: float) -> void:
-	if rage < RAGE_CHATTER or at_home or _breath_t >= 0.0 or car.get("scripted"):
+	if rage < RAGE_CHATTER or at_home or _breath_t >= 0.0 or car.get("scripted") or (talk and talk.call("busy")):
 		_chatter_t = maxf(_chatter_t, 2.0)   # a moment before the first outburst
 		return
 	_chatter_t -= delta
@@ -532,8 +533,7 @@ func _tow() -> void:
 
 ## The car falls burning (cut-in), then the leasing company's replacement waits at their depot.
 func _totalled() -> void:
-	state.debt += Economy.TOTALLED_DEBT
-	state.book(0.0, "BANK_TOTALLED", Economy.TOTALLED_DEBT)
+	state.debt += Economy.TOTALLED_DEBT   # owed to the leasing company, not a bank transaction (HUD zone A shows it)
 	car.set("damage", 0.0)   # (the wreck keeps its stains and cracks until it's swapped)
 	fares.call("abort_ride")
 	add_rage(30.0)
