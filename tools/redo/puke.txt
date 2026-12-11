@@ -1,0 +1,5 @@
+# Owner (2026-12-11): uk/ru Partier "too late for promises" needs a real vomiting sound in front ([retching] alone made none).
+# The sound spelled out in the text + stronger tags. The other try (an ElevenLabs sound effect spliced in front) is puke_sfx_*.
+# langs | ids | tags | langtag | swaps | swaps for take b | after
+uk | pax_partier_talk2_5_m,pax_partier_talk2_5_f | [very drunk] [gagging] [vomiting] | | Обіцяти>Буе-е-е... [retches] Обіцяти | |
+ru | pax_partier_talk2_5_m,pax_partier_talk2_5_f | [very drunk] [gagging] [vomiting] | | Обещать>Буэ-э-э... [retches] Обещать | |

@@ -21,6 +21,7 @@ var _line: Dictionary = {}
 var _t := 0.0
 var _len := 0.0
 var _wait := 0.0
+var _quiet := 0.0                    # seconds of silence left after the last line (Economy.TALK_QUIET)
 var _player: AudioStreamPlayer
 var _panel: PanelContainer
 var _text: Label
@@ -39,8 +40,13 @@ func _ready() -> void:
 
 
 ## Plays `lines` ({key, voice, text, who}, Passengers.lines()) as `what`. `interrupt`: cuts what is playing.
-func play(lines: Array[Dictionary], what: String, interrupt := false) -> void:
+## `after` >= 0: lets what is playing finish, then waits `after` seconds and plays these (the goodbye).
+func play(lines: Array[Dictionary], what: String, interrupt := false, after := -1.0) -> void:
 	if lines.is_empty():
+		return
+	if after >= 0.0 and busy() and not interrupt:
+		_queue.append({"pause": after, "kind": what})
+		_queue.append_array(lines)
 		return
 	if interrupt:
 		stop()
@@ -52,8 +58,35 @@ func play(lines: Array[Dictionary], what: String, interrupt := false) -> void:
 	_next()
 
 
+## The pause after take `voice` in the game's language: assets/audio/voice/gaps.txt ("<lang> <take> <s>",
+## set on export/dialogue_review.html, tools/make_dialogue_review.py), else GAP. Negative = the next line
+## comes in before this take's tail ends.
+static var _gaps := {}
+static var _gaps_read := false
+static func _gap_after(voice: String) -> float:
+	if not _gaps_read:
+		_gaps_read = true
+		var f := FileAccess.open("res://assets/audio/voice/gaps.txt", FileAccess.READ)
+		while f and not f.eof_reached():
+			var l := f.get_line().get_slice("#", 0).strip_edges()
+			var p := l.split(" ", false)
+			if p.size() == 4 and p[0] == "GAP":   # pasted as the review page prints it
+				p = p.slice(1)
+			if p.size() == 3:
+				_gaps["%s/%s" % [p[0], p[1]]] = p[2].to_float()
+	var lang := TranslationServer.get_locale().left(2)
+	return float(_gaps.get("%s/%s" % [lang, voice], GAP))
+
+
 func busy() -> bool:
 	return kind != ""
+
+
+## The quiet spell after any line or exchange ends (owner, 2026-12-10: lines came straight after one
+## another): calm lines (the conversation, the driver musing) wait it out; reactions (a crash, a scrape,
+## the goodbye) don't.
+func quiet() -> bool:
+	return _quiet > 0.0
 
 
 func stop() -> void:
@@ -79,8 +112,15 @@ func _under_mirror() -> bool:
 func _next() -> void:
 	if _queue.is_empty():
 		stop()
+		_quiet = Economy.TALK_QUIET
 		return
 	_line = _queue.pop_front()
+	if _line.has("pause"):   # a beat of silence, then the next part (`kind`) begins
+		kind = str(_line.get("kind", kind))
+		_len = float(_line.pause)
+		_t = 0.0
+		_panel.visible = false
+		return
 	var take := Sfx.voice_stream(str(_line.voice))
 	_player = Sfx.voice(str(_line.voice), VOLUME_DB) if take else null
 	_len = take.get_length() if take else 1.2 + str(_line.text).length() * 0.055
@@ -92,12 +132,14 @@ func _next() -> void:
 
 
 func _process(delta: float) -> void:
+	_quiet = maxf(0.0, _quiet - delta)
 	if _line.is_empty():
 		return
 	_t += delta
-	if _t >= _len + HOLD:
+	var gap := 0.0 if _line.has("pause") else _gap_after(str(_line.get("voice", "")))
+	if _t >= _len + minf(HOLD, maxf(gap, 0.0) + 0.05):
 		_panel.visible = false
-	if _t >= _len + GAP:
+	if _t >= _len + gap:
 		_next()
 	if not _panel.visible:
 		return

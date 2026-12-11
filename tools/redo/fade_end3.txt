@@ -1,0 +1,6 @@
+# Owner's fade_end2 review (2026-12-11): 8 "maybe 50%" candidates were put in fade_end3_a by hand (from the uncut
+# takes); recorded again here (breath after, then a soft fade over the very end; the uncut take in <folder>_raw):
+# langs | ids | tags | langtag | swaps | swaps for take b | after
+en | pax_streamer_talk1_3_m | | | | | [exhales]
+ru | pax_exec_talk1_3_m,pax_exec_talk2_1_m | | | | | [exhales]
+uk | pax_tourist_talk1_6_d_m | [dry] [deadpan] [tired cab driver] | | А та володіє>А та — ВОЛОДІ+Є | А та володіє>А та — володІє | [exhales]

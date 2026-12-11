@@ -137,7 +137,7 @@ func _say(text: String, hold := 2.0) -> void:
 
 ## One of the driver's rage outbursts (the game's own takes), subtitled.
 func _rage(n: int) -> float:
-	var female := str(Models.PEOPLE[posmod(Career.look, Models.PEOPLE.size())]).get_file().begins_with("F_")
+	var female := Models.is_female(Career.look)
 	var line := "driver_rage_%d_%s" % [n, "f" if female else "m"]
 	var take := Sfx.voice_stream(line)
 	Sfx.voice(line, -2.0)

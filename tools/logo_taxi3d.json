@@ -1,0 +1,352 @@
+{
+ "_": "3D taxi for the logo (tools/logo_taxi3d.gd builds + renders it). Metres; nose at +z (the end facing the camera), near side (facing the camera) -x, y up.",
+ "arch": {
+  "a": 0.6,
+  "b": 0.26,
+  "x_in": 0.22,
+  "y": 0.15
+ },
+ "body": {
+  "bottom": [
+   0.36,
+   0.3,
+   0.24,
+   0.19,
+   0.16,
+   0.14,
+   0.14,
+   0.14,
+   0.14,
+   0.15,
+   0.16,
+   0.17,
+   0.19,
+   0.22
+  ],
+  "bulge_from": 1.5,
+  "half_w": [
+   0.4,
+   0.62,
+   0.76,
+   0.86,
+   0.91,
+   0.93,
+   0.93,
+   0.93,
+   0.93,
+   0.93,
+   0.93,
+   0.93,
+   0.92,
+   0.86
+  ],
+  "nose_bulge": 0.28,
+  "top": [
+   0.56,
+   0.63,
+   0.68,
+   0.71,
+   0.73,
+   0.75,
+   0.75,
+   0.75,
+   0.75,
+   0.72,
+   0.68,
+   0.64,
+   0.61,
+   0.57
+  ],
+  "z": [
+   -2.45,
+   -2.4,
+   -2.3,
+   -2.1,
+   -1.8,
+   -1.2,
+   -0.4,
+   0.6,
+   1.4,
+   1.9,
+   2.15,
+   2.3,
+   2.38,
+   2.43
+  ]
+ },
+ "cabin": {
+  "a_pillar_w": 0.12,
+  "b_pillar": [
+   -0.81,
+   -0.71
+  ],
+  "base_w": 0.9,
+  "c_pillar_w": 0.22,
+  "cowl_rise": 0.1,
+  "cowl_y": 0.86,
+  "pillar_edge": 0.84,
+  "roof": [
+   0.66,
+   0.86,
+   1.02,
+   1.14,
+   1.23,
+   1.3,
+   1.36,
+   1.4,
+   1.4,
+   1.35,
+   1.25,
+   1.1,
+   0.94,
+   0.7
+  ],
+  "roof_z": [
+   -1.1,
+   0.05
+  ],
+  "top_w": 0.7,
+  "z": [
+   -2.2,
+   -2.0,
+   -1.75,
+   -1.5,
+   -1.25,
+   -1.0,
+   -0.7,
+   -0.4,
+   -0.1,
+   0.2,
+   0.5,
+   0.8,
+   1.1,
+   1.45
+  ]
+ },
+ "lamp": {
+  "base_depth": 0.26,
+  "corner_r": 0.08,
+  "end_slope": 0.32,
+  "half_len": 0.62,
+  "roll_deg": 0.0,
+  "text_h": 0.16,
+  "text_w": 0.62,
+  "top_depth": 0.08,
+  "top_round": 0.06,
+  "vis_y0": 1.43,
+  "y0": 1.3,
+  "y1": 1.7,
+  "z": -0.54
+ },
+ "lights_y": 0.46,
+ "pod": {
+  "_": "pad = flat disc r with a lit rim, lens = glowing dome under it, drum = glossy cylinder from the disc up into the wheel arch",
+  "disc_h": 0.08,
+  "drum_r": 0.35,
+  "lens_h": 0.2,
+  "lens_r": 0.33,
+  "r": 0.4
+ },
+ "pod_splay_deg": 6.0,
+ "pod_tilt_deg": 5.5,
+ "pods": [
+  [
+   -0.66,
+   0.12,
+   -1.33
+  ],
+  [
+   0.66,
+   0.12,
+   -1.33
+  ],
+  [
+   -0.66,
+   0.12,
+   1.98
+  ],
+  [
+   0.66,
+   0.12,
+   1.98
+  ]
+ ],
+ "softboxes": [
+  {
+   "name": "warm",
+   "_": "small warm panel off the car's left (far) side, behind (the lamp's light): only a slight warm sheen on the windscreen's far end and the far side of the cowl (owner: not all over the windscreen)",
+   "at": [
+    5.52,
+    4.39,
+    -4.54
+   ],
+   "aim": [
+    0.5,
+    1.2,
+    0.8
+   ],
+   "size": [
+    2.8,
+    2.2
+   ],
+   "col": "#ffb428",
+   "k": 1.6,
+   "soft": 0.7
+  },
+  {
+   "name": "top",
+   "_": "warm panel straight above the nose: the near half of the nose top",
+   "at": [
+    1.8,
+    6.2,
+    1.8
+   ],
+   "aim": [
+    -0.39,
+    0.62,
+    2.65
+   ],
+   "size": [
+    3.5,
+    3.5
+   ],
+   "col": "#ffb428",
+   "k": 1.9,
+   "soft": 0.5
+  },
+  {
+   "name": "shoulder",
+   "_": "wide lavender strip behind the car, low: a band along the side under the windows",
+   "at": [
+    -3.5,
+    4.9,
+    -10.0
+   ],
+   "aim": [
+    -0.5,
+    0.8,
+    0.0
+   ],
+   "size": [
+    11.0,
+    6.0
+   ],
+   "col": "#c8a0f0",
+   "col2": "#a888ff",
+   "k": 1.2,
+   "soft": 0.22
+  },
+  {
+   "name": "violet",
+   "_": "violet panel behind the car, high: the side windows, lighter towards their top",
+   "at": [
+    -4.5,
+    5.0,
+    -9.0
+   ],
+   "aim": [
+    -0.5,
+    1.0,
+    0.0
+   ],
+   "size": [
+    10.0,
+    7.0
+   ],
+   "col": "#24145e",
+   "col2": "#8a62ff",
+   "k": 1.5,
+   "soft": 0.5
+  },
+  {
+   "name": "lamp",
+   "space": "car",
+   "_": "the lit roof lamp's front face (car space, moves with the car): the curve where the roof meets the windshield mirrors it as a bright band right under the lamp (owner's outline)",
+   "at": [
+    0.0,
+    1.565,
+    -0.399
+   ],
+   "aim": [
+    0.0,
+    1.975,
+    0.511
+   ],
+   "size": [
+    1.15,
+    0.3
+   ],
+   "col": "#ffc818",
+   "col2": "#ffe060",
+   "k": 1.1,
+   "soft": 0.15,
+   "blocks": true
+  },
+  {
+   "name": "lamp_glow",
+   "space": "car",
+   "_": "the lamp's glowing fog, in the lamp face's plane from just under its top edge up to 1.2 m over it and past its far end: the band under the lamp fades yellow -> orange -> dark red down the windshield and runs on along its top edge",
+   "at": [
+    0.25,
+    1.976,
+    -0.5845
+   ],
+   "aim": [
+    0.25,
+    2.386,
+    0.3255
+   ],
+   "size": [
+    2.2,
+    1.8
+   ],
+   "col": "#ff8a00",
+   "col2": "#701000",
+   "k": 1.3,
+   "soft": 0.5,
+   "blocks": true
+  }
+ ],
+ "view": {
+  "_": "hand-set camera: yaw from the nose (+z) towards the near side, elevation (- = camera below the car), distance, vertical lens angle, where the car's centre lands in the reference, roll; car pitch (+ = nose down) and roll (+ = roof towards the camera)",
+  "car_pitch_deg": 0.28,
+  "car_roll_deg": -1.47,
+  "car_scale": [
+   0.997,
+   1.077,
+   1.008
+  ],
+  "centre_px": [
+   1752.8,
+   311.8
+  ],
+  "dist": 16.57,
+  "elev_deg": -7.43,
+  "fov": 29.96,
+  "roll_deg": -4.69,
+  "target": [
+   0.0,
+   0.75,
+   0.0
+  ],
+  "tilt_deg": 4.0,
+  "yaw_deg": -32.29
+ },
+ "halo": {
+  "_": "soft glows, as light in a thin fog round the car (the SVG will use blurred copies of the shapes): r = blur radius (Gaussian sigma) in reference pixels, k = strength. body = blue haze round the hull, outside it only, top_k = its share at the roof (the glow sits mostly under the car); pod = cyan round the lenses, pod2 = wide blue under them; lamp = orange round the roof lamp. The lights' glows also veil the car itself by fog_k (the fog in front of it); masks are what the camera sees",
+  "body_col": "#1e46ff",
+  "body_k": 0.9,
+  "body_r": 16,
+  "body_top_k": 0.35,
+  "pod_col": "#20c8ff",
+  "pod_k": 1.2,
+  "pod_r": 6,
+  "pod2_col": "#1060ff",
+  "pod2_k": 2.0,
+  "pod2_r": 24,
+  "lamp_col": "#ff7c1c",
+  "lamp_k": 3.4,
+  "lamp_r": 20,
+  "fog_k": 0.15
+ }
+}

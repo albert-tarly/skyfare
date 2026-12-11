@@ -6,7 +6,9 @@ extends Node3D
 ## - a plain-words hint for the HUD (turn left / climb 40 floors / ahead 300 m / turn around)
 ## Advisory only: you don't have to follow it.
 ## With no ride, H ("home") routes to the home garage instead, with an orange beam over its mouth;
-## it switches off on arrival or when a ride is accepted.
+## it switches off on arrival or when a ride is accepted. The phone's Navi app (`route_to`) routes to
+## the home garage or to one of the nearest fuel / food / pod stations (`service`, a teal beam); a
+## station route ends when the taxi gets there (or a ride starts). Rides can't be taken while one is on.
 
 const CHEVRON_SPACING := 9.0         # metres between flowing arrowheads
 const CHEVRON_SPEED := 14.0          # m/s they flow towards the target
@@ -22,7 +24,13 @@ const HOME_FRONT_X :=World.HOME_GARAGE_HALF_LEN + 7.5   # the route ends in the 
 var car: Node3D
 var fares: Node
 var home := false                    # routing to the home garage (H)
+var service := {}                    # the station the Navi app routes to (Stations.at), or {}
+var service_rank := 0                # which of the nearest of its type (the same key again: the next one)
 var _home_beam: MeshInstance3D
+var _beam_mat: StandardMaterial3D
+const SERVICE_COLOR := Color(0.31, 0.76, 0.85)   # the Navi app's teal
+const NAVI_CHOICES := 3              # the Navi app cycles through this many of each kind
+const SERVICE_ARRIVED := 28.0        # metres from the pad: the station route is done (the landing takes over)
 
 var _route: Array[Vector3] = []
 var _line: MeshInstance3D
@@ -69,6 +77,7 @@ func _ready() -> void:
 	var beam_mat := _glow_material(0.22)
 	beam_mat.albedo_color = Color(HOME_COLOR, 0.22)
 	beam.material = beam_mat
+	_beam_mat = beam_mat
 	_home_beam = MeshInstance3D.new()
 	_home_beam.mesh = beam
 	_home_beam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -92,7 +101,13 @@ func _process(delta: float) -> void:
 	_update_home(info != null)
 	if info == null and home:
 		info = _home_info()
-	_home_beam.visible = home
+	elif info == null and not service.is_empty():
+		info = _service_info(service)
+	_home_beam.visible = info != null and (home or not service.is_empty())
+	if _home_beam.visible:
+		var at: Vector3 = _home_info().pos if home else (service.pos as Vector3)
+		_home_beam.global_position = Vector3(at.x, at.y + 250.0 if not home else _home_info().pos.y, at.z)
+		_beam_mat.albedo_color = Color(HOME_COLOR if home else SERVICE_COLOR, 0.22)
 	if info == null:
 		_route.clear()
 		_line.mesh = null
@@ -105,8 +120,16 @@ func _process(delta: float) -> void:
 		_route = _plan(car.global_position, info)
 		_build_line()
 	_phase = fmod(_phase + CHEVRON_SPEED * delta, CHEVRON_SPACING)
+	_tint(SERVICE_COLOR if fares.call("target_info") == null and not service.is_empty() else COLOR)
 	_place_chevrons()
 	_place_guide()
+
+
+## The route's colour: taxi yellow for rides and the way home, the Navi teal to a station.
+func _tint(c: Color) -> void:
+	for m: StandardMaterial3D in [_line_mat, _chevrons.material_override, _guide.material_override]:
+		if Color(m.albedo_color, 1.0) != c:
+			m.albedo_color = Color(c, m.albedo_color.a)
 
 
 ## H toggles the route home (not during a ride); it ends at the garage or when a ride starts.
@@ -115,15 +138,82 @@ func _update_home(on_ride: bool) -> void:
 	if on_ride:
 		if home:
 			home = false
+		service = {}
 		if Input.is_action_just_pressed("home") and not state.paused:
 			state.say(tr("HOME_ROUTE_BUSY"))
 		return
+	# 0 = cancel whatever route of our own is on (owner, 2026-12-10: not only in the Navi app)
+	if Input.is_action_just_pressed("route_cancel") and navi_on() and not state.paused and not state.over:
+		cancel()
+		Sfx.ui("k/back_001", -6.0, 1.1)
 	if Input.is_action_just_pressed("home") and not state.paused and not state.over:
 		home = not home
+		service = {}
 		state.say(tr("HOME_ROUTE_ON") if home else tr("HOME_ROUTE_OFF"))
+	if not service.is_empty() and car.global_position.distance_to(service.pos) < SERVICE_ARRIVED:
+		service = {}
+		state.say(tr("NAVI_ARRIVED"))
 	if home and World.at_home_garage(car.global_position):
 		home = false
 		state.say(tr("HOME_ARRIVED"))
+
+
+## The Navi app: route to "home" or to the nearest "fuel" / "food" / "pod" station; asking for the
+## same kind again goes to the next nearest (up to NAVI_CHOICES, then round again). Not on a ride.
+func route_to(kind: String) -> void:
+	var state: GameState = fares.get("state")
+	if fares.call("target_info") != null:
+		state.say(tr("HOME_ROUTE_BUSY"))
+		return
+	if kind == "home":
+		service = {}
+		home = true
+		state.say(tr("HOME_ROUTE_ON"))
+		return
+	var type := kind_type(kind)
+	var list := Stations.nearby(type, car.global_position, NAVI_CHOICES)
+	if list.is_empty():
+		state.say(tr("NAVI_NONE"))
+		return
+	var same := not service.is_empty() and int(service.type) == type
+	service_rank = (service_rank + 1) % list.size() if same else 0
+	service = list[service_rank]
+	home = false
+	state.say(tr("NAVI_ROUTE_ON") % [tr("NAVI_" + kind.to_upper()), tr("NAVI_RANK_%d" % (service_rank + 1))])
+
+
+## Navi off (and the route home).
+func cancel() -> void:
+	if not navi_on():
+		return
+	home = false
+	service = {}
+	var state: GameState = fares.get("state")
+	state.say(tr("NAVI_OFF"))
+
+
+## A route of our own is on (home or a station): no rides can be taken meanwhile.
+func navi_on() -> bool:
+	return home or not service.is_empty()
+
+
+static func kind_type(kind: String) -> int:
+	return {"fuel": Stations.Type.FUEL, "food": Stations.Type.FOOD, "pod": Stations.Type.POD}[kind]
+
+
+## Route target for a station: wall pads from the street in front of them, rooftops over the roof.
+func _service_info(st: Dictionary) -> Dictionary:
+	var land := Stations.landing_xf(st).origin
+	if st.kind == "roof":
+		return {"pos": land, "approach": land, "ns": true, "kind": "roof"}
+	var front := Stations.front_dir(st)
+	var ap := Stations.takeoff_xf(st).origin
+	return {"pos": land, "approach": ap, "ns": absf(front.x) > 0.5, "kind": "wall"}
+
+
+## Where our own route ends (home garage or the station), for the HUD.
+func goal_target() -> Vector3:
+	return _home_info().pos if home else Stations.landing_xf(service).origin
 
 
 ## The taxi backs into the home garage (home.gd): the route home is done.

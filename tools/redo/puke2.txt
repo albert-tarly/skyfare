@@ -1,0 +1,6 @@
+# Owner (2026-12-11): the sound effect didn't sound like the same person, the spelled "Буе-е-е" was unrealistic.
+# Try 3: only the retching, made with the character's own uk/ru voice (no words, the way the en takes got it),
+# spliced in front of the line in the game (puke_join_*).
+# langs | ids | tags | langtag | swaps | swaps for take b | after
+uk | pax_partier_talk2_5_m,pax_partier_talk2_5_f | [very drunk] [retching] [vomiting] | none | Обіцяти вже пізно.>Hhuurk... hhuuuurgh... | | [gags]
+ru | pax_partier_talk2_5_m,pax_partier_talk2_5_f | [very drunk] [retching] [vomiting] | none | Обещать уже поздно.>Hhuurk... hhuuuurgh... | | [gags]

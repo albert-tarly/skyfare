@@ -324,6 +324,9 @@ func _station_near(p: Vector3) -> Dictionary:
 	var st := Stations.near(p, DOCK_RANGE)
 	if st.is_empty() or float(car.call("speed_kmh")) > DOCK_MAX_KMH:
 		return {}
+	var goal: Variant = fares.call("target") if fares else null
+	if goal is Vector3 and p.distance_to(goal) < Economy.STOP_STATION_GAP:
+		return {}   # pulling up to a ride stop (an old save's stop next to a pad): don't dock
 	var sp: Vector3 = st.pos
 	if p.y < sp.y - 2.0:
 		return {}
@@ -403,7 +406,11 @@ func _serve(st: Dictionary) -> void:
 				return
 			state.spend(cost, "BANK_FUEL")
 			fuel += units
-			Sfx.play("fs/fuel_pump", -4.0, 1.0, "Effects", 7.0, 2.5)
+			# On the pad as long as the pump takes (a few litres: a moment, an empty tank: ~5 s).
+			var hold := clampf(units / Economy.REFUEL_RATE * Economy.DOCK_REFUEL_SCALE, 1.0, 6.0)
+			if cutscenes:
+				cutscenes.call("dock_hold", hold)
+			Sfx.play("fs/fuel_pump", -4.0, 1.0, "Effects", 7.0, hold)
 			state.advance_minutes(units / Economy.REFUEL_RATE * Economy.GAME_MINUTES_PER_SECOND)
 			state.say(tr("MSG_REFUELED") % [Plural.n(int(units), "WORD_UNITS"), Economy.money(cost)])
 			state.save_game()
@@ -411,8 +418,14 @@ func _serve(st: Dictionary) -> void:
 			_eat(st)
 		Stations.Type.POD:
 			if state.spend(Economy.POD_PRICE, "BANK_POD"):
-				_blink = 1.5
-				sleep_full()
+				# Out to black, the hours pass (the light changes) while it's dark, back in.
+				var rest := func() -> void:
+					_blink = 1.5
+					sleep_full()
+				if cutscenes:
+					cutscenes.call("dock_hold", 3.4, true, rest)
+				else:
+					rest.call()
 
 
 func _on_station(p: Vector3, type: int) -> bool:

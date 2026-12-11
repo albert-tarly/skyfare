@@ -1,15 +1,29 @@
 extends CharacterBody3D
 ## Arcade hover-car: throttle, turn, strafe, climb/descend, boost.
-## Grid turning (default): A/D makes a quick 90° turn, so the car always flies along the street grid.
+## Grid turning (default): A/D makes a quick 45° turn (owner, 2026-12-09: eighth turns for diagonals;
+## two taps = into the cross street), so the car flies along the street grid or diagonally across it.
 ## No gravity, auto-levelling. The visible body tilts for feel; the collider stays level.
 
 signal crashed(strength: float)
 signal scraped(strength: float)      # light contact / sliding along a wall (sparks, no damage)
+signal splashed(strength: float)     # the hull hit the sea (car_fx spray, car_audio splash, self-talk)
+
+const WATER_TOUCH := 0.3             # car centre this high over sea level: the hull is in the water (coast.gd surface -0.6)
+const WATER_DEEPEST := -1.3          # the car's centre never goes deeper than this (all but the roof under)
+const WATER_DRAG := 2.2              # per second: forward / sideways speed lost in the water
+const WATER_POP := 16.0              # m/s: the water throws it back up this fast ...
+const WATER_PUSH := 150.0            # ... pushing this hard (m/s^2)
+var _in_water := false
+var _ground_ignored := false
+## Reels and sound demos press actions from code (_unstick_boost must leave them alone).
+var _input_from_code := Array(OS.get_cmdline_user_args()).any(func(a: String) -> bool:
+	return a.begins_with("--reel") or a.begins_with("--sound-demo") or a == "--autopilot")
 
 const USE_MODELS := Models.ENABLED
 
 @export var grid_turning := true     # false = old free turning (kept for A/B testing)
-@export var turn_sharpness := 9.0    # higher = snappier 90° turns
+@export var turn_sharpness := 9.0    # higher = snappier grid turns
+const TURN_STEP := PI / 4.0          # one A/D tap: an eighth turn
 @export var max_speed := 55.0        # m/s (~200 km/h)
 @export var boost_multiplier := 1.8
 @export var acceleration := 22.0     # m/s^2 towards the target velocity
@@ -82,6 +96,7 @@ func _ready() -> void:
 	_build_visual()
 	fx = CarFx.new()
 	fx.car = self
+	splashed.connect(fx.splash)
 	fx.body = _body
 	add_child(fx)
 	audio = CarAudio.new()
@@ -94,7 +109,9 @@ func _ready() -> void:
 func _physics_process(delta: float) -> void:
 	_update_sway(delta)
 	if scripted:
+		boosting = false   # a cut-in flies the car: no boost (it used to stay on through a pickup)
 		return
+	_unstick_boost()
 	if Input.is_action_just_pressed("reset_car"):
 		reset_car()
 
@@ -122,9 +139,9 @@ func _physics_process(delta: float) -> void:
 	var yaw_step := 0.0
 	if grid_turning:
 		if Input.is_action_just_pressed("yaw_left") and not locked:
-			_target_yaw += PI / 2.0
+			_target_yaw += TURN_STEP
 		if Input.is_action_just_pressed("yaw_right") and not locked:
-			_target_yaw -= PI / 2.0
+			_target_yaw -= TURN_STEP
 		var diff := wrapf(_target_yaw - rotation.y, -PI, PI)
 		yaw_step = diff * (1.0 - exp(-turn_sharpness * delta))
 		_yaw_rate = yaw_step / delta
@@ -152,17 +169,62 @@ func _physics_process(delta: float) -> void:
 	var climb_target := lift * climb_speed * mult * thrust_scale - sink
 	if sink > 0.0:
 		climb_target = minf(climb_target, -sink)   # out of fuel: you can't climb, you sink
-	vertical = move_toward(vertical, climb_target, vertical_acceleration * delta)
+	# The sea: the hull dips in, the water brakes it hard and throws it back out (owner, 2026-12-09:
+	# it used to sit on the ground plane at sea level with the speedometer still showing the dive).
+	var over_sea := global_position.z > World.SEA_Z
+	_ground_off(over_sea)
+	var wet := over_sea and global_position.y < World.SEA_LEVEL + WATER_TOUCH
+	if wet:   # in the water the stick does nothing up or down: the sea decides
+		var drag := exp(-WATER_DRAG * delta)
+		flat *= drag
+		lateral *= drag
+		vertical = move_toward(vertical, WATER_POP, WATER_PUSH * delta)
+		if not _in_water:
+			_in_water = true
+			splashed.emit(maxf(0.0, -velocity.y) + flat.length() * 0.15)
+	else:
+		vertical = move_toward(vertical, climb_target, vertical_acceleration * delta)
+		if _in_water and global_position.y > World.SEA_LEVEL + WATER_TOUCH + 0.6:
+			_in_water = false
 	velocity = flat + right * lateral + Vector3.UP * vertical
 
 	var before := velocity
 	move_and_slide()
 	_check_impacts(before)
 
-	global_position.y = clampf(global_position.y, min_altitude, max_altitude)
+	var lowest := World.SEA_LEVEL + WATER_DEEPEST if over_sea else min_altitude
+	global_position.y = clampf(global_position.y, lowest, max_altitude)
 	if global_position.y >= max_altitude - 0.01 and velocity.y > 0.0:
 		velocity.y = 0.0
+	if global_position.y <= lowest + 0.01 and velocity.y < 0.0:
+		velocity.y = 0.0   # down at the floor: no phantom sinking speed on the speedometer
 	_tilt_body(throttle, strafe, lift, delta)
+
+
+## The boost action can stay "pressed" when Shift was let go while the game didn't get the key-up
+## (a cut-in, a pause menu, another window in front). If no Shift key or pad button is really down,
+## let go of it. Not in scripted runs (reels, sound demos) that press the action from code.
+func _unstick_boost() -> void:
+	if _input_from_code or not Input.is_action_pressed("boost"):
+		return
+	if Input.is_physical_key_pressed(KEY_SHIFT):
+		return
+	for pad in Input.get_connected_joypads():
+		if Input.is_joy_button_pressed(pad, JOY_BUTTON_A):
+			return
+	Input.action_release("boost")
+
+
+## Over the sea the ground plane (main.gd, group "ground", at sea level) must not hold the car up.
+func _ground_off(off: bool) -> void:
+	if off == _ground_ignored:
+		return
+	_ground_ignored = off
+	for g in get_tree().get_nodes_in_group("ground"):
+		if off:
+			add_collision_exception_with(g)
+		else:
+			remove_collision_exception_with(g)
 
 
 func at_ceiling() -> bool:

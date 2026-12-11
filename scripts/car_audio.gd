@@ -45,6 +45,7 @@ func _ready() -> void:
 	_wind = Sfx.loop("fs/wind_gusty", self)
 	car.connect("crashed", _on_crashed)
 	car.connect("scraped", _on_scraped)
+	car.connect("splashed", _on_splashed)
 	_prev_pos = car.global_position
 
 
@@ -162,6 +163,12 @@ func _on_crashed(strength: float) -> void:
 	else:   # hard crash: the full car crash with breaking glass
 		Sfx.play("fs/impact_hard", CRASH_DB, randf_range(0.92, 1.02))
 		Sfx.play("fs/impact_light", CRASH_DB - 4.0, randf_range(0.75, 0.85))
+
+
+## The hull hits the sea: a splash, louder the harder it went in (strength ~ m/s).
+func _on_splashed(strength: float) -> void:
+	var k := clampf(strength / 30.0, 0.0, 1.0)
+	Sfx.play("el/water_splash", lerpf(-14.0, -3.0, k), randf_range(0.95, 1.08) - k * 0.1)
 
 
 func _on_scraped(strength: float) -> void:

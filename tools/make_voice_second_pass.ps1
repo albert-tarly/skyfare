@@ -60,6 +60,7 @@ foreach ($g in $Groups) {
                         "<audio controls preload='none' src='$(Rel $p[1])'></audio></div>")
                 }
             }
+            [void]$rows.Append("<div class='take'><label class='nei'><input type='radio' name='$(Esc $take)' value='neither'> neither</label></div>")   # explicit: a radio can't be unticked
             [void]$rows.Append("<input class='note' data-take='$(Esc $take)' placeholder='what is wrong?'></td>")
             $cells++
         }
@@ -81,7 +82,7 @@ h1 { font-size: 20px; } h2 { font-size: 17px; margin-top: 28px; color: #fc6; } p
 table { border-collapse: collapse; width: 100%; }
 td { border-bottom: 1px solid #333; padding: 8px; vertical-align: top; width: 30%; }
 td.id { width: 10%; } .who { color: #888; font-size: 12px; font-weight: normal; } .cap { margin-bottom: 4px; }
-.take { display: flex; align-items: center; gap: 6px; margin: 2px 0; } .take label { width: 48px; color: #f90; cursor: pointer; }
+.take { display: flex; align-items: center; gap: 6px; margin: 2px 0; } .take label { width: 48px; color: #f90; cursor: pointer; } .take label.nei { width: auto; color: #999; }
 .note { width: 100%; box-sizing: border-box; margin-top: 4px; background: #111; color: #fc6; border: 1px solid #444; padding: 4px; }
 td.picked { background: #17261a; } .take.playing { outline: 2px solid #4af; background: #1d2a3a; }
 audio { flex: 1; height: 30px; min-width: 0; }

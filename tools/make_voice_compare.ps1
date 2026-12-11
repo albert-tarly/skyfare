@@ -4,7 +4,7 @@
 #   powershell -File tools/make_voice_compare.ps1 -New export/voice_ab/partier_drunk_v2 [-Label "drunk v2"]
 #   several trials side by side (one pick among old + each): -New dirA,dirB -Names v3a,v3b
 # Takes shown = those in any trial folder (a decided take is moved/deleted from all of them = "settled").
-param([Parameter(Mandatory = $true)][string[]]$New, [string[]]$Names = @(), [string]$Label = "new", [string]$Filter = "", [string]$Out = "export/voice_compare.html")   # -Out: another page in export/
+param([Parameter(Mandatory = $true)][string[]]$New, [string]$OldName = "old", [string[]]$Names = @(), [string]$Label = "new", [string]$Filter = "", [string]$Out = "export/voice_compare.html")   # -Out: another page in export/
 $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $PSScriptRoot
 $langs = @("en", "uk", "ru")
@@ -40,7 +40,7 @@ foreach ($id in $ids) {
         $nw = Join-Path $newDir "$lang/$id.mp3"
         if (-not @($dirs | Where-Object { Test-Path (Join-Path $_ "$lang/$id.mp3") }).Count) { [void]$rows.Append("<td class='done'>settled</td>"); continue }   # no trial take left = already decided
         [void]$rows.Append("<td><div class='cap'>$(Esc $text)</div>")
-        $cands = @(, @("old", $old))
+        $cands = @(, @($OldName, $old))
         for ($i = 0; $i -lt $dirs.Count; $i++) { $cands += , @($Names[$i], (Join-Path $dirs[$i] "$lang/$id.mp3")) }
         foreach ($p in $cands) {
             if (Test-Path $p[1]) {
@@ -48,6 +48,7 @@ foreach ($id in $ids) {
                     "<audio controls preload='none' src='$(Rel $p[1])'></audio></div>")
             }
         }
+        [void]$rows.Append("<div class='take'><label class='nei'><input type='radio' name='$lang/$id' value='neither'> neither</label></div>")   # an explicit pick: a radio can't be unticked
         [void]$rows.Append("<input class='note' data-take='$lang/$id' placeholder='what is wrong?'></td>")
     }
     [void]$rows.Append("</tr>`n")
@@ -61,7 +62,7 @@ h1 { font-size: 20px; } p { color: #aaa; }
 table { border-collapse: collapse; width: 100%; }
 td { border-bottom: 1px solid #333; padding: 8px; vertical-align: top; width: 30%; }
 td.id { width: 10%; } .who { color: #888; font-size: 12px; } .cap { margin-bottom: 4px; }
-.take { display: flex; align-items: center; gap: 6px; margin: 2px 0; } .take label { width: 48px; color: #f90; cursor: pointer; }
+.take { display: flex; align-items: center; gap: 6px; margin: 2px 0; } .take label { width: 48px; color: #f90; cursor: pointer; } .take label.nei { width: auto; color: #999; }
 .note { width: 100%; box-sizing: border-box; margin-top: 4px; background: #111; color: #fc6; border: 1px solid #444; padding: 4px; }
 td.done { color: #555; font-size: 12px; }
 audio { flex: 1; height: 30px; min-width: 0; }

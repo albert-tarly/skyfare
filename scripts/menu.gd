@@ -2,14 +2,22 @@ extends CanvasLayer
 ## The game's menus (mouse, keyboard and gamepad):
 ## - Title screen (main.gd's menu mode, over the live city): Continue, Careers (3 slots: play /
 ##   delete / new), New career, How to play, Controls, Settings, Quit.
-## - New career, 4 steps: name, look (3D preview), strength + flaw, contract -> starts the game.
+## - New career, 4 steps: mode (career / creative), driver (name + look with a 3D preview), strength + flaw,
+##   contract or creative rules -> starts the game.
 ## - In the game (`state` set): Esc / Start opens the pause menu (game paused): Resume, How to play,
 ##   Controls, Settings, Save & exit to menu, Quit. A finished career shows the end screen.
 ## Starting or leaving a game sets up Career and reloads the scene (main.gd builds the right mode).
 
 const NeedsScript := preload("res://scripts/needs.gd")
+const LOGO_SVG := "res://assets/ui/skyfare_logo.svg"   # also in the export's include_filter (drawn at screen size)
 const LOGO := preload("res://assets/ui/skyfare_logo.svg")
-const LOGO_WIDTH := 560.0                # on screen (the texture is imported at 2x, 1280 px, for sharpness)
+const STUTTER_EVERY := Vector2(14.0, 32.0)   # s between the logo's blinks (random in this range)
+# One blink: (dim, seconds) steps, the tube dropping out on the two ticks of el/neon_buzz (at ~0.06 s
+# and ~0.14 s), then fluttering back while its faint buzz fades
+const STUTTER := [Vector2(0.0, 0.06), Vector2(0.6, 0.05), Vector2(0.1, 0.03), Vector2(0.7, 0.06),
+		Vector2(0.2, 0.1), Vector2(0.35, 0.06), Vector2(0.1, 0.08)]
+const BUZZ_DB := -6.0
+const LOGO_HEIGHT := 112.3               # on screen; the width follows the file (imported at 2x for sharpness)
 
 const ACCENT := Color(1.0, 0.36, 0.74)
 const CYAN := Color(0.35, 0.9, 1.0)
@@ -25,6 +33,9 @@ const NAMES := {
 	"ru": ["Алекс", "Саша", "Кай", "Мира", "Джун", "Лена", "Омар", "Айви", "Таро", "Надя", "Лео",
 		"Рин", "Бо", "Зара", "Юра", "Инес", "Макс", "Нур", "Эли", "Вера"],
 }
+## Who each NAMES entry fits (same order): u = anyone, f = a woman's look, m = a man's.
+const NAME_SEX := ["u", "u", "u", "f", "u", "f", "m", "f", "m", "f", "m", "u", "u", "f", "m", "f", "m", "u", "u", "f"]
+const OUTFIT_CHOICES := 24   # clothes options in the driver step (distinct colour sets per model, plus "as drawn")
 const LANG_NAMES := {"en": "English", "uk": "Українська", "ru": "Русский"}
 
 var state: GameState                 # set in the game; null on the title screen
@@ -41,7 +52,8 @@ var _current := Callable()           # the screen on show (rebuilt when the lang
 var _back := Callable()              # what Esc / B does on this screen
 var _draft := {}                     # the new career being set up
 var _rules_page := 0
-var _preview: Node3D                 # the driver turning in the look step
+var _preview: Node3D                 # the driver turning in the driver step
+var _look_last := ""                 # the look arrow pressed last ("skin-1"), focused again after the rebuild
 var _focus_pref: Control             # the screen's chosen option, focused first
 var _fit_scroll: ScrollContainer
 var _inner_scroll: ScrollContainer   # a screen's own scroll box (the key table), sized to fit in _show
@@ -106,6 +118,30 @@ func _notification(what: int) -> void:
 
 # ---------------------------------------------------------------- frame and helpers
 
+## The logo drawn straight at its on-screen size: the letters are only ~48 px tall there, and shrinking
+## the big imported texture 3.5x smears their thin neon rims. Falls back to that texture if the SVG
+## isn't in the build.
+func _crisp_logo(height: float) -> Texture2D:
+	var src := FileAccess.get_file_as_string(LOGO_SVG)
+	var img := Image.new()
+	if src.is_empty() or img.load_svg_from_string(src, height * 2.0 / LOGO.get_height()) != OK:
+		return LOGO
+	return ImageTexture.create_from_image(img)
+
+
+## One blink of the logo with its buzz, then the next one is timed.
+func _neon_stutter(logo: TextureRect, mat: ShaderMaterial, timer: Timer) -> void:
+	if logo.is_visible_in_tree():
+		Sfx.play("el/neon_buzz", BUZZ_DB, randf_range(0.94, 1.06), "Interface")
+		var tw := logo.create_tween()
+		tw.set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
+		for step: Vector2 in STUTTER:
+			tw.tween_callback(mat.set_shader_parameter.bind("dim", step.x))
+			tw.tween_interval(step.y)
+		tw.tween_callback(mat.set_shader_parameter.bind("dim", 0.0))
+	timer.start(randf_range(STUTTER_EVERY.x, STUTTER_EVERY.y))
+
+
 func _build_frame() -> void:
 	_root = Control.new()
 	_root.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -126,18 +162,25 @@ func _build_frame() -> void:
 	column.add_theme_constant_override("separation", 18)
 	column.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	margin.add_child(column)
-	# Neon logo (assets/ui/skyfare_logo.svg, drawn for the game), breathing and now and then
-	# flickering like a real neon sign (shaders/neon_flicker.gdshader).
+	# Neon logo (assets/ui/skyfare_logo.svg, drawn for the game); now and then it loses contact for a
+	# moment with an electric buzz, like a tired neon sign (shaders/neon_flicker.gdshader, _neon_stutter).
 	var logo := TextureRect.new()
-	logo.texture = LOGO
+	logo.texture = _crisp_logo(LOGO_HEIGHT)
 	logo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	logo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT
-	logo.custom_minimum_size = Vector2(LOGO_WIDTH, LOGO_WIDTH * LOGO.get_height() / LOGO.get_width())
+	logo.custom_minimum_size = Vector2(LOGO_HEIGHT * LOGO.get_width() / LOGO.get_height(), LOGO_HEIGHT)
 	logo.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-	logo.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	logo.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	var flicker := ShaderMaterial.new()
 	flicker.shader = load("res://shaders/neon_flicker.gdshader")
 	logo.material = flicker
+	var blink := Timer.new()
+	blink.one_shot = true
+	blink.process_mode = Node.PROCESS_MODE_ALWAYS     # the pause menu shows the logo too
+	logo.add_child(blink)
+	blink.timeout.connect(_neon_stutter.bind(logo, flicker, blink))
+	blink.autostart = true
+	blink.wait_time = randf_range(STUTTER_EVERY.x, STUTTER_EVERY.y)
 	column.add_child(logo)
 	_logo = logo
 	var panels := HBoxContainer.new()   # the screen's panel, and a side panel some screens use (_side)
@@ -428,7 +471,7 @@ func _start_tutorial(fresh: bool) -> void:
 	var saved := Career.tutorial_summary()
 	if fresh or saved.is_empty() or saved.get("over", false):
 		Career.delete(Career.TUTORIAL_SLOT)
-		Career.pending = {"name": "Driver", "look": randi() % Models.PEOPLE.size()}
+		Career.pending = {"name": "Driver", "look": Passengers.DRIVER_MODELS.pick_random()}
 		Career.look = int(Career.pending.look)
 	else:
 		Career.pending = {}
@@ -479,22 +522,62 @@ func _go() -> void:
 # ---------------------------------------------------------------- new career
 
 func _start_wizard(s: int) -> void:
-	_draft = {"slot": s, "name": _any_name(), "look": randi() % Models.PEOPLE.size(), "mode": "career",
+	_draft = {"slot": s, "name": "", "look": 0, "mode": "career",
 		"rules": Rules.all_on(), "money": Economy.START_MONEY,
 		"strength": NeedsScript.STRENGTHS[0], "flaw": NeedsScript.FLAWS[0]}
+	_roll_character()
+	_look_last = ""
 	_show(_wiz_mode)
 
 
-## A random name in the current language's spelling.
-func _any_name() -> String:
+## A random driver: model, skin, hair (1 in 4 dyed), clothes and a name that fits the look.
+func _roll_character() -> void:
+	var model: int = Passengers.DRIVER_MODELS.pick_random()
+	var hairs: Array = Passengers.HAIR_DEFAULT
+	var hair: int = hairs.pick_random() if randf() < 0.75 else randi_range(6, Models.HAIRS.size() - 1)
+	var outfits := _outfit_choices(model)
+	_draft.look = Models.make_look(model, randi() % Models.SKINS.size(), hair, outfits.pick_random())
+	_draft.name = _any_name(Models.is_female(int(_draft.look)))
+	_draft.name_auto = true
+
+
+## A random name in the current language's spelling that fits a woman's (`female`) or a man's look.
+func _any_name(female := false) -> String:
 	var lang := TranslationServer.get_locale().substr(0, 2)
 	var list: Array = NAMES.get(lang, NAMES["en"])
-	return str(list[randi() % list.size()])
+	var fits: Array = []
+	for i in list.size():
+		if NAME_SEX[i] == "u" or NAME_SEX[i] == ("f" if female else "m"):
+			fits.append(list[i])
+	return str(fits.pick_random())
+
+
+## Whether a NAMES entry (any language) is only for the other sex than `female`.
+func _name_misfits(name_text: String, female: bool) -> bool:
+	for lang: String in NAMES:
+		var i: int = NAMES[lang].find(name_text)
+		if i >= 0:
+			return NAME_SEX[i] == ("m" if female else "f")
+	return false
+
+
+## Outfit seeds for `model` that give different clothes, "as drawn" (0) first.
+func _outfit_choices(model: int) -> Array:
+	var out := [0]
+	var seen := {}
+	var outfit := 1
+	while out.size() < OUTFIT_CHOICES and outfit < 2000:
+		var key := str(Models.outfit_colors(Models.make_look(model, 0, 0, outfit)))
+		if not seen.has(key):
+			seen[key] = true
+			out.append(outfit)
+		outfit += 1
+	return out
 
 
 func _wiz_header(step: int, what: String) -> void:
 	_title(tr("MENU_NEW"))
-	_label(tr("NEW_STEP") % [step, 5] + "  ·  " + what, 22, CYAN)
+	_label(tr("NEW_STEP") % [step, 4] + "  ·  " + what, 22, CYAN)
 	_gap(4)
 
 
@@ -526,68 +609,127 @@ func _wiz_mode() -> void:
 		if b.button_pressed:
 			if _focus_pref == null:
 				_focus_pref = b
-	_wiz_nav(_back, _show.bind(_wiz_name))
-
-
-func _wiz_name() -> void:
-	_back = _show.bind(_wiz_mode)
-	_wiz_header(2, tr("NEW_NAME"))
-	var row := _row()
-	var edit := LineEdit.new()
-	edit.text = str(_draft.name)
-	edit.max_length = 18
-	edit.custom_minimum_size.x = 360.0
-	edit.text_changed.connect(_set_name)
-	edit.text_submitted.connect(_name_submitted)
-	row.add_child(edit)
-	_button(tr("NEW_RANDOM"), _random_name.bind(edit), row)
-	_wiz_nav(_back, _wiz_name_done)
+	_wiz_nav(_back, _show.bind(_wiz_driver))
 
 
 func _set_name(t: String) -> void:
 	_draft.name = t
+	_draft.name_auto = false   # typed: never replaced by a look change
 
 
 func _name_submitted(_t: String) -> void:
-	_wiz_name_done()
+	_wiz_driver_done()
 
 
-func _random_name(edit: LineEdit) -> void:
-	_draft.name = _any_name()
-	edit.text = str(_draft.name)
+## "Random character": a new look, clothes and a name that fits it.
+func _random_character() -> void:
+	_roll_character()
+	_look_last = "random"
+	_show(_wiz_driver)
 
 
-func _wiz_name_done() -> void:
+func _wiz_driver_done() -> void:
 	if str(_draft.name).strip_edges() == "":
-		_draft.name = _any_name()
+		_draft.name = _any_name(Models.is_female(int(_draft.look)))
 	_draft.name = str(_draft.name).strip_edges()
-	_show(_wiz_look)
+	_look_last = ""
+	_show(_wiz_traits)
 
 
-func _wiz_look() -> void:
-	_back = _show.bind(_wiz_name)
-	_wiz_header(3, tr("NEW_LOOK"))
+## Step 2: the driver: name + "Random character" on top, look below (3D preview, model / skin / hair /
+## clothes). Each arrow rebuilds the screen, so the button just pressed gets the focus back (`_look_last`);
+## the name lives in `_draft`.
+func _wiz_driver() -> void:
+	_back = _show.bind(_wiz_mode)
+	_wiz_header(2, tr("NEW_DRIVER"))
+	var top := _row()
+	top.alignment = BoxContainer.ALIGNMENT_CENTER
+	_label(tr("NEW_NAME"), 20, TEXT, top)
+	var edit := LineEdit.new()
+	edit.text = str(_draft.name)
+	edit.max_length = 18
+	edit.custom_minimum_size.x = 220.0
+	edit.text_changed.connect(_set_name)
+	edit.text_submitted.connect(_name_submitted)
+	top.add_child(edit)
+	var dice := _button(tr("NEW_RANDOM"), _random_character, top)
+	if _look_last == "random":
+		_focus_pref = dice
 	var row := _row()
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
-	var count := Models.PEOPLE.size()
-	_button("  <  ", _look_step.bind(-1), row).size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var count := Passengers.DRIVER_MODELS.size()
+	var parts := Models.look_parts(int(_draft.look))
+	_look_arrow("  <  ", "model", -1, row).size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	row.add_child(_look_preview(int(_draft.look)))
-	_button("  >  ", _look_step.bind(1), row).size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	var n := _label(tr("NEW_LOOK_N") % [int(_draft.look) + 1, count], 20, DIM)
+	_look_arrow("  >  ", "model", 1, row).size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var n := _label(tr("NEW_LOOK_N") % [maxi(0, Passengers.DRIVER_MODELS.find(int(parts.model))) + 1, count], 20, DIM)
 	n.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_wiz_nav(_back, _show.bind(_wiz_traits))
+	# Skin tone, hair colour (Models.SKINS / HAIRS; 0 = the model's own) and clothes (Models.OUTFIT_SLOTS).
+	var names := {"skin": "NEW_LOOK_SKIN", "hair": "NEW_LOOK_HAIR", "outfit": "NEW_LOOK_CLOTHES"}
+	for what: String in ["skin", "hair", "outfit"]:
+		var r := _row()
+		r.alignment = BoxContainer.ALIGNMENT_CENTER
+		_label(tr(names[what]), 20, TEXT, r).custom_minimum_size.x = 140
+		_look_arrow(" < ", what, -1, r)
+		var cols: Array = []
+		if what == "outfit":
+			cols = Models.outfit_colors(int(_draft.look))
+		else:
+			var c: Color = (Models.SKINS if what == "skin" else Models.HAIRS)[int(parts[what])]
+			if c.a > 0.0:
+				cols = [c]
+		# One swatch per colour (clothes: top + trousers), always 60 px wide so the arrows never move.
+		var sw := HBoxContainer.new()
+		sw.add_theme_constant_override("separation", 2)
+		sw.custom_minimum_size = Vector2(60, 28)
+		sw.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		for c: Color in (cols if not cols.is_empty() else [Color(0.5, 0.5, 0.5)]):
+			var rect := ColorRect.new()
+			rect.color = c
+			rect.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			sw.add_child(rect)
+		r.add_child(sw)
+		_look_arrow(" > ", what, 1, r)
+		# Always there and as wide as the name on the left, so the arrows never move.
+		_label(tr("NEW_LOOK_OWN") if cols.is_empty() else "", 16, DIM, r).custom_minimum_size.x = 140
+	_wiz_nav(_back, _wiz_driver_done)
 
 
-func _look_step(step: int) -> void:
-	_draft.look = posmod(int(_draft.look) + step, Models.PEOPLE.size())
-	_show(_wiz_look)
+func _look_arrow(text: String, what: String, step: int, parent: Control) -> Button:
+	var b := _button(text, _look_step.bind(what, step), parent)
+	if _look_last == "%s%d" % [what, step]:
+		_focus_pref = b
+	return b
+
+
+## `what`: "model", "skin", "hair" or "outfit"; `step` +-1.
+func _look_step(what: String, step: int) -> void:
+	var p := Models.look_parts(int(_draft.look))
+	match what:
+		"model":
+			var models := Passengers.DRIVER_MODELS   # the owner's picks for the driver (no work overalls)
+			p.model = models[posmod(maxi(0, models.find(int(p.model))) + step, models.size())]
+		"skin":
+			p.skin = posmod(int(p.skin) + step, Models.SKINS.size())
+		"hair":
+			p.hair = posmod(int(p.hair) + step, Models.HAIRS.size())
+		"outfit":
+			var choices := _outfit_choices(int(p.model))
+			p.outfit = choices[posmod(maxi(0, choices.find(int(p.outfit))) + step, choices.size())]
+	_draft.look = Models.make_look(int(p.model), int(p.skin), int(p.hair), int(p.outfit))
+	# A rolled name follows the look's gender; a typed one stays.
+	var female := Models.is_female(int(_draft.look))
+	if _draft.get("name_auto", false) and _name_misfits(str(_draft.name), female):
+		_draft.name = _any_name(female)
+	_look_last = "%s%d" % [what, step]
+	_show(_wiz_driver)
 
 
 ## A little 3D stage of its own (not the city behind the menu) with the driver turning slowly.
 func _look_preview(pick: int) -> SubViewportContainer:
 	var holder := SubViewportContainer.new()
 	holder.stretch = true
-	holder.custom_minimum_size = Vector2(280.0, 380.0)
+	holder.custom_minimum_size = Vector2(260.0, 270.0)
 	var vp := SubViewport.new()
 	vp.own_world_3d = true
 	vp.transparent_bg = true
@@ -621,8 +763,8 @@ func _look_preview(pick: int) -> SubViewportContainer:
 
 
 func _wiz_traits() -> void:
-	_back = _show.bind(_wiz_look)
-	_wiz_header(4, tr("NEW_TRAITS"))
+	_back = _show.bind(_wiz_driver)
+	_wiz_header(3, tr("NEW_TRAITS"))
 	var cols := _row()
 	for kind in ["strength", "flaw"]:
 		var col := VBoxContainer.new()
@@ -659,7 +801,7 @@ func _trait(id: String) -> String:
 
 func _wiz_contract() -> void:
 	_back = _show.bind(_wiz_traits)
-	_wiz_header(5, tr("NEW_CONTRACT"))
+	_wiz_header(4, tr("NEW_CONTRACT"))
 	var s := str(_draft.strength)
 	var f := str(_draft.flaw)
 	_label(tr("NEW_CONTRACT_TEXT") % [str(_draft.name), _trait(s), tr("TRAIT_" + s + "_DESC"),
@@ -690,7 +832,7 @@ var _focus_id := ""                  # the rules screen rebuilds on every click:
 ## Step 5 of a creative career: presets, starting money and every rule.
 func _wiz_rules() -> void:
 	_back = _show.bind(_wiz_traits)
-	_wiz_header(5, tr("NEW_RULES"))
+	_wiz_header(4, tr("NEW_RULES"))
 	_rules_editor(_draft.rules, true)
 	_wiz_nav(_back, _sign, tr("NEW_START"))
 
@@ -840,6 +982,7 @@ const CONTROLS := [
 	["CTRL_FLY", "W / S", "RT / LT"], ["CTRL_TURN", "A / D", "L-stick ← →"], ["CTRL_STRAFE", "Q / E", "R-stick ← →"],
 	["CTRL_UPDOWN", "Space / Ctrl", "R-stick ↑ ↓"], ["CTRL_BOOST", "Shift", "A"], ["CTRL_SONAR", "R", "Y"],
 	["CTRL_PHONE", "Tab", "D-pad ↑"], ["CTRL_ACCEPT", "1 / 2 / 3", "D-pad ← ↓ →"], ["CTRL_MIRROR", "M", "X"],
+	["CTRL_NAVI", "1-4", "D-pad ← ↓ →"], ["CTRL_ROUTE_OFF", "0", "—"],
 	["CTRL_USE", "G", "B"], ["CTRL_SLEEP", "Z", "RB"], ["CTRL_BREATHE", "V", "LB"], ["CTRL_TOW", "T", "L3"],
 	["CTRL_HOME", "H", "R3"], ["CTRL_RESET", "Backspace", "Back"], ["CTRL_SKIP", "Enter", "Start"],
 	["CTRL_MENU", "Esc", "Start"],
@@ -891,6 +1034,18 @@ func _screen_settings() -> void:
 		if b.button_pressed:
 			if _focus_pref == null:
 				_focus_pref = b
+	_gap()
+	_label(tr("SET_SCREEN"), 22, CYAN)
+	var srow := _row()
+	var sgroup := ButtonGroup.new()
+	for full in [true, false]:
+		var b := Button.new()
+		b.text = tr("SET_FULLSCREEN" if full else "SET_WINDOWED")
+		b.toggle_mode = true
+		b.button_group = sgroup
+		b.button_pressed = Career.fullscreen() == full
+		b.pressed.connect(Career.set_fullscreen.bind(full))
+		srow.add_child(b)
 	_gap()
 	_label(tr("SET_SOUND"), 22, CYAN)
 	for key: String in Sfx.VOLUMES:

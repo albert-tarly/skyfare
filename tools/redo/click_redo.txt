@@ -1,0 +1,6 @@
+# Owner's end-clicks review (2026-12-11): takes the generator itself cut off on the last consonant ("needs redoing").
+# Three takes each, breath after (takes the clip), then a soft fade over the very end.
+# langs | ids | tags | langtag | swaps | swaps for take b | after
+en | pax_couple_board_1_b_p2_ff,pax_exec_talk2_5_f,self_dawn_3_f,self_idle_2_f,self_idle_2_m | | | | | [exhales]
+ru | home_door_1_f,home_enter_5_f | | | | | [exhales]
+uk | home_fridge_2_f,home_tv_news_4,pax_shady_talk1_7_f | | | | | [exhales]

@@ -33,6 +33,7 @@ var _hud: CanvasLayer
 var _autopilot := false
 var _autopilot_time := 0.0
 var _autopilot_turned := false
+var _autopilot_second := 0           # frames until the second eighth turn
 var _perf := false
 var _perf_time := 0.0
 var _perf_worst := 0.0
@@ -52,6 +53,7 @@ const MENU_HOUR := 19.2              # ... at dusk, windows and neon coming on
 
 func _ready() -> void:
 	InputSetup.register()
+	Career.apply_window()   # full screen (Settings, F11 / Alt+Enter)
 	Career.check_args()   # test flags skip the menu (and play in a hidden test slot)
 	if Career.reel and not Reel.started:   # `-- --reel`: scripted gameplay reel (reel.gd), outlives scene reloads
 		Reel.started = true
@@ -188,6 +190,8 @@ func _ready() -> void:
 	phone.set("fares", fares)
 	phone.set("car", car)
 	phone.set("mirror", mirror)
+	phone.set("navigator", navigator)
+	phone.set("needs", needs)
 	add_child(phone)
 
 	var cutscenes: Node3D = CutscenesScript.new()
@@ -304,8 +308,13 @@ func _physics_process(delta: float) -> void:
 	var car := get_node("Car") as Node3D
 	var x := car.global_position.x
 	if not _autopilot_turned and _autopilot_time > 3.0 and absf(x - World.street_centre(x)) < 1.5:
-		Input.action_press("yaw_left")
+		Input.action_press("yaw_left")   # an eighth turn ...
 		_autopilot_turned = true
+		_autopilot_second = 2
+	elif _autopilot_second > 0:
+		_autopilot_second -= 1
+		if _autopilot_second == 0:
+			Input.action_press("yaw_left")   # ... and the second one two frames on: into the cross street
 	# Sonar ping every 2 s.
 	if fmod(_autopilot_time, 2.0) < delta:
 		(get_node("Sonar") as Node).call("ping")
@@ -323,6 +332,15 @@ func _process(delta: float) -> void:
 
 
 ## A sound per message level (the HUD shows them: feed lines and banners).
+## F11 or Alt+Enter: full screen <-> window (saved, the same switch as in Settings).
+func _unhandled_key_input(event: InputEvent) -> void:
+	var k := event as InputEventKey
+	if k and k.pressed and not k.echo and (k.physical_keycode == KEY_F11
+			or (k.physical_keycode == KEY_ENTER and k.alt_pressed)):
+		Career.set_fullscreen(not Career.fullscreen())
+		get_viewport().set_input_as_handled()
+
+
 func _message_sound(_text: String, level: String, _id: String) -> void:
 	match level:
 		"feed":
@@ -442,6 +460,7 @@ func _build_ground() -> void:
 	var col := CollisionShape3D.new()
 	col.shape = WorldBoundaryShape3D.new()
 	body.add_child(col)
+	body.add_to_group("ground")   # the taxi ignores it over the sea (car.gd: dips into the water)
 	add_child(body)
 
 

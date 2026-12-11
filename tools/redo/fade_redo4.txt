@@ -1,0 +1,4 @@
+# Owner's fourth fade-review pass (2026-12-11): takes to record again; added to the fade_redo page.
+# langs | ids | tags | langtag | swaps | swaps for b
+ru | pax_exec_talk2_5_f | | |
+uk | pax_couple_board_1_b_p2,pax_exec_rough_1_m,self_cruise_2_m | | |

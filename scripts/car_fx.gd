@@ -60,6 +60,148 @@ func contact(pos: Vector3, normal: Vector3, velocity: Vector3, strength: float, 
 		_blood_decal(passenger, LAYER_PASSENGER, Vector3(-0.03, 0.0, 0.0))
 
 
+## The hull hits the sea (Car.splashed, strength ~ m/s): three layers, like a real splash:
+## a crown of fast streaking droplets thrown up around the hull that falls back, a puff of soft spray
+## mist that swells and drifts, and a white foam ring spreading on the water. Kept close to the car (owner,
+## 2026-12-11: the first version threw spray ~16 m up and filled the whole screen).
+func splash(strength: float) -> void:
+	var k := clampf(strength / 22.0, 0.45, 1.0)
+	var at := Vector3(car.global_position.x, World.SEA_LEVEL - 0.5, car.global_position.z)
+	var world := car.get_parent()
+	# 1. The crown: thin droplets stretched along their flight (align_y), lit and glossy so they catch
+	#    the sky, thrown out of a ring round the hull.
+	var drops := CPUParticles3D.new()
+	drops.one_shot = true
+	drops.explosiveness = 0.92
+	drops.amount = int(lerpf(140.0, 320.0, k))
+	drops.lifetime = 0.9
+	var streak := BoxMesh.new()
+	streak.size = Vector3(0.035, 0.22, 0.035)
+	streak.material = _splash_mat("drop")
+	drops.mesh = streak
+	drops.particle_flag_align_y = true
+	drops.emission_shape = CPUParticles3D.EMISSION_SHAPE_RING
+	drops.emission_ring_axis = Vector3.UP
+	drops.emission_ring_radius = 3.4   # just outside the hull (2.4 x 4.8): nothing inside the cab
+	drops.emission_ring_inner_radius = 2.7
+	drops.emission_ring_height = 0.2
+	drops.direction = Vector3.UP
+	drops.spread = 22.0
+	drops.initial_velocity_min = 2.0 + 1.5 * k
+	drops.initial_velocity_max = 3.5 + 3.0 * k   # ~1-2 m high
+	drops.radial_accel_min = 0.5
+	drops.radial_accel_max = 1.5 + 1.5 * k
+	drops.gravity = Vector3(0, -9.8, 0)
+	drops.damping_min = 0.2
+	drops.damping_max = 0.8
+	drops.scale_amount_min = 0.6
+	drops.scale_amount_max = 1.2
+	var dramp := Gradient.new()
+	dramp.set_color(0, Color(0.92, 0.97, 1.0, 0.9))
+	dramp.set_color(1, Color(0.85, 0.93, 1.0, 0.0))
+	dramp.add_point(0.75, Color(0.9, 0.96, 1.0, 0.75))
+	drops.color_ramp = dramp
+	_one_shot(drops, world, at + Vector3.UP * 0.4)
+	# 2. Spray mist: soft round puffs that swell and fade, drifting up and back.
+	var mist := CPUParticles3D.new()
+	mist.one_shot = true
+	mist.explosiveness = 0.8
+	mist.amount = int(lerpf(10.0, 20.0, k))
+	mist.lifetime = 1.4
+	var puff := QuadMesh.new()
+	puff.size = Vector2(1.4, 1.4)
+	puff.material = _splash_mat("mist")
+	mist.mesh = puff
+	mist.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
+	mist.emission_sphere_radius = 2.0
+	mist.direction = Vector3.UP
+	mist.spread = 60.0
+	mist.initial_velocity_min = 0.4
+	mist.initial_velocity_max = 1.0 + 0.8 * k
+	mist.gravity = Vector3(0, -1.0, 0)
+	mist.damping_min = 1.0
+	mist.damping_max = 2.0
+	var grow := Curve.new()
+	grow.add_point(Vector2(0.0, 0.4))
+	grow.add_point(Vector2(1.0, 1.2 + 0.4 * k))
+	mist.scale_amount_curve = grow
+	var mramp := Gradient.new()
+	mramp.set_color(0, Color(1, 1, 1, 0.45))
+	mramp.set_color(1, Color(0.9, 0.93, 0.97, 0.0))
+	mist.color_ramp = mramp
+	_one_shot(mist, world, at + Vector3.UP * 0.3)
+	# 3. A foam ring on the water, spreading out and thinning.
+	var ring := MeshInstance3D.new()
+	var plane := PlaneMesh.new()
+	plane.size = Vector2(1, 1)
+	plane.material = _splash_mat("ring")
+	ring.mesh = plane
+	ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	world.add_child(ring)
+	ring.global_position = Vector3(at.x, World.SEA_LEVEL - 0.45, at.z)
+	ring.scale = Vector3.ONE * 3.0
+	ring.transparency = 0.0
+	var tw := ring.create_tween().set_parallel()
+	tw.tween_property(ring, "scale", Vector3.ONE * (5.0 + 2.0 * k), 1.8).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
+	tw.tween_property(ring, "transparency", 1.0, 1.8).set_ease(Tween.EASE_IN)
+	tw.chain().tween_callback(ring.queue_free)
+
+
+func _one_shot(p: CPUParticles3D, parent: Node, pos: Vector3) -> void:
+	parent.add_child(p)
+	p.global_position = pos
+	p.emitting = true
+	p.finished.connect(p.queue_free)
+
+
+## Splash materials, made once: "drop" glossy water, "mist" soft billboard puff, "ring" foam ring.
+static func _splash_mat(kind: String) -> Material:
+	var key := "splash_" + kind
+	if _mats.has(key):
+		return _mats[key]
+	var m := StandardMaterial3D.new()
+	m.vertex_color_use_as_albedo = true
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	match kind:
+		"drop":
+			m.roughness = 0.08
+			m.metallic_specular = 1.0
+			m.rim_enabled = true
+			m.rim = 0.6
+			m.emission_enabled = true   # a little glow so the spray reads against the dark sea too
+			m.emission = Color(0.75, 0.82, 0.9)
+			m.emission_energy_multiplier = 0.45
+		"mist", "ring":
+			var g := Gradient.new()
+			if kind == "mist":   # soft round puff, densest in the middle
+				g.set_color(0, Color(1, 1, 1, 1))
+				g.set_color(1, Color(1, 1, 1, 0))
+				g.add_point(0.45, Color(1, 1, 1, 0.45))
+			else:                # a band of foam: clear inside, white band, fading out
+				g.set_color(0, Color(1, 1, 1, 0))
+				g.set_color(1, Color(1, 1, 1, 0))
+				g.add_point(0.62, Color(1, 1, 1, 0.15))
+				g.add_point(0.8, Color(0.95, 0.97, 1.0, 0.85))
+				g.add_point(0.9, Color(1, 1, 1, 0.3))
+			var tex := GradientTexture2D.new()
+			tex.gradient = g
+			tex.fill = GradientTexture2D.FILL_RADIAL
+			tex.fill_from = Vector2(0.5, 0.5)
+			tex.fill_to = Vector2(1.0, 0.5)
+			tex.width = 128
+			tex.height = 128
+			m.albedo_texture = tex
+			m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED if kind == "ring" else BaseMaterial3D.SHADING_MODE_PER_PIXEL
+			m.roughness = 1.0
+			if kind == "mist":
+				m.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+				m.albedo_color = Color(0.92, 0.94, 0.97)
+			else:
+				m.albedo_color = Color(0.9, 0.93, 0.96)
+	_mats[key] = m
+	return m
+
+
 ## A burst of sparks that falls with gravity (also used by the crash scene).
 func sparks(pos: Vector3, dir: Vector3, amount: int) -> void:
 	var p := CPUParticles3D.new()

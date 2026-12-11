@@ -1,0 +1,23 @@
+# Owner's review of the same-sex couple + partner takes (2026-12-10). The ru elder "И все — на такси" pause was cut
+# by tools/cut_pause.py instead (all four ru pax_elder_talk2_6 takes).
+# langs | ids | tags | langtag | swaps | swaps for b
+en | pax_couple_board_1_b_p2_mm | | | You tell>YOU tell | You tell>*You* tell
+ru | pax_couple_good_1_b_p2_mm | | | не слушали>НЕ СЛУШАЛИ | не слушали>не... слушали
+uk | pax_couple_good_1_b_p2_ff,pax_couple_good_1_b_p2_mm | | | не слухали>НЕ СЛУХАЛИ | не слухали>не... слухали
+ru | pax_couple_talk2_6_ff | | | ни на чьей>НИ НА ЧЬЕЙ | ни на чьей>ни-на-чье+й
+uk | pax_couple_talk2_6_ff | | | чиєму>чиє+му | чиєму>чиЄЄму
+uk | pax_couple_bad_1_p2_mm | | | ненавидить>нена+видить | ненавидить>ненААвидить
+uk | pax_couple_bad_2_ff | | | Чайових>Чайови+х | Чайових>ЧайовИИх
+uk | pax_couple_rough_1_b_ff | | | Я замовила>Я ЗАМОВИЛА | Я замовила>Я... замовила
+uk | pax_couple_rough_2_b_p2_ff,pax_couple_rough_2_b_p2_mm | [startled] [sarcastic] [hurt] | | себе>сэбэ;тримай>трымай | себе>сэбэ;тримай>трЫмай
+ru | pax_couple_board_3_a_ff,pax_couple_talk1_2_ff | [tired] [defensive] [quiet] | |
+en | pax_worker_board_4_f | [exhausted] [flat] [deadpan] [quiet] [soft-spoken] | |
+uk | pax_exec_bad_3_m,pax_exec_bad_3_same_f | [angry] [threatening] [aggressive] | |
+en,ru | pax_partier_good_3_same_f | [extremely drunk] [slurring heavily] [wobbly] | |
+uk | pax_partier_good_3_same_f | [extremely drunk] [slurring heavily] [wobbly] | | Вона порегоче.>Вона порегоче. [laughs drunkenly] | Вона порегоче.>Вона порегоче... [giggles]
+uk | pax_partier_good_3_f | | | хлопцеві>хлопце+ві | хлопцеві>хлоп-цеві
+# Owner's picks (2026-12-10), copied into assets: en board_1_b_p2_mm b, partier_good_3_same_f b; ru board_3_a_ff a,
+# good_1_b_p2_mm a, talk1_2_ff b, talk2_6_ff a, partier_good_3_same_f b; uk bad_1_p2_mm a, bad_2_ff a, good_1_b_p2_ff a,
+# good_1_b_p2_mm a, rough_1_b_ff b, rough_2_b_p2_ff b, rough_2_b_p2_mm b, talk2_6_ff a, exec_bad_3_m a,
+# exec_bad_3_same_f a, partier_good_3_f b, partier_good_3_same_f a. Still open: en worker_board_4_f (overdrive),
+# ru/uk partier_good_3_same_f: the [hiccups] tag came out as "ahh" (tools/redo/couples2.txt).

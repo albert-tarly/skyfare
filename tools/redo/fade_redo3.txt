@@ -1,0 +1,5 @@
+# Owner's third fade-review pass (2026-12-11): takes to record again; added to the fade_redo page.
+# langs | ids | tags | langtag | swaps | swaps for b
+ru | pax_tourist_talk2_3_f,pax_exec_talk2_1_m,pax_streamer_talk2_2_d_f,pax_partier_talk1_4_d_f,pax_couple_talk1_3_p2 | | |
+en | pax_vip_rough_2_f | | |
+uk | pax_exec_talk2_5_f | | |

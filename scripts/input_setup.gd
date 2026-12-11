@@ -29,6 +29,7 @@ const KEYS := {
 	"pick_2": [KEY_2],
 	"pick_3": [KEY_3],
 	"pick_4": [KEY_4],
+	"route_cancel": [KEY_0],   # any route of our own off (Navi, H home), phone open or not
 	"confirm": [KEY_ENTER, KEY_KP_ENTER],
 	"pause": [KEY_ESCAPE],
 }

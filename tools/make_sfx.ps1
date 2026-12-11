@@ -7,7 +7,8 @@
 # Commercial use of the output needs a paid ElevenLabs plan (see LICENSES.md).
 param(
     [string[]]$Only = @(),
-    [switch]$Force
+    [switch]$Force,
+    [string]$OutDir = ""          # trials: another folder (e.g. export/voice_ab/retch_a), assets untouched
 )
 $ErrorActionPreference = "Stop"
 $Only = @($Only | ForEach-Object { $_ -split "," } | Where-Object { $_ })
@@ -19,6 +20,13 @@ if (-not $key) { throw "Set ELEVENLABS_API_KEY first (see make_voices.ps1)." }
 
 # id = prompt, seconds (0.5-30), influence (0..1: how literally the prompt is followed).
 $effects = [ordered]@{
+    # The title logo loses contact for a moment (menu.gd _neon_stutter, blink timed to the two ticks).
+    # Owner's pick "tick_b" from tools/sfx_trials/neon_buzz.txt (2026-12-10), raised +9 dB with ffmpeg after.
+    "neon_buzz"       = @{ prompt = "A neon tube flickering: three quick soft electrical ticks and a faint buzz cutting in and out. Subtle, recorded from a few metres away, no music."
+                           seconds = 1.2; influence = 0.8 }
+    # The taxi's hull smacks into the sea and bounces out (car_audio.gd, Car.splashed).
+    "water_splash"    = @{ prompt = "A small car-sized object slapping hard into calm sea water at speed: one big heavy splash with spray, then water droplets raining back down for a moment. Outdoors, close, no music, no voices, no engine."
+                           seconds = 1.6; influence = 0.6 }
     # The driver's room (home.gd): the sliding door to the garage stairs and the walk out to it.
     "home_door_open"  = @{ prompt = "A sci-fi apartment sliding door opening: a short pneumatic hiss and a smooth metal door gliding sideways on its rail, ending with a soft clunk. Indoors, close, dry, no music, no voices."
                            seconds = 1.3; influence = 0.6 }
@@ -38,9 +46,15 @@ $effects = [ordered]@{
                       seconds = 1.2; influence = 0.8 }
     "breath_out_f" = @{ prompt = "A single natural human exhale: a woman breathes out through her mouth, a soft relieved deep breath out, realistic, it starts softly from silence, swells, then fades out. Only the exhale. Close microphone, dry, no music, no background noise."
                       seconds = 1.2; influence = 0.8 }
+    # Trial (2026-12-11): the drunk Partier retching before "It's too late for promises" (uk/ru takes,
+    # where v3's [retching] tag made no sound). Spliced in front of the voice line, kept in export/voice_ab/retch_*.
+    "retch_m" = @{ prompt = "A drunk man suddenly retching and gagging twice, a wet heaving vomiting sound, realistic, close microphone inside a small car, dry, no music, no words."
+                   seconds = 1.6; influence = 0.7 }
+    "retch_f" = @{ prompt = "A drunk woman suddenly retching and gagging twice, a wet heaving vomiting sound, realistic, close microphone inside a small car, dry, no music, no words."
+                   seconds = 1.6; influence = 0.7 }
 }
 
-$dir = Join-Path $root "assets/audio/el"
+$dir = if ($OutDir) { Join-Path $root $OutDir } else { Join-Path $root "assets/audio/el" }
 New-Item -ItemType Directory -Force $dir | Out-Null
 $made = 0
 foreach ($id in $effects.Keys) {

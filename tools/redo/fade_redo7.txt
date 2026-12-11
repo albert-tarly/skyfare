@@ -1,0 +1,6 @@
+# Owner's fade review round 7 (2026-12-11): new takes (REDO with no "70ms"); en self_storm_4_f for its intonation.
+# Breath after, then a soft fade over the very end.
+# langs | ids | tags | langtag | swaps | swaps for take b | after
+uk | home_bed_2_m | | | | | [exhales]
+ru | self_storm_1_m,self_beach_1_f | | | | | [exhales]
+en | self_storm_4_f | | | | | [exhales]

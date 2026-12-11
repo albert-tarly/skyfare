@@ -167,14 +167,13 @@ func _process(delta: float) -> void:
 				_say("600 floors of smog.\nOne flying taxi.", 1.6)
 			if at.call(2.4):
 				m.call("_start_wizard", 0)
-			if at.call(3.2) or at.call(3.9):
-				var b := _button(tr("NEW_RANDOM"))
+				m.call("_show", Callable(m, "_wiz_driver"))
+			if at.call(3.2) or at.call(3.9) or at.call(4.6):
+				var b := _button(tr("NEW_RANDOM"))   # "Random character"
 				if b:
 					b.pressed.emit()
-			if at.call(4.6):
-				m.call("_wiz_name_done")
 			if at.call(5.3) or at.call(5.9):
-				m.call("_look_step", 1)
+				m.call("_look_step", "outfit", 1)
 			if at.call(6.6):
 				m.call("_show", Callable(m, "_wiz_traits"))
 			if at.call(7.2):
@@ -411,7 +410,7 @@ func _physics_process(delta: float) -> void:
 	var max_speed: float = car.get("max_speed")
 	var braking: float = car.get("braking")
 
-	# Face the leg's direction (grid turns: one tap = 90°).
+	# Face the leg's direction (grid turns: one tap = 45°, it taps again until it faces it).
 	var want := atan2(-dir.x, -dir.z)
 	var diff := wrapf(want - float(car.get("_target_yaw")), -PI, PI)
 	if absf(diff) > 0.5 and not Input.is_action_pressed("yaw_left") and not Input.is_action_pressed("yaw_right"):

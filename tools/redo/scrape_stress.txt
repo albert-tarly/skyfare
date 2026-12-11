@@ -1,0 +1,4 @@
+# Owner (2026-12-11): uk self_scrape_1_f stresses "вирахують" wrong; the stress is on the first syllable: ВИрахують.
+# a = capital stressed vowel, b = capitals for the whole syllable. Breath after, then a soft fade.
+# langs | ids | tags | langtag | swaps | swaps for take b | after
+uk | self_scrape_1_f | | | вирахують>вИрахують | вирахують>ВИрахують | [exhales]

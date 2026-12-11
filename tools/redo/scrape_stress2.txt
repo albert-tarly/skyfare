@@ -1,0 +1,6 @@
+# Owner (2026-12-11): all of scrape_stress still stressed it wrong; must be вИрахують. Variants per folder:
+# name | swap | model
+acute | вирахують>ви+рахують |
+acute_v2 | вирахують>ви+рахують | eleven_multilingual_v2
+long | вирахують>вии-рахують |
+v2 | вирахують>вИрахують | eleven_multilingual_v2

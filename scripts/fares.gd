@@ -37,6 +37,7 @@ var patience := 100.0
 var wait_left := 0.0
 var offer_timer := 0.0
 var offers_enabled := true          # the tutorial holds offers back until the ride lesson
+var keys_taken := false             # the phone's bank app uses 1/2 (debt payments): no offers accepted
 var paid_rides := 0                 # rides delivered and paid for (the tutorial waits for one)
 
 var needs: Node                     # rage/traits affect patience; rides affect rage
@@ -55,6 +56,7 @@ var _test := false
 var _test_timer := 0.0
 var _test_ride := 3.0                    # seconds "on board" in the test (--test-talk: long enough to talk)
 var _only_type := ""                     # --pax=<TYPE>
+var _only_couple := ""                   # --couple=mf|mm|ff
 
 
 func _ready() -> void:
@@ -63,6 +65,8 @@ func _ready() -> void:
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--pax="):
 			_only_type = a.get_slice("=", 1).to_upper()
+		if a.begins_with("--couple="):
+			_only_couple = a.get_slice("=", 1)
 		if a == "--test-talk":
 			_test_ride = Economy.PAX_TALK_AFTER + 30.0
 	if "--test-suburb" in OS.get_cmdline_user_args():
@@ -98,7 +102,7 @@ func _physics_process(delta: float) -> void:
 	elif stage == Stage.NONE and (offers.is_empty() or offer_timer <= 0.0):
 		_make_offers()
 	for i in 3:
-		if Input.is_action_just_pressed("fare_%d" % (i + 1)):
+		if Input.is_action_just_pressed("fare_%d" % (i + 1)) and not keys_taken:
 			accept(i)
 	if _test:
 		_run_test(delta)
@@ -206,13 +210,31 @@ func _make_offer() -> Dictionary:
 	# Who rides: a passenger type (Passengers), their gender and look.
 	var crown := World.layer_at(a) == "Crown" or World.layer_at(b) == "Crown"
 	var type := _only_type if Passengers.TYPES.has(_only_type) else Passengers.pick(_rng, crown, state.hour())
-	var female := _rng.randf() < 0.5 and type != "COUPLE"   # the couple: the man is the passenger, she is P2
+	var female := _rng.randf() < 0.5 and type != "COUPLE"   # the couple: P1 is the passenger, P2 the second
+	# Couples: a man and a woman, two men or two women (Economy.PAX_COUPLE_MM / _FF).
+	var couple := ""
+	if type == "COUPLE":
+		var r := _rng.randf()
+		couple = "mm" if r < Economy.PAX_COUPLE_MM else ("ff" if r < Economy.PAX_COUPLE_MM + Economy.PAX_COUPLE_FF else "mf")
+		if _only_couple in ["mf", "mm", "ff"]:
+			couple = _only_couple
 	var shirt := Color.from_hsv(_rng.randf(), 0.65, 0.85)
-	var look := Passengers.look(_rng, type, female)
+	var look := Passengers.look(_rng, type, couple == "ff" or female)
 	Models.shirt_looks[shirt.to_html()] = look
-	var look2 := Passengers.look(_rng, type, true) if type == "COUPLE" else -1
+	var look2 := -1
+	if type == "COUPLE":
+		var f2 := couple != "mm"
+		look2 = Passengers.look(_rng, type, f2)
+		for i in 4:   # two different people, if the type has more than one model
+			if Models.look_parts(look2).model != Models.look_parts(look).model:
+				break
+			look2 = Passengers.look(_rng, type, f2)
 	# Who's calling (Hailr shows their name, and their photo once they're on board): either of a couple.
-	var caller_f := _rng.randf() < 0.5 if type == "COUPLE" else female
+	var caller_f := female
+	var caller2 := false
+	if type == "COUPLE":
+		caller2 = _rng.randf() < 0.5
+		caller_f = (couple != "mm") if caller2 else (couple == "ff")
 	var drain := 1.0
 	match type:
 		"EXEC":
@@ -234,10 +256,11 @@ func _make_offer() -> Dictionary:
 		"passenger_rating": snappedf(_rng.randf_range(3.6, 5.0), 0.1),
 		"shirt": shirt,
 		"skin": Color.from_hsv(_rng.randf_range(0.03, 0.1), _rng.randf_range(0.25, 0.6), _rng.randf_range(0.35, 0.95)),
-		"type": type, "female": female,
+		"type": type, "female": female, "couple": couple,
+		"partner_same": type != "COUPLE" and _rng.randf() < Economy.PAX_SAME_PARTNER,
 		"look2": look2,
 		"name": Passengers.random_name(_rng, caller_f),
-		"caller_look": look2 if type == "COUPLE" and caller_f else look,
+		"caller_look": look2 if caller2 else look,
 		# during the ride
 		"t": 0.0, "flown": 0.0, "bumps": 0, "hard": 0, "talked": false, "rough_t": -100.0,
 		"sick": false, "reroute": type == "PARTIER" and _rng.randf() < Economy.PAX_PARTIER_REROUTE,
@@ -267,8 +290,15 @@ func _find_stop(origin: Vector3, min_blocks: int, max_blocks: int) -> Dictionary
 		# Roof stops hover just above the roof, wall stops a few metres from the wall.
 		if stop.is_empty() or not _is_clear(stop.pos, 2.0 if stop.kind == "roof" else 4.0):
 			continue
+		if _near_station(stop.pos) or _near_station(stop.approach):
+			continue   # slowing down there would land the taxi on the station's pad instead
 		return stop
 	return {}
+
+
+## A station's pad (fuel / food / pods) close enough that pulling up here would dock at it.
+func _near_station(p: Vector3) -> bool:
+	return not Stations.near(p, Economy.STOP_STATION_GAP).is_empty()
 
 
 ## A house in the suburbs `min_blocks`..`max_blocks` from `origin` (grid distance), or {}.
@@ -406,9 +436,11 @@ func _arrived(point: Vector3) -> bool:
 
 ## Arrived at the pickup (`boarding`) or the drop-off: the stairs cut-in, then the ride goes on.
 func _stairs_scene(boarding: bool) -> void:
-	if not boarding:   # they say goodbye while they get off
+	if not boarding:   # they finish what they were saying, a beat, the goodbye, then they get off
 		fare.settle = _settle()
-		_say_part("GOOD" if fare.settle.good else "BAD", "bye", true)
+		_say_part("GOOD" if fare.settle.good else "BAD", "bye", false, Economy.PAX_BYE_PAUSE)
+		if cutscenes:
+			cutscenes.set("stay_aboard", func() -> bool: return talk != null and talk.busy())
 	else:
 		car.set("passenger2_look", int(fare.look2))   # the couple: both use the stairs
 		fare.greeted = false   # the hello waits until they sit down in the cab (Cutscenes.seated)
@@ -574,14 +606,22 @@ func _ptr(key: String) -> String:
 
 
 ## Plays one beat of the passenger's `part` (BOARD, TALK1, ROUGH...) as `what` (RideTalk.kind).
-func _say_part(part: String, what: String, interrupt := false) -> void:
+func _say_part(part: String, what: String, interrupt := false, after := -1.0) -> void:
 	if not talk or fare.is_empty():
 		return
 	var all := Passengers.beats(str(fare.type), part)
 	if all.is_empty():
 		return
 	var keys: Array = all[_rng.randi() % all.size()]
-	talk.play(Passengers.lines(keys, bool(fare.female), Models.is_female(Career.look)), what, interrupt)
+	talk.play(Passengers.lines(keys, bool(fare.female), Models.is_female(Career.look), _couple(),
+		bool(fare.get("partner_same", false))), what, interrupt, after)
+
+
+## The couple's pair ("mf" for everyone else and for rides saved before same-sex couples).
+func _couple() -> String:
+	var c := str(fare.get("couple", ""))
+	return c if c != "" else "mf"
+
 
 
 ## On board, every flying frame: the conversation and the type's events.
@@ -590,7 +630,7 @@ func _ride_events(delta: float) -> void:
 	var v: Vector3 = car.velocity
 	fare.flown = float(fare.flown) + (absf(v.x) + absf(v.z) + absf(v.y) * 0.5) * delta
 	var t: float = fare.t
-	if not fare.talked and t >= Economy.PAX_TALK_AFTER and talk and not talk.busy():
+	if not fare.talked and t >= Economy.PAX_TALK_AFTER and talk and not talk.busy() and not talk.quiet():
 		fare.talked = true
 		_say_part("TALK1" if _rng.randf() < 0.5 else "TALK2", "talk")
 	var kmh := float(car.call("speed_kmh"))

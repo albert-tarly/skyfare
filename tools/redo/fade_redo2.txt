@@ -1,0 +1,7 @@
+# Owner's second fade-review pass (2026-12-11): more takes to record again; added to the fade_redo page.
+# langs | ids | tags | langtag | swaps | swaps for b
+uk | pax_streamer_talk1_3_f,pax_android_board_2_f,self_smog_in_5_m,self_near_crash_2_m,driver_rage_6_m,pax_tourist_talk1_6_d_m,pax_vip_bad_1_f,self_smog_in_3_f,pax_streamer_talk2_4_d_f,self_water_1_m,pax_elder_rough_2_m,self_tip_good_2_m,pax_exec_talk1_4_d_m,self_hungry_1_m | | |
+ru | cop_nap_f,pax_streamer_board_3_f,self_near_crash_2_f,home_tea_1_m,pax_exec_talk1_4_d_m,self_beach_2_m,self_smog_in_5_f,pax_tourist_rough_2_f,pax_tourist_talk2_4_d_f,pax_tourist_talk2_4_d_m | | |
+en | pax_elder_talk1_4_d_f,self_smog_out_1_f,self_tip_none_2_f,self_cruise_3_f,pax_android_talk1_4_d_f,pax_elder_good_1_f,pax_tourist_talk2_2_d_f | | |
+uk | pax_exec_talk1_5_m | [angry] [frustrated] [brisk] [impatient] | |
+# ru pax_exec_talk1_3_m: no new take; fade_redo_a holds the old take with the pause before the last sentence cut to 30% (tools/cut_pause.py --index 9 --keep 0.3)

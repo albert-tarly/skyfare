@@ -12,6 +12,7 @@ const GOOD := Color(0.42, 0.93, 0.56)
 const WARN := Color(1.0, 0.6, 0.18)
 const DANGER := Color(1.0, 0.3, 0.25)
 const JOB := Color(1.0, 0.82, 0.2)
+const NOTICE := Color(1.0, 0.92, 0.55)   # centre notices (what just happened: slept, refuelled, paid...)
 const POLICE_BLUE := Color(0.3, 0.48, 1.0)
 const BG := Color(0.03, 0.04, 0.07, 0.72)
 const EMPTY_SEG := Color(1.0, 1.0, 1.0, 0.14)
@@ -166,6 +167,9 @@ class Meter extends Control:
 ## (noodle bowl with chopsticks), "rage" (flame). Dim when fine, orange / red (pulsing) when not.
 class NeedGauge extends Control:
 	const ICON := 26.0
+	const LABEL_H := 18.0              # the need's name above it (owner, 2026-12-10), from the icon's left edge
+	const LABEL_SIZE := 14
+	const NAMES := {"fatigue": "HUD_FATIGUE", "hunger": "HUD_HUNGER", "rage": "HUD_RAGE"}
 	var kind := "fatigue"
 	var value := 0.0
 	var level := 0
@@ -173,7 +177,7 @@ class NeedGauge extends Control:
 
 	func _init(what: String, w := 124.0) -> void:
 		kind = what
-		custom_minimum_size = Vector2(w, ICON)
+		custom_minimum_size = Vector2(w, LABEL_H + ICON)
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
 		size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		_shapes = _icon(what)
@@ -194,6 +198,12 @@ class NeedGauge extends Control:
 	func _draw() -> void:
 		var c := Color(HudKit.INFO, 0.75) if level == 0 else HudKit.level_color(level)
 		var fill := HudKit.INFO if level == 0 else HudKit.level_color(level)
+		var font := get_theme_default_font()
+		var at := Vector2(0, LABEL_H - 4.0)
+		var name_text := tr(str(NAMES.get(kind, kind)))
+		draw_string_outline(font, at, name_text, HORIZONTAL_ALIGNMENT_LEFT, -1, LABEL_SIZE, 4, Color(0, 0, 0, 0.8))
+		draw_string(font, at, name_text, HORIZONTAL_ALIGNMENT_LEFT, -1, LABEL_SIZE, Color(HudKit.INFO, 0.75))
+		draw_set_transform(Vector2(0, LABEL_H))
 		# Icon, with a dark outline so it reads over a bright sky.
 		for poly in _shapes:
 			var pts := PackedVector2Array()
@@ -205,7 +215,8 @@ class NeedGauge extends Control:
 			draw_colored_polygon(pts, c)
 		# Bar: the same segments as fuel, patience and the bust meter.
 		var x0 := ICON + 8.0
-		HudKit.draw_segments(self, Rect2(x0, (size.y - HudKit.BAR_H) / 2.0, size.x - x0, HudKit.BAR_H), value, fill)
+		HudKit.draw_segments(self, Rect2(x0, (ICON - HudKit.BAR_H) / 2.0, size.x - x0, HudKit.BAR_H), value, fill)
+		draw_set_transform(Vector2.ZERO)
 
 	static func _icon(what: String) -> Array[PackedVector2Array]:
 		var out: Array[PackedVector2Array] = []

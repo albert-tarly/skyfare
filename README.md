@@ -43,7 +43,9 @@ Look after yourself and the car:
 - Passengers come out of a doorway with a sliding door (building stops), ride the taxi's electric stairs and sit down in the cab, in a short cut-in scene (Enter skips it).
 The game opens on a title menu over the live city: Continue, Careers (3 save slots: play, delete,
 start a new one), How to play (with the Tutorial on top), Controls, Settings (language, sound volumes), Quit. A new career takes
-five steps: game mode (Career or Creative), the driver's name, look (from the character models), one
+four steps: game mode (Career or Creative), the driver (name and look on one screen: character model,
+skin tone, hair colour incl. dyed pink/blue/green..., clothes colours; "Random character" rolls all of
+it with a name that fits), one
 strength and one flaw, and the Hailr contract (Career) or the rules (Creative: presets, starting money
 and 12 switches: fuel, hunger, fatigue, rage, lease, Crown toll, getting fired, retirement goal,
 police, traffic, damage, passenger patience). In the game, Esc (gamepad Start) pauses: Resume,
@@ -58,13 +60,17 @@ car is: quit out in the city and you carry on from that spot.
 | Action | Keyboard | Gamepad |
 |---|---|---|
 | Throttle / brake | W / S (or arrows) | Right / left trigger |
-| Turn 90° | A / D | Left stick |
+| Turn 45° (tap twice for a 90° turn into the cross street) | A / D | Left stick |
 | Strafe | Q / E | Right stick X |
 | Climb / descend | Space / Ctrl | Right stick Y |
 | Boost | Shift | A |
 | Sonar ping | R | Y |
-| Phone (ride offers) | Tab | D-pad up |
+| Phone (ride offers -> bank -> Navi -> hidden) | Tab | D-pad up |
 | Accept ride 1 / 2 / 3 | 1 / 2 / 3 | D-pad left / down / right |
+| Bank app: pay $1,000 of the debt / pay it all | 1 / 2 | D-pad left / down |
+| Navi app: route to the nearest fuel / food / sleep pods / home (again: next nearest) | 1 / 2 / 3 / 4 | D-pad left / down / right |
+| Cancel your route (Navi or home), phone open or not | 0 | |
+| Full screen on / off | F11 or Alt+Enter | |
 | Use: eat at a food stall; at home use the picked thing | G | B |
 | At home: pick a thing / bed, tea, fridge, TV | A / D, 1-4 | Left stick, D-pad |
 | Sleep (home / pods) or nap | Z | Right shoulder |
@@ -103,7 +109,7 @@ car is: quit out in the city and you carry on from that spot.
 - `scripts/cutscenes.gd`: cut-in scenes: electric stairs on/off board, the totalled car's fall, leaving a garage, backing into the home garage
 - `scripts/plates.gd`: punny number plates
 - `scripts/atmosphere.gd`: sky, sun, day/night and smog
-- `scripts/car.gd`: arcade hover-car controller (90° grid turns), damage, passenger seat
+- `scripts/car.gd`: arcade hover-car controller (45° grid turns), damage, passenger seat
 - `scripts/chase_camera.gd`: third-person chase camera
 - `scripts/hud.gd`: HUD, ride info, messages, help, end screen
 - `scripts/input_setup.gd`: all key/gamepad bindings

@@ -64,3 +64,10 @@ uk pax_tourist_m = 31fd22081e18ea305b375130b06a603c6dbe549fa35bcc26ac7f27328dbfa
 uk pax_vip_f = 5f0777473abedd7f5a110002a188524b8c43d719ecbec22e5c00215f36f7e516/Xx7Usst6zGAQKLjgeyV7  # Katerina Boyko - Golden & Alluring
 uk pax_vip_m = 9bc548f7824fc299d93320ebaad6767425ac43b4fd3380eb55a5d676de282884/Ntd0iVwICtUtA6Fvx27M  # Evgeniy Shevchenko - Vibrant & Rich
 uk pax_worker_m = 0d95c3ddcbf306afbc979f9b89d542aefa90cc1a5b6b9b7c79bef2463d276c27/5nGIpKQWEmhylnRK4h9b  # Pavlo - Warm Ukrainian Baritone
+# Same-sex couples, second man / second woman (export/couple_voice_pick.html), 2026-12-10.
+en pax_couple_f2 = 1c09983aca35d4a6301f4a092440e832685b0a044d945ea510883157843873ee/Qggl4b0xRMiqOwhPtVWT  # Clara - Relaxing, Calm and Soothing
+en pax_couple_m2 = 3fe2230172d07ac02e6dd0130c51adb07535e01588e24038ea2c452ee40b842d/DwwuoY7Uz8AP8zrY5TAo  # Sean - Expressive and Conversational
+ru pax_couple_f2 = cba9b29fd90824a30830003419baa1d37143a684138193471e71da3d0c9f0d0e/EDpEYNf6XIeKYRzYcx4I  # Mariia - Measured, Calm and Engaging
+ru pax_couple_m2 = 6a99e1de9d3e0b71e900da8a2826e4471394157ab8fd2b37675702fe468819cf/1EVds7FNGSXoKeOiMXuf  # Denis - Confident and Commanding
+uk pax_couple_f2 = 2df2d4505415a00ada2a3cce72db9c8c09a41634df2417ebb48960ded59a46ae/v2JqJ3nCt7zRtJIoVHJU  # ITNI
+uk pax_couple_m2 = 0d886824c587c8fc25d42fe5207d14ccc091e72bbd75fb43e3f0251e905afbae/0CH1jv2shWMGGZ3uM0rX  # Yevhenii - Calm, Articulate and Sharp

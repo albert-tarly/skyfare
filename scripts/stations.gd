@@ -160,6 +160,38 @@ static func nearest(type: int, pos: Vector3, radius := 8) -> Dictionary:
 	return best
 
 
+## The station's name in the game's language: the food stall's own name, else "Fuel" / "Sleep pods".
+static func display_name(st: Dictionary) -> String:
+	var nd: Dictionary = st.get("name_data", {})
+	if not nd.is_empty():
+		return StopNames.name_text(nd)
+	match int(st.get("type", 0)):
+		Type.FUEL:
+			return TranslationServer.translate("NAVI_FUEL")
+		Type.FOOD:
+			return TranslationServer.translate("NAVI_FOOD")
+	return TranslationServer.translate("NAVI_POD")
+
+
+## Up to `count` stations of a type within `radius` intersections, nearest first (the way a taxi
+## flies: along the streets plus the climb), for the phone's Navi app.
+static func nearby(type: int, pos: Vector3, count: int, radius := 8) -> Array[Dictionary]:
+	var c := intersection_of(pos)
+	var found: Array[Dictionary] = []
+	for dx in range(-radius, radius + 1):
+		for dz in range(-radius, radius + 1):
+			var st := at(c.x + dx, c.y + dz)
+			if not st.is_empty() and int(st.type) == type:
+				found.append(st)
+	found.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return way(pos, a.pos) < way(pos, b.pos))
+	return found.slice(0, count)
+
+
+## Rough length of the way from `a` to `b`: along the street grid, plus the height difference.
+static func way(a: Vector3, b: Vector3) -> float:
+	return absf(a.x - b.x) + absf(a.z - b.z) + absf(a.y - b.y)
+
+
 ## The nearest station whose pad centre is within `radius` metres of `pos`, or {}.
 static func near(pos: Vector3, radius: float) -> Dictionary:
 	var c := intersection_of(pos)

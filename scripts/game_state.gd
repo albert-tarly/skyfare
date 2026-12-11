@@ -135,7 +135,18 @@ func earn(amount: float, what := "BANK_OTHER") -> void:
 	money += amount
 	book(amount, what)
 	if money - debt >= Economy.GOAL and rule("goal"):
-		_end(tr("END_WIN_TITLE"), tr("END_WIN_TEXT") % [Economy.money(money), Plural.n(day(), "WORD_DAYS")])
+		_end(tr("END_WIN_TITLE"), tr("END_WIN_TEXT") % [Economy.money(money - debt), Plural.n(day(), "WORD_DAYS")])
+
+
+## Pays the debt (the totalled car) off early from the bank, up to `amount` and what's in the account.
+## Returns what was paid (0 when there's no debt or no money).
+func pay_debt(amount: float) -> float:
+	var paid := minf(minf(amount, debt), maxf(money, 0.0))
+	if paid < 0.01:
+		return 0.0
+	debt -= paid
+	charge(paid, "BANK_DEBT_PAY")
+	return paid
 
 
 ## Money out, only if there's enough.

@@ -1,0 +1,13 @@
+# Alternatives for el/neon_buzz (the title logo losing contact). One per line: id | seconds | influence | prompt
+hum_a      | 1.2 | 0.5 | A real recording of an old neon sign transformer: a steady low electrical hum with a soft high-voltage hiss that flickers and drops out twice with tiny relay clicks. Natural, subtle, close, no music.
+hum_b      | 1.2 | 0.8 | A real recording of an old neon sign transformer: a steady low electrical hum with a soft high-voltage hiss that flickers and drops out twice with tiny relay clicks. Natural, subtle, close, no music.
+tick_a     | 1.2 | 0.5 | A neon tube flickering: three quick soft electrical ticks and a faint buzz cutting in and out. Subtle, recorded from a few metres away, no music.
+tick_b     | 1.2 | 0.8 | A neon tube flickering: three quick soft electrical ticks and a faint buzz cutting in and out. Subtle, recorded from a few metres away, no music.
+tube_a     | 1.2 | 0.5 | A fluorescent tube light struggling: the faint ping of the starter and a soft electric buzz that stutters, then steadies. Realistic recording, indoors, no music.
+tube_b     | 1.2 | 0.8 | A fluorescent tube light struggling: the faint ping of the starter and a soft electric buzz that stutters, then steadies. Realistic recording, indoors, no music.
+arc_a      | 1.2 | 0.5 | A short high-voltage arc snap from a neon sign electrode followed by a fading electric buzz. Realistic field recording at night, no music.
+arc_b      | 1.2 | 0.8 | A short high-voltage arc snap from a neon sign electrode followed by a fading electric buzz. Realistic field recording at night, no music.
+street_a   | 1.2 | 0.5 | A big rooftop neon sign heard from across the street at night: its low electrical buzz stutters for a moment, soft, with faint city ambience. No music, no voices.
+street_b   | 1.2 | 0.8 | A big rooftop neon sign heard from across the street at night: its low electrical buzz stutters for a moment, soft, with faint city ambience. No music, no voices.
+faint_a    | 1.2 | 0.5 | A faint low electrical hum that drops out twice, like a dimming light fixture losing contact. Very subtle, realistic, no music.
+faint_b    | 1.2 | 0.8 | A faint low electrical hum that drops out twice, like a dimming light fixture losing contact. Very subtle, realistic, no music.

@@ -1,18 +1,24 @@
 extends CanvasLayer
 ## The driver's phone, bottom-left. Tab cycles Hailr (ride offers, 1-3 accepts) -> Bank (the statement:
-## every charge and payout, GameState.ledger) -> hidden. Hailr folds into a small pill while on a ride
+## every charge and payout, GameState.ledger) -> Navi (the nearest fuel / food / sleep pods / home:
+## 1-4 sets a route there, the same key again the next nearest, 0 cancels; no rides while a route is on)
+## -> hidden. Hailr folds into a small pill while on a ride
 ## (Tab then goes Bank <-> hidden), when hidden, or when the mirror takes the bottom of the screen; the
 ## pill pulses when new offers come in. A second pill shows for a few seconds when money moves.
 
 var fares: Node
 var car: Node3D
 var mirror: CanvasLayer
+var navigator: Node
+var needs: Node
 
 const WIDTH := 440.0
 const PULSE_TIME := 4.0
 const BANK_PILL_TIME := 5.0
 const BANK_ROWS := 12
 const BANK_GREEN := Color(0.3, 0.85, 0.75)   # the bank app's own accent (Hailr is taxi yellow)
+const NAVI_TEAL := Color(0.31, 0.76, 0.85)    # the Navi app's (and its route beam's) accent
+const NAVI_KINDS := ["fuel", "food", "pod", "home"]
 
 var _panel: PanelContainer
 var _text: RichTextLabel
@@ -20,7 +26,12 @@ var _pill: PanelContainer
 var _pill_label: Label
 var _pill_style: StyleBoxFlat
 var _open := true
-var _app := "hailr"                  # "hailr" / "bank": which app the open phone shows
+var _app := "hailr"                  # "hailr" / "bank" / "navi": which app the open phone shows
+var _navi_panel: PanelContainer
+var _navi_text: RichTextLabel
+var _navi_lists := {}                 # kind -> nearest stations (Stations.nearby), refreshed NAVI_EVERY
+var _navi_timer := 0.0
+const NAVI_EVERY := 1.0
 var _bank_panel: PanelContainer
 var _bank_text: RichTextLabel
 var _bank_pill: PanelContainer
@@ -82,6 +93,17 @@ func _ready() -> void:
 	_bank_text.add_theme_font_size_override("normal_font_size", 15)
 	_bank_text.add_theme_font_size_override("bold_font_size", 15)
 	_bank_panel.add_child(_bank_text)
+	_navi_panel = HudKit.panel(Color(0.03, 0.05, 0.07, 0.92), Color(NAVI_TEAL, 0.8), 2, 14.0)
+	add_child(_navi_panel)
+	_navi_text = RichTextLabel.new()
+	_navi_text.bbcode_enabled = true
+	_navi_text.fit_content = true
+	_navi_text.scroll_active = false
+	_navi_text.custom_minimum_size.x = WIDTH
+	_navi_text.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_navi_text.add_theme_font_size_override("normal_font_size", 16)
+	_navi_text.add_theme_font_size_override("bold_font_size", 20)
+	_navi_panel.add_child(_navi_text)
 	_bank_pill = HudKit.panel(Color(0.03, 0.06, 0.07, 0.88), Color(BANK_GREEN, 0.8), 2, 14.0)
 	add_child(_bank_pill)
 	_bank_pill_label = HudKit.label(17, BANK_GREEN, _bank_pill)
@@ -95,16 +117,19 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	var riding := int(fares.get("stage")) != 0
 	if Input.is_action_just_pressed("phone"):
-		# Hailr -> Bank -> hidden -> Hailr, the same on a ride (Hailr then shows the ride, no offers).
+		# Hailr -> Bank -> Navi -> hidden -> Hailr, the same on a ride (Hailr then shows the ride, no offers).
 		if not _open:
 			_open = true
 			_app = "hailr"
 		elif _app == "hailr":
 			_app = "bank"
+		elif _app == "bank" and navigator:
+			_app = "navi"
+			_navi_timer = 0.0
 		else:
 			_open = false
 		if _open:
-			Sfx.ui("k/select_001", -6.0, 1.2 if _app == "hailr" else 1.35)
+			Sfx.ui("k/select_001", -6.0, {"hailr": 1.2, "bank": 1.35, "navi": 1.5}[_app])
 		else:
 			Sfx.ui("k/back_001", -6.0, 1.1)
 		_refresh()
@@ -120,12 +145,33 @@ func _process(delta: float) -> void:
 				_app = "hailr"
 	var split := mirror != null and int(mirror.get("mode")) == 1
 	var bank := _open and _app == "bank" and not split
+	var navi := _open and _app == "navi" and not split
 	var expanded := _open and _app == "hailr" and not split
 	_panel.visible = expanded
 	_bank_panel.visible = bank
-	_pill.visible = not expanded and not bank
+	_navi_panel.visible = navi
+	_pill.visible = not expanded and not bank and not navi
 	_bank_pill_time = maxf(0.0, _bank_pill_time - delta)
 	_bank_pill.visible = _bank_pill_time > 0.0 and not bank
+	# The bank app open with a debt: 1 pays part of it, 2 all of it (as far as the money goes).
+	var st: GameState = fares.get("state")
+	var can_pay := bank and st != null and st.debt > 0.0 and not st.paused and not st.over
+	var routing := navigator != null and bool(navigator.call("navi_on"))
+	fares.set("keys_taken", can_pay or navi or routing)   # no rides taken while Navi leads (or picks)
+	if navi and st != null and not st.paused and not st.over:
+		_navi_keys()
+	if can_pay:
+		for i in 2:
+			if Input.is_action_just_pressed("fare_%d" % (i + 1)):
+				var paid := st.pay_debt(float(Economy.DEBT_PAY_STEP) if i == 0 else st.debt)
+				if paid > 0.0:
+					Sfx.ui("k/confirmation_001", -6.0)
+					st.say(tr("MSG_DEBT_PAID") % [Economy.money(paid), Economy.money(st.debt)], "good", "debt")
+					st.save_game()
+				else:
+					Sfx.ui("k/error_003", -6.0)
+					st.say(tr("MSG_DEBT_NO_MONEY"), "warn", "debt")
+				_bank_shown = -1
 	if bank and _bank_shown != _ledger().size():
 		_refresh_bank()
 	_pulse = maxf(0.0, _pulse - delta)
@@ -135,6 +181,8 @@ func _process(delta: float) -> void:
 		_refresh()
 		if _bank_panel.visible:   # merged lines (pump, toll) change without a new row
 			_refresh_bank()
+		if _navi_panel.visible:
+			_refresh_navi()
 	var vs := get_viewport().get_visible_rect().size
 	var bottom := vs.y * 0.7 - 12.0 if split else vs.y - 20.0
 	if expanded:
@@ -142,13 +190,24 @@ func _process(delta: float) -> void:
 		_panel.position = Vector2(20, bottom - _panel.size.y)
 	else:
 		var glow := _pulse > 0.0 and fmod(_pulse, 0.6) > 0.3
-		_pill_style.border_color = HudKit.JOB if glow else Color(HudKit.JOB, 0.6)
+		var leading := routing and not riding
+		var accent := NAVI_TEAL if leading else HudKit.JOB
+		_pill_label.add_theme_color_override("font_color", accent)
+		_pill_style.border_color = accent if glow else Color(accent, 0.6)
 		_pill_style.bg_color = Color(0.3, 0.24, 0.02, 0.9) if glow else Color(0.04, 0.05, 0.08, 0.85)
 		_pill.reset_size()
 		_pill.position = Vector2(20, bottom - _pill.size.y)
 	if bank:
 		_bank_panel.reset_size()
 		_bank_panel.position = Vector2(20, bottom - _bank_panel.size.y)
+	if navi:
+		_navi_timer -= delta
+		if _navi_timer <= 0.0:
+			_navi_timer = NAVI_EVERY
+			_find_stations()
+			_refresh_navi()
+		_navi_panel.reset_size()
+		_navi_panel.position = Vector2(20, bottom - _navi_panel.size.y)
 	if _bank_pill.visible:
 		_bank_pill.modulate.a = clampf(_bank_pill_time, 0.0, 1.0)
 		_bank_pill.reset_size()
@@ -190,6 +249,10 @@ func _refresh_bank() -> void:
 	var out := _tabs("bank") + "\n[color=%s][font_size=15]%s[/font_size][/color]" % [acc, _esc(tr("BANK_TITLE"))]
 	if st:
 		out += "\n[font_size=24]%s[/font_size]" % _esc(tr("BANK_BALANCE") % Economy.money(st.money))
+		if st.debt > 0.0:   # owed to the leasing company: pay it off early here
+			var warn := "#" + HudKit.WARN.to_html(false)
+			out += "\n[color=%s]%s[/color]" % [warn, _esc(tr("BANK_DEBT_LINE") % Economy.money(st.debt))]
+			out += "\n[font_size=14]%s[/font_size]" % _esc(tr("BANK_DEBT_KEYS") % Economy.money(minf(st.debt, Economy.DEBT_PAY_STEP)))
 	if rows.is_empty():
 		out += "\n\n[color=%s]%s[/color]" % [dim, _esc(tr("BANK_EMPTY"))]
 	else:
@@ -213,11 +276,11 @@ func _refresh_bank() -> void:
 
 ## The phone's two apps as tabs on top of either screen, the open one lit: Tab goes to the next.
 func _tabs(active: String) -> String:
-	var on := "#" + (HudKit.JOB if active == "hailr" else BANK_GREEN).to_html(false)
+	var on := "#" + ({"hailr": HudKit.JOB, "bank": BANK_GREEN, "navi": NAVI_TEAL}[active] as Color).to_html(false)
 	var off := "#" + HudKit.DIM.to_html(false)
-	var names := {"hailr": "HAILR", "bank": "SMOGBANK"}
+	var names := {"hailr": "HAILR", "bank": "SMOGBANK", "navi": "NAVI"}
 	var parts: Array[String] = []
-	for app: String in ["hailr", "bank"]:
+	for app: String in (["hailr", "bank", "navi"] if navigator else ["hailr", "bank"]):
 		parts.append("[color=%s]%s %s[/color]" % [on if app == active else off, "●" if app == active else "○", names[app]])
 	return "[font_size=14]%s   [color=%s]Tab ⇄[/color][/font_size]" % ["   ".join(parts), off]
 
@@ -225,8 +288,11 @@ func _tabs(active: String) -> String:
 func _refresh() -> void:
 	var offers: Array = fares.get("offers")
 	var stage := int(fares.get("stage"))
+	var routing := navigator != null and bool(navigator.call("navi_on"))
 	if stage != 0:
 		_pill_label.text = tr("PHONE_PILL_RIDE")
+	elif routing:
+		_pill_label.text = tr("PHONE_PILL_NAVI") % _goal_text()
 	elif offers.is_empty():
 		_pill_label.text = tr("PHONE_PILL_EMPTY")
 	else:
@@ -254,6 +320,8 @@ func _refresh() -> void:
 	_show_photo({})
 	if offers.is_empty():
 		out += "\n\n" + _esc(tr("PHONE_SEARCHING"))
+	if routing:   # offers keep coming in, but can't be taken until the route is done or cancelled
+		out += "\n\n[color=#%s]%s[/color]" % [NAVI_TEAL.to_html(false), _esc(tr("PHONE_NAVI_LOCK") % _goal_text())]
 	var p := car.global_position
 	for i in offers.size():
 		var o: Dictionary = offers[i]
@@ -292,6 +360,90 @@ func _show_photo(fare: Dictionary) -> void:
 	_portrait.snap(int(fare.get("caller_look", 0)), func(tex: Texture2D) -> void:
 		if _photo_of == id:
 			_photo.texture = tex)
+
+
+# ---------------------------------------------------------------- Navi
+
+## 1-4: route to the nearest fuel / food / pods / home (the same key again: the next nearest).
+## 0 (route_cancel) works without the phone too: navigator.gd.
+func _navi_keys() -> void:
+	for i in NAVI_KINDS.size():
+		if Input.is_action_just_pressed("pick_%d" % (i + 1)) and not Input.is_action_just_pressed("phone"):
+			navigator.call("route_to", NAVI_KINDS[i])
+			Sfx.ui("k/confirmation_001", -8.0)
+			_navi_timer = 0.0
+
+
+func _find_stations() -> void:
+	var p := car.global_position
+	for kind: String in ["fuel", "food", "pod"]:
+		_navi_lists[kind] = Stations.nearby(navigator.call("kind_type", kind), p, 3)   # navigator.NAVI_CHOICES
+
+
+## Where the route leads, for the pill and the Hailr lock line ("Fuel · 380 m").
+func _goal_text() -> String:
+	var t: Vector3 = navigator.call("goal_target")
+	var p := car.global_position
+	var d := Economy.distance(Vector2(t.x - p.x, t.z - p.z).length())
+	if bool(navigator.get("home")):
+		return "%s \u00b7 %s" % [tr("NAVI_HOME"), d]
+	return "%s \u00b7 %s" % [Stations.display_name(navigator.get("service")), d]
+
+
+func _refresh_navi() -> void:
+	var teal := "#" + NAVI_TEAL.to_html(false)
+	var dim := "#" + HudKit.DIM.to_html(false)
+	var p := car.global_position
+	var service: Dictionary = navigator.get("service")
+	var on_ride := int(fares.get("stage")) != 0
+	var out := _tabs("navi") + "\n[color=%s][font_size=15]%s[/font_size][/color]" % [teal, _esc(tr("NAVI_TITLE"))]
+	for i in NAVI_KINDS.size():
+		var kind: String = NAVI_KINDS[i]
+		var st := {}
+		var to: Vector3
+		var price := ""
+		var state_note := ""
+		if kind == "home":
+			to = navigator.call("home_target")
+			price = tr("NAVI_FREE")
+		else:
+			var list: Array = _navi_lists.get(kind, [])
+			if not service.is_empty() and int(service.type) == navigator.call("kind_type", kind):
+				st = service   # the one routed to, even if it's no longer the nearest
+			elif not list.is_empty():
+				st = list[0]
+			if not st.is_empty():
+				to = st.pos
+			match kind:
+				"fuel":
+					state_note = tr("NAVI_TANK") % int(float(needs.get("fuel")) / Economy.FUEL_TANK * 100.0)
+					price = tr("NAVI_FILL") % Economy.money(maxf(0.0, Economy.FUEL_TANK - float(needs.get("fuel"))) * Economy.FUEL_PRICE)
+				"food":
+					state_note = tr("NAVI_HUNGER") % int(needs.get("hunger"))
+					if not st.is_empty():
+						price = Economy.money(Stations.meal_price(to.y))
+				"pod":
+					state_note = tr("NAVI_FATIGUE") % int(needs.get("fatigue"))
+					price = Economy.money(Economy.POD_PRICE)
+		var active := (kind == "home" and bool(navigator.get("home"))) or (not st.is_empty() and st == service)
+		var head := "[color=%s][b]%d[/b][/color]   [b]%s[/b]" % [teal, i + 1, _esc(tr("NAVI_" + kind.to_upper()))]
+		if state_note != "":
+			head += "  [color=%s]\u00b7 %s[/color]" % [dim, _esc(state_note)]
+		if active:
+			head += "   [color=%s]\u25c0 %s[/color]" % [teal, _esc(tr("NAVI_ON"))]
+		out += "\n\n" + head
+		if kind != "home" and st.is_empty():
+			out += "\n[color=%s]%s[/color]" % [dim, _esc(tr("NAVI_NONE"))]
+			continue
+		var d := Economy.distance(Vector2(to.x - p.x, to.z - p.z).length())
+		var line := "%s %s \u00b7 %s" % [needs.call("direction_arrow", to), d, needs.call("floor_text", to)]
+		if kind == "food":
+			line += " \u00b7 " + Stations.display_name(st)
+		out += "\n%s   [color=%s]%s[/color]" % [_esc(line), dim, _esc(price)]
+	var hint := tr("NAVI_HINT_RIDE") if on_ride else tr("NAVI_HINT")
+	out += "\n\n[color=%s]%s[/color]" % [dim, _esc(hint)]
+	if out != _navi_text.text:
+		_navi_text.text = out
 
 
 ## Plain text inside BBCode: a "[" in a name must not start a tag.

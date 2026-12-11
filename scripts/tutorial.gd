@@ -6,7 +6,8 @@ extends CanvasLayer
 ##   2 Smog       dive under the smog top, sonar, back up
 ##   3 Damage     a scraped hull, why it matters, the way home (H) and repairing it there
 ##   4 Rides      the Hailr phone, taking an offer, pickup, drop-off, pay and stars
-##   5 Driver     fuel, hunger, fatigue, rage: each one low, where to fix it (arrow, distance, floor)
+##   5 Driver     fuel, hunger, fatigue, rage: each one low, where to fix it (the phone's Navi app routes to
+##                the nearest fuel; arrow, distance, floor)
 ##   6 Police     a patrol pulls you over: pay, bribe or drive off; the smog as the way out
 ## Then the end screen offers a real career. The card on the left says what to do; info steps go on
 ## with Enter / G. The pause menu can skip a step.
@@ -137,6 +138,11 @@ func _make_steps() -> void:
 	_add("ride", "BANK", {"done": func() -> bool:
 		return str(phone.get("_app")) == "bank" and bool(phone.get("_open"))})
 	# 5 The driver's needs
+	_add("needs", "NAVI", {"start": _need_low.bind("fuel", 18.0),
+		"done": func() -> bool:
+			var st: Dictionary = navigator.get("service")
+			return (not st.is_empty() and int(st.type) == Stations.Type.FUEL) \
+				or float(needs.get("fuel")) > Economy.FUEL_TANK - 5.0})
 	_add("needs", "FUEL", {"start": _need_low.bind("fuel", 18.0),
 		"live": func() -> String: return tr("TUT_NEAREST") % needs.call("nearest_text", Stations.Type.FUEL),
 		"done": func() -> bool: return float(needs.get("fuel")) > Economy.FUEL_TANK - 5.0})

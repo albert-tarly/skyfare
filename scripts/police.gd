@@ -166,7 +166,15 @@ func _physics_process(delta: float) -> void:
 	if str(car.get("plate")) != _plate:   # a new car after a total loss: the chase is over
 		_plate = str(car.get("plate"))
 		if heat > 0:
+			# They were right behind you when it went down (they never lost you): the fines are due now,
+			# the old warrant with them. Lost them first = it's only a warrant (see _lose).
+			var owed := fine + warrant
+			if owed > 0.0:
+				state.charge(owed, "BANK_FINES")
+				warrant = 0.0
+				state.say(tr("MSG_POLICE_WRECK_FINED") % Economy.money(owed), "warn", "police")
 			_clear()
+			_grace = GRACE
 	if _test:
 		_run_test(delta)
 		if _stopped or state.paused:   # a test step opened a stop or a cut-in

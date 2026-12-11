@@ -1,0 +1,3 @@
+# Owner 2026-12-10: the cut pause sounded odd; ru "И все — на такси" lost its dash in the CSV, takes made again.
+ru | pax_elder_talk2_6_f,pax_elder_talk2_6_m,pax_elder_talk2_6_same_f,pax_elder_talk2_6_same_m | | |
+# Picks: f b, m b, same_f a, same_m b.

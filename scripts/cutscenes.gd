@@ -78,6 +78,11 @@ var _custom_cam: Camera3D
 
 # Stairs scene
 var _boarding := true
+## Getting off: while this returns true the passenger stays seated (the taxi parked, the stairs out):
+## Fares holds them until the talk and the goodbye are over. At most STAY_MAX; Enter skips it.
+var stay_aboard := Callable()
+var _held := 0.0
+const STAY_MAX := 25.0
 var _shirt := Color.WHITE
 var _skin := Color.WHITE
 var _from: Transform3D
@@ -138,6 +143,9 @@ var _dock_can := true                      # the service is on offer (money, tan
 var _dock_choice := -1                     # -1 waiting on the pad, 0 flying on, 1 served
 var _prompt: Label                         # subtitles in the bottom bar (custom scenes)
 var _dock_card: Control                    # the choice on the pad (HudKit.choice_card)
+var _stay := DOCK_STAY                     # seconds on the pad after the choice (dock_hold)
+var _dock_fade := false                    # fade to black and back while on the pad (the pod hotel)
+var _at_black: Callable                    # ... run once the screen is black (the night passes)
 
 # Crash scene
 var _vel := Vector3.ZERO
@@ -202,6 +210,9 @@ func play_stairs(boarding: bool, spot: Vector3, side: Vector3, shirt: Color, ski
 		gate := {}) -> void:
 	_begin("stairs", done)
 	_boarding = boarding
+	_held = 0.0
+	if boarding:
+		stay_aboard = Callable()
 	_door_open = false   # a skipped scene can leave these mid-swing
 	_door_prev = 0.0
 	_passenger_done = false
@@ -908,7 +919,9 @@ func _turn(from: Vector3, to: Vector3, k: float) -> void:
 # ---------------------------------------------------------------- station landing
 
 const DOCK_STAY := 1.6                    # on the pad: the pump runs, the meal is handed over, ...
+                                          # (the service may hold it longer: dock_hold)
 const DOCK_OUT := 1.4                     # lifting off and backing out in front of the pad
+const DOCK_FADE := 0.3                    # share of the pod stay spent fading out (and again in)
 
 ## The taxi glides down onto a station's pad (`land`) and waits there for the player: G / Enter
 ## runs `serve` (only if `can_serve`), W flies on without it. Then it lifts off to hover in front
@@ -925,6 +938,9 @@ func play_dock(land: Transform3D, off: Transform3D, pad: Vector3, card: Dictiona
 	_served = false
 	_dock_can = can_serve
 	_dock_choice = -1
+	_stay = DOCK_STAY
+	_dock_fade = false
+	_at_black = Callable()
 	if _dock_card:
 		_dock_card.queue_free()
 	_dock_card = HudKit.choice_card(str(card.get("title", "")), card.get("lines", []), card.get("options", []))
@@ -971,11 +987,18 @@ func _dock_frame() -> void:
 		elif Input.is_action_just_pressed("throttle") or (not _dock_can and Input.is_action_just_pressed("confirm")):
 			_dock_choice = 0
 			_show_dock_card(false)
-			_t = _dock_in + DOCK_STAY   # straight off again
-	elif _t < _dock_in + DOCK_STAY:
+			_t = _dock_in + _stay   # straight off again
+	elif _t < _dock_in + _stay:
 		xf = _idle_on_pad()   # the pump runs / the meal is handed over / lights out in the pod
+		if _dock_fade:   # the pod: out to black, the night passes, back in
+			var k := (_t - _dock_in) / _stay
+			_fade.color.a = clampf(minf(k, 1.0 - k) / DOCK_FADE, 0.0, 1.0)
+			if k >= 0.5:
+				_run_at_black()
 	else:
-		var u := _ease(clampf((_t - _dock_in - DOCK_STAY) / DOCK_OUT, 0.0, 1.0))
+		if _dock_fade:
+			_fade.color.a = 0.0
+		var u := _ease(clampf((_t - _dock_in - _stay) / DOCK_OUT, 0.0, 1.0))
 		xf = _to.interpolate_with(_dock_off, u)
 		xf.origin.y += sin(PI * u) * 1.5                    # a little hop off the pad
 	car.global_transform = xf
@@ -999,6 +1022,26 @@ func _show_dock_card(on: bool) -> void:
 		_dock_card.position = Vector2((vs.x - _dock_card.size.x) / 2.0, _bars[1].position.y - _dock_card.size.y - 24.0)
 
 
+## Called by the station's service (inside `serve`): stay on the pad `seconds` (the pump runs as long
+## as the tank takes). `fade`: out to black and back in (the pod hotel), `at_black` runs when it's black.
+func dock_hold(seconds: float, fade := false, at_black := Callable()) -> void:
+	if _kind != "dock":
+		if at_black.is_valid():
+			at_black.call()
+		return
+	_stay = seconds
+	_dock_fade = fade
+	_at_black = at_black
+	_dock_end = _dock_in + _stay + DOCK_OUT
+
+
+func _run_at_black() -> void:
+	if _at_black.is_valid():
+		var c := _at_black
+		_at_black = Callable()
+		c.call()
+
+
 ## Answers the station's choice from code (tests): true = use it, false = fly on.
 func dock_choose(use_it: bool) -> void:
 	if _kind != "dock" or _dock_choice >= 0 or _t < _dock_in:
@@ -1010,7 +1053,7 @@ func dock_choose(use_it: bool) -> void:
 			_serve.call()
 	else:
 		_dock_choice = 0
-		_t = _dock_in + DOCK_STAY
+		_t = _dock_in + _stay
 
 
 func _idle_on_pad() -> Transform3D:
@@ -1354,9 +1397,11 @@ func _begin(kind: String, done: Callable) -> void:
 func _end_scene() -> void:
 	_prompt.visible = false
 	_show_dock_card(false)
+	_run_at_black()   # a skipped pod scene still sleeps
 	if _kind == "leave":
 		chase_cam.call("snap")   # it starts right behind the car out in the street
 	if _kind == "stairs":
+		stay_aboard = Callable()
 		if not _passenger_done:
 			_seat_passenger()
 		car.call("place", _to)
@@ -1406,8 +1451,16 @@ func _process(delta: float) -> void:
 	if not busy:
 		return
 	_t += delta
+	if _kind == "stairs" and not _boarding and stay_aboard.is_valid() and _t > float(_times.slide):
+		# Still talking (or saying goodbye) in the back: they get out once they're done.
+		_held += delta
+		if _held < STAY_MAX and bool(stay_aboard.call()):
+			_t = float(_times.slide)
+		else:
+			stay_aboard = Callable()
 	if _t > 0.4 and Input.is_action_just_pressed("confirm"):
 		if _kind == "stairs":
+			stay_aboard = Callable()
 			_t = float(_times.end)
 		elif _kind == "leave":
 			_t = LEAVE_END

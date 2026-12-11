@@ -2,7 +2,8 @@ extends CanvasLayer
 ## In-flight HUD. Each kind of information has one fixed place and one look (HudKit colours):
 ##   A  top-left       career: day/clock, money (changes fly in next to it, Crown toll), rating;
 ##                     lease countdown, strikes, debt, unpaid fines; fatigue / hunger / rage meters
-##   D  under A        event feed: routine messages (state.say level "feed"), small, gone in 5 s
+##   D  centre         notices: what just happened (state.say level "feed": slept, refuelled, paid...),
+##                     big pale-yellow text centred above the car, max FEED_MAX, gone in FEED_TIME
 ##   B  top centre     compass (HudKit.Compass: a small ring slice with N/E/S/W turning with the car),
 ##                     directive (next turn + floors, taxi yellow) while routing; police bar (heat)
 ##   C  under B        banners: "good" / "warn" / "danger" messages, max 2 at once (more wait their
@@ -29,7 +30,10 @@ const M := 20.0                      # screen margin
 const TOP_W := 540.0                 # top centre column and job card width (= the mirror's)
 const CAREER_W := 440.0
 const FEED_TIME := 5.0
-const FEED_MAX := 4
+const FEED_MAX := 3
+const FEED_Y := 0.34                 # notices end this far down the screen (above the car)
+const FEED_W := 760.0
+const FEED_GAP := 14                 # space between two notices
 const BANNER_MAX := 2
 const QUEUE_MAX := 4
 const BANNER_TIME := {"good": 4.0, "warn": 6.0, "danger": 8.0}
@@ -144,7 +148,7 @@ func _build_career() -> void:
 		r3.add_child(g)
 		_meters[n] = g
 	needs_card.visible = needs != null
-	_feed_box = HudKit.vbox(2, self)
+	_feed_box = HudKit.vbox(FEED_GAP, self)
 
 
 func _build_top() -> void:
@@ -237,7 +241,8 @@ func _process(delta: float) -> void:
 	var bottom := vs.y * 0.7 - 12.0 if split else vs.y - M
 
 	_update_career(now)
-	_feed_box.position = Vector2(M, _career.position.y + _career.size.y + 12.0)
+	_feed_box.reset_size()
+	_feed_box.position = Vector2((vs.x - FEED_W) / 2.0, vs.y * FEED_Y - _feed_box.size.y)
 	_update_feed(now)
 
 	_update_top(now, inside)
@@ -339,24 +344,45 @@ func _on_message(text: String, level: String, id: String) -> void:
 		_banner(text, level, id)
 
 
+## A notice: big text, and its hint on a smaller second line: the part after a line break, or a closing
+## "(...)" (owner, 2026-12-10: "Navi: Fuel, nearest (0 cancels)" -> "0 cancels" under it).
 func _feed_add(text: String) -> void:
-	var l := HudKit.label(17, Color(0.92, 0.94, 1.0, 0.9), _feed_box)
-	l.text = "· " + text
-	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	l.custom_minimum_size.x = CAREER_W
-	_feed.append({"label": l, "time": _now})
+	for f in _feed:   # the same notice again: refresh it instead of stacking a copy
+		if str(f.text) == text:
+			f.time = _now
+			return
+	var main := text
+	var hint := ""
+	var br := text.find("\n")
+	if br >= 0:
+		main = text.left(br)
+		hint = text.substr(br + 1)
+	elif text.ends_with(")") and text.rfind(" (") > 0:
+		main = text.left(text.rfind(" ("))
+		hint = text.substr(text.rfind(" (") + 2).trim_suffix(")")
+	var box := HudKit.vbox(0, _feed_box)
+	for part in [[main, 26, HudKit.NOTICE, 8], [hint, 19, HudKit.INFO, 6]]:
+		if str(part[0]) == "":
+			continue
+		var l := HudKit.label(int(part[1]), part[2], box)
+		l.text = str(part[0])
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		l.add_theme_constant_override("outline_size", int(part[3]))
+		l.custom_minimum_size.x = FEED_W
+	_feed.append({"label": box, "text": text, "time": _now})
 	while _feed.size() > FEED_MAX:
-		(_feed.pop_front().label as Label).queue_free()
+		(_feed.pop_front().label as Control).queue_free()
 
 
 func _update_feed(now: float) -> void:
 	for f in _feed.duplicate():
 		var age := now - float(f.time)
 		if age > FEED_TIME:
-			(f.label as Label).queue_free()
+			(f.label as Control).queue_free()
 			_feed.erase(f)
 		else:
-			(f.label as Label).modulate.a = clampf(FEED_TIME - age, 0.0, 1.0)
+			(f.label as Control).modulate.a = clampf(FEED_TIME - age, 0.0, 1.0)
 
 
 ## A banner: shown if there's room (a danger pushes out a lesser one), else it waits its turn.
@@ -476,8 +502,8 @@ func _update_top(now: float, inside: bool) -> void:
 func _target_floor() -> int:
 	if int(fares.get("stage")) != 0:
 		return World.floor_at((fares.call("target") as Vector3).y)
-	if navigator and bool(navigator.get("home")):
-		return World.HOME_FLOOR
+	if navigator and bool(navigator.call("navi_on")):
+		return World.floor_at((navigator.call("goal_target") as Vector3).y)
 	return -1
 
 
@@ -502,13 +528,20 @@ func _update_job() -> bool:
 	var p := car.global_position
 	var t: Vector3
 	if stage == 0:
-		if not (navigator and bool(navigator.get("home"))):
+		if not (navigator and bool(navigator.call("navi_on"))):
 			return false
-		t = navigator.call("home_target")
-		_job_head.text = tr("JOB_HOME")
-		_job_name.text = tr("HOME_PANEL") % World.HOME_FLOOR
+		t = navigator.call("goal_target")
+		var away := Economy.distance(Vector2(p.x - t.x, p.z - t.z).length())
 		_job_addr.visible = false
-		_job_info.text = tr("HOME_PANEL_2") % [Economy.distance(Vector2(p.x - t.x, p.z - t.z).length()), _floors_arrow(t, p)]
+		if bool(navigator.get("home")):
+			_job_head.text = tr("JOB_HOME")
+			_job_name.text = tr("HOME_PANEL") % World.HOME_FLOOR
+			_job_info.text = tr("HOME_PANEL_2") % [away, _floors_arrow(t, p)]
+		else:
+			var st: Dictionary = navigator.get("service")
+			_job_head.text = tr("JOB_NAVI")
+			_job_name.text = Stations.display_name(st) + " · " + tr("FLOOR") % World.floor_at(t.y)
+			_job_info.text = tr("NAVI_PANEL_2") % [away, _floors_arrow(t, p)]
 		_job_info.add_theme_color_override("font_color", HudKit.INFO)
 		_patience_row.visible = false
 		return true
@@ -615,7 +648,7 @@ func _update_prompts(inside: bool) -> void:
 			list.append_array(needs.call("prompts"))
 		# Sonar dead or nearly asleep, no ride: offer the way home.
 		var tired := needs != null and float(needs.get("fatigue")) > 80.0
-		if navigator and int(fares.get("stage")) == 0 and not bool(navigator.get("home")) \
+		if navigator and int(fares.get("stage")) == 0 and not bool(navigator.call("navi_on")) \
 				and not car.call("is_at_garage") and (float(car.get("sonar_health")) <= 0.0 or tired):
 			list.append({"key": "H", "text": tr("PROMPT_HOME"), "prio": 1})
 	list.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return int(a.get("prio", 9)) < int(b.get("prio", 9)))

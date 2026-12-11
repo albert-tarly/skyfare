@@ -1,0 +1,12 @@
+# Owner's fade_redo page review (2026-12-11): "neither, needs a pause at the end" = both new takes stop mid-sound
+# (v3 clipped the last word). Retried with a breath after the line; tools/cut_breath.py trims it off afterwards.
+# Also: more takes for two kept ones, cop_pull_over without the megaphone tag (a stray sound before "Sky Patrol"),
+# the ru streamer's spelling and two stressed words.
+# langs | ids | tags | langtag | swaps | swaps for take b | after
+en | cop_pull_over | [stern] [commanding] [shouting] | | | | [exhales]
+en | home_enter_2_m,pax_android_talk1_4_d_m,pax_elder_board_1_to_m_m,pax_elder_good_1_f,pax_elder_talk1_4_d_f,pax_exec_bad_3_f,pax_streamer_talk1_3_m,pax_tourist_rough_1_m,pax_tourist_talk1_5_f,pax_tourist_talk2_2_d_f,self_cruise_3_f,self_depot_2_f,self_near_crash_1_f,self_smog_out_1_f,self_tip_none_2_f | | | | | [exhales]
+ru | pax_streamer_rough_1_m | | | ОФИГЕТЬ>АФИГЕТЬ | | [exhales]
+ru | pax_exec_talk1_4_d_m,pax_exec_talk2_1_m,pax_partier_talk2_4_d_f,pax_shady_talk1_4_d_f,pax_streamer_board_3_m,pax_streamer_talk2_2_d_f,pax_tourist_rough_2_f,pax_worker_talk2_2_d_m,self_beach_2_m,self_lost_cops_1_f,self_smog_in_5_f,self_smog_out_3_f,pax_streamer_rough_1_f | | | | | [exhales]
+uk | pax_tourist_talk1_6_d_m | [dry] [deadpan] [tired cab driver] | | А та володіє>А та — ВОЛОДІ+Є | А та володіє>А та володі+є | [exhales]
+uk | self_tip_good_2_m | | | Люди добрі>Люди ДОБРІ | Люди добрі>Люди — до+брі | [exhales]
+uk | pax_couple_board_2_b,pax_shady_talk1_7_m,pax_streamer_bad_1_f,pax_streamer_rough_1_m,pax_streamer_talk1_3_f,pax_worker_board_3_f,self_hungry_1_m,self_money_2_m,self_smog_in_5_f,pax_android_board_2_f | | | | | [exhales]

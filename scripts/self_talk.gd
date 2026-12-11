@@ -1,8 +1,8 @@
 class_name SelfTalk
 extends Node
 ## The driver talks to themself (SELF_<MOMENT>_<n> lines, voiced by the driver's look) through RideTalk.
-## Only with an empty cab, never over a police stop or chase, a rage outburst (rage RAGE_CHATTER+) or a
-## passenger. No pause between lines (owner, 2026-12-08): a line plays whenever its moment comes, as
+## Only with an empty cab (except WITH_PAX: night/dawn, zones, smog), never over a police stop or chase,
+## a rage outburst (rage RAGE_CHATTER+) or a passenger's line. No pause between lines (owner, 2026-12-08): a line plays whenever its moment comes, as
 ## long as no other line is playing; a scrape cuts into another self-talk line (not into another scrape).
 ## Area lines once per visit, and a visit counts again only SELF_AREA_AGAIN after the last one.
 
@@ -24,10 +24,12 @@ const NIGHT_HOUR := 21.0
 const MILESTONES := [25000.0, 50000.0, 75000.0]
 const NeedsScript := preload("res://scripts/needs.gd")
 const DUE_AREA := 180.0              # seconds an area line may wait for a quiet moment
-const REACTIONS := ["SCRAPE", "NEAR_CRASH", "TIP_GOOD", "TIP_NONE", "LOST_COPS", "MONEY"]
+const REACTIONS := ["SCRAPE", "NEAR_CRASH", "TIP_GOOD", "TIP_NONE", "LOST_COPS", "MONEY", "WATER"]
 const DUE_SMOG := 40.0               # same for going into / coming out of the smog
 const LOW_Y := 50.0 * World.FLOOR_HEIGHT   # suburb / beach / storm lines only this low (floor 50)
 const SMOG_SETTLE := 4.0             # seconds in (or out of) the smog before it counts as a change
+## Moments the driver mutters even with a passenger in the back (never over the passenger's own line).
+const WITH_PAX := ["NIGHT", "DAWN", "WATER", "SMOG_IN", "SMOG_OUT", "SMOG_DEEP", "STORM", "BEACH", "SUBURBS", "CROWN", "DEPOT"]
 
 var car: CharacterBody3D
 var state: GameState
@@ -58,10 +60,13 @@ var _hour := -1.0
 var _was_home := false
 var _money_seen := -1.0
 var _last := {}                      # moment -> last line number used
+var _water_said := -1e9              # when the "cold water" line last played
+const WATER_AGAIN := 90.0
 
 
 func _ready() -> void:
 	car.connect("crashed", _on_crashed)
+	car.connect("splashed", _on_splashed)
 	if fares:
 		fares.connect("ride_done", _on_ride_done)
 	if police:
@@ -234,13 +239,15 @@ func _may_talk(react: bool, moment := "") -> bool:
 		return false
 	if talk.busy() and not _cuts_in(moment):
 		return false
+	if talk.quiet() and not react:   # a calm line waits out the quiet spell after the last one
+		return false
 	if _lost_wait and moment != "LOST_COPS":
 		return false
 	var scene := cutscenes != null and bool(cutscenes.get("busy"))
 	if (scene or state.paused) and moment != "GARAGE":
 		return false
-	if int(fares.get("stage")) == 2:   # a passenger on board
-		return false
+	if int(fares.get("stage")) == 2 and moment not in WITH_PAX:   # a passenger on board (owner, 2026-12-09:
+		return false                                              # night/dawn and zone lines are fine then)
 	if police and int(police.get("heat")) > 0:
 		return false
 	if needs and (float(needs.get("rage")) >= NeedsScript.RAGE_CHATTER or bool(needs.get("at_home"))):
@@ -272,6 +279,12 @@ func _say(key: String, react: bool) -> bool:
 func _on_crashed(_strength: float) -> void:
 	if int(fares.get("stage")) != 2:
 		_moment("SCRAPE", true, 0.6)
+
+
+## Into the sea: "the water's cold today" (not every bounce: once per WATER_AGAIN).
+func _on_splashed(_strength: float) -> void:
+	if _now - _water_said > WATER_AGAIN and _moment("WATER", true, 0.7):
+		_water_said = _now
 
 
 func _on_wreck(pos: Vector3) -> void:

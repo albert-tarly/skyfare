@@ -1,0 +1,8 @@
+# Third pass (2026-12-10). Partier: the [hiccups] tag was read as "ahh"; a spoken hiccup instead, on the picked take's
+# settings (ru = take b of couples.txt, uk = take a). en worker_board_4_f is made by hand:
+#   make_voices.ps1 -Langs en -Only pax_worker_board_4_f -OutDir export/voice_ab/couples2_a -Stability 1 -Tags "[tired] [quiet] "
+#   make_voices.ps1 -Langs en -Only pax_worker_board_4_f -OutDir export/voice_ab/couples2_b -Model eleven_multilingual_v2
+# langs | ids | tags | langtag | swaps | swaps for b
+ru | pax_partier_good_3_same_f | [extremely drunk] [slurring heavily] [wobbly] | | [hiccups]>*hic!* | [hiccups]>hic...
+uk | pax_partier_good_3_same_f | [extremely drunk] [slurring heavily] [wobbly] | | [hiccups]>*hic!*;Вона порегоче.>Вона порегоче. [laughs drunkenly] | [hiccups]>hic...;Вона порегоче.>Вона порегоче. [laughs drunkenly]
+# Pass 3 picks: en worker_board_4_f = couples2_a, ru partier_good_3_same_f = couples2_b (trimmed at 6.95 s: a stray sound at 8.0 s), uk = couples2_a.

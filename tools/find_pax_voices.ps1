@@ -58,6 +58,8 @@ $ROLES = @(
     @("pax_shady_f",    "female", "middle_aged", @("raspy", "husky", "deep"),                 "The Shady Client: low, quiet, tense, a little menacing.", "PAX_SHADY_BOARD_1"),
     @("pax_couple_m",   "male",   "middle_aged", @("calm", "dry", "conversational"),          "Arguing Couple, him: tired of arguing, dry, defensive.", "PAX_COUPLE_BOARD_1_A"),
     @("pax_couple_f",   "female", "middle_aged", @("expressive", "dramatic", "emotional"),    "Arguing Couple, her: sharp, sarcastic, hurt.", "PAX_COUPLE_BOARD_1_B_P2"),
+    @("pax_couple_m2",  "male",   "middle_aged", @("expressive", "sarcastic", "emotional"),   "Two-men couple, the second man (says her lines): sharp, sarcastic, hurt; must sound clearly unlike Eric/the couple man.", "PAX_COUPLE_BOARD_1_B_P2"),
+    @("pax_couple_f2",  "female", "middle_aged", @("calm", "dry", "conversational"),          "Two-women couple, the second woman (says his lines): tired of arguing, dry, defensive; clearly unlike the couple woman.", "PAX_COUPLE_BOARD_1_A"),
     @("pax_elder_m",    "male",   "old",         @("grandfather", "elderly", "wise", "old man", "grandpa", "old", "aged", "senior", "shaky", "raspy"),         "The Old-Timer: warm, slow, a bit shaky, 75-90.", "PAX_ELDER_BOARD_2"),
     @("pax_elder_f",    "female", "old",         @("grandmother", "elderly", "wise", "granny", "old", "aged", "senior", "babushka", "babusya", "mature"), "The Old-Timer: warm, slow, a bit shaky, 75-90.", "PAX_ELDER_BOARD_2"),
     @("pax_android_m",  "male",   "",            @("robot", "robotic", "ai"),                 "The Android: even, precise, polite, slightly uncanny.", "PAX_ANDROID_BOARD_1"),

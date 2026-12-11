@@ -1,0 +1,5 @@
+# Owner's fade review round 6 (2026-12-11): REDO with no "70ms" note. Breath after, then a soft fade over the very end.
+# langs | ids | tags | langtag | swaps | swaps for take b | after
+en | pax_elder_talk1_1_f,self_tip_good_2_f,pax_elder_talk2_1_f | | | | | [exhales]
+ru | pax_android_board_1_m,pax_exec_talk2_2_d_m | | | | | [exhales]
+uk | self_scrape_1_f,pax_tourist_rough_2_m | | | | | [exhales]

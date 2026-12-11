@@ -146,13 +146,15 @@ $ARGH = @{ en = "AAARGH!"; uk = (Cyr 0x410, 0x410, 0x410, 0x440, 0x433, 0x445, 0
 $SMOG_SOFT = (Cyr 0x441, 0x43C, 0x43E, 0x433) + ">" + (Cyr 0x441, 0x43C, 0x43E, 0x445)   # uk "smog>smokh"
 # Takes the owner made by hand in the ElevenLabs site (lang/id): never overwritten in assets, not even with -Force.
 # Trials into another -OutDir still run.
-$HAND = @("uk/pax_couple_talk2_4_d_m", "uk/pax_streamer_talk1_4_d_m", "uk/pax_tourist_talk1_6_d_m",
-    "uk/self_fuel_2_m", "uk/self_fuel_2_f", "uk/self_idle_5_m", "uk/self_idle_5_f")
+$HAND = @("uk/pax_couple_talk2_4_d_m", "uk/pax_streamer_talk1_4_d_m", "uk/pax_tourist_talk1_6_d_m", "ru/pax_exec_talk2_1_m",
+    "uk/self_fuel_2_m", "uk/self_fuel_2_f", "uk/self_idle_5_m", "uk/self_idle_5_f",
+    "uk/pax_partier_talk2_5_m", "uk/pax_partier_talk2_5_f", "ru/pax_partier_talk2_5_m", "ru/pax_partier_talk2_5_f")   # retching by hand (2026-12-11)
 $OVER = @{
     "driver_rage_1_m"  = @{ uk = @{ langtag = "accent" } }
     "driver_rage_1_f"  = @{ uk = @{ langtag = "accent" } }
     "driver_rage_10_m" = @{ uk = @{ langtag = "accent" } }
     "home_fridge_1_m"  = @{ uk = @{ langtag = "accent" } }
+    "self_idle_2_f"    = @{ en = @{ model = "eleven_multilingual_v2" } }   # v3 clipped the "p" of "lamp" every time
     "driver_rage_9_f"  = @{ uk = @{ after = " [screams] {ARGH}" }; ru = @{ after = " [screams] {ARGH}" } }
     "driver_rage_9_m"  = @{ uk = @{ after = " [screams] {ARGH}" } }
     "home_bed_3_f"     = @{ ru = @{ tags = "[yawns] [sleepy] " } }
@@ -169,6 +171,9 @@ $OVER = @{
     # Round 3 (2026-12-07): EN nap line cut off at the end -> a breath after it takes the cut (trimmed off
     # after: python tools/trim_mp3.py assets/audio/voice/en/cop_nap_f.mp3 5.6); UA weather sounded Russian -> the accent tag and the soft "smokh", like tea 4.
     "cop_nap_f"        = @{ en = @{ after = " [exhales]" } }
+    # The second splash line (2026-12-10) is a startled "careful now", not the shivering of WATER_1.
+    "self_water_2_m"   = @{ en = @{ tags = "[startled] [wary] " }; uk = @{ tags = "[startled] [wary] " }; ru = @{ tags = "[startled] [wary] " } }
+    "self_water_2_f"   = @{ en = @{ tags = "[startled] [wary] " }; uk = @{ tags = "[startled] [wary] " }; ru = @{ tags = "[startled] [wary] " } }
     "home_tv_news_5"   = @{ uk = @{ langtag = "accent"; swap = $SMOG_SOFT } }
 }
 
@@ -241,10 +246,14 @@ $SELF_ACT = @{
     SMOG_OUT = "[relieved] "; IDLE = "[bored] [impatient] "; CRUISE = "[bored] [musing] "; NIGHT = "[tired] [wry] "
     DAWN = "[sighs] [resigned] "; GARAGE = "[sighs] [resigned] "; DEPOT = "[bitter] [muttering] "; FUEL = "[worried] "
     HUNGRY = "[groaning] [hungry] "; TIRED = "[very sleepy] [yawning] "; SCRAPE = "[wincing] "; NEAR_CRASH = "[startled] "
+    WATER = "[shivering] [wry] "
     LOST_COPS = "[relieved] [out of breath] "; TIP_GOOD = "[delighted] "; TIP_NONE = "[sarcastic] "; MONEY = "[proud] [wry] "
 }
+$CSV_KEYS = @{}
+foreach ($row in (Import-Csv -Path (Join-Path $root "i18n/strings.csv") -Encoding UTF8)) { $CSV_KEYS[$row.keys] = 1 }
 foreach ($row in (Import-Csv -Path (Join-Path $root "i18n/strings.csv") -Encoding UTF8)) {
     $k = $row.keys
+    if ($k -match '^PAX_COUPLE_.*_(FF|MM)$') { continue }   # same-sex couple word changes: made with their base row
     if ($k -match '^SELF_(.+)_\d+$') {
         foreach ($g in @(@("m", $DRIVER_M), @("f", $DRIVER_F))) {
             $lines["$($k.ToLower())_$($g[0])"] = @{ key = $k; voice = $g[1]; form = $g[0]; style = 0.4; model = "eleven_v3"
@@ -265,6 +274,19 @@ foreach ($row in (Import-Csv -Path (Join-Path $root "i18n/strings.csv") -Encodin
         $role = if ($her) { "pax_couple_f" } else { "pax_couple_m" }
         $lines[$k.ToLower()] = @{ key = $k; voices = $PAX_PICKS[$role]; role = $role; form = $(if ($her) { "f" } else { "m" })
             style = 0.4; model = "eleven_v3"; stability = $st; langtag = $PAX_LANGTAG; tags = $PART_ACT[$part] + $(if ($her) { $act.tags2 } else { $act.tags }) }
+        # Same-sex couples (Passengers.line, docs/diversity_draft.md): two men = her lines by a second man
+        # (pax_couple_m2), two women = his lines by a second woman (pax_couple_f2); a <KEY>_MM / <KEY>_FF row gives
+        # the pair's own words (uk/ru endings) and its own take even for the speaker who stays the same.
+        foreach ($pair in @("mm", "ff")) {
+            $own = $CSV_KEYS.Contains("$($k)_$($pair.ToUpper())")
+            $other = ($pair -eq "mm" -and $her) -or ($pair -eq "ff" -and -not $her)
+            if (-not ($own -or $other)) { continue }
+            $g = if ($pair -eq "mm") { "m" } else { "f" }
+            $r2 = if ($other) { "pax_couple_$($g)2" } else { $role }
+            $lines["$($k.ToLower())_$pair"] = @{ key = $(if ($own) { "$($k)_$($pair.ToUpper())" } else { $k }); voices = $PAX_PICKS[$r2]
+                role = $r2; form = $g; style = 0.4; model = "eleven_v3"; stability = $st; langtag = $PAX_LANGTAG
+                tags = $PART_ACT[$part] + $(if ($her) { $act.tags2 } else { $act.tags }) }
+        }
     } else {
         foreach ($g in @("m", "f")) {
             $role = "pax_$($type.ToLower())_$g"

@@ -1,0 +1,3 @@
+# Owner (2026-12-11): en self_storm_4_f "I'm brave. Not that brave." - emphasise "that". a = CAPS, b = CAPS after a beat.
+# langs | ids | tags | langtag | swaps | swaps for take b | after
+en | self_storm_4_f | | | Not that brave>Not THAT brave | Not that brave>Not... THAT brave | [exhales]

@@ -3,7 +3,7 @@
 # make_voices.ps1 commands for the ticked takes (copy them into the chat).
 #
 #   powershell -File tools/make_voice_review.ps1                 # every line
-#   powershell -File tools/make_voice_review.ps1 -Filter home_   # only ids starting with home_
+#   powershell -File tools/make_voice_review.ps1 -Filter home_   # only ids starting with home_ (a regex: "pax_couple_.*_(mm|ff)$|.*_same_")
 param([string]$Filter = "", [string]$Out = "")   # -Out export/review/exec.html: another page than export/voice_review.html
 $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $PSScriptRoot
@@ -22,20 +22,31 @@ function KeyOf([string]$id) {
     if ($id -eq "cop_smog") { return "CUT_COP_SMOG" }
     if ($id -eq "cop_lost") { return "CUT_COP_LOST" }
     if ($id -match '^self_(.+)_(\d+)_[mf]$') { return "SELF_$($Matches[1].ToUpper())_$($Matches[2])" }
-    if ($id -like "pax_couple_*") { return $id.ToUpper() }
+    if ($id -like "pax_couple_*") {   # same-sex pairs: their own row <KEY>_MM/_FF if any, else the base row
+        if ($byKey.Contains($id.ToUpper())) { return $id.ToUpper() }
+        return ($id -replace '_(mm|ff)$', '').ToUpper()
+    }
     if ($id -match '^(pax_.+)_[mf]$') { return $Matches[1].ToUpper() }
     return ""
 }
 # The take's gender ("male|female" captions show that form): the last _m/_f, the couple's _p2 = her.
 function FormOf([string]$id) {
-    if ($id -like "pax_couple_*") { if ($id -match '_p2$') { return "f" } else { return "m" } }
+    if ($id -like "pax_couple_*") {
+        if ($id -match '_mm$') { return "m" }; if ($id -match '_ff$') { return "f" }
+        if ($id -match '_p2$') { return "f" } else { return "m" }
+    }
     if ($id -match '_f$') { return "f" } else { return "m" }
 }
 function Who([string]$id) {
     if ($id -match '^pax_([a-z]+)_') {
         $type = $Matches[1]
         if ($id -match '_d_[mf]$') { return "$type - " + $(if ($id -match '_f$') { "female driver" } else { "male driver" }) }
-        if ($type -eq "couple") { return "couple - " + $(if ($id -match '_p2$') { "her" } else { "him" }) }
+        if ($type -eq "couple") {
+            if ($id -match '_mm$') { return "two men - " + $(if ($id -match '_p2_mm$') { "second man (her lines)" } else { "him" }) }
+            if ($id -match '_ff$') { return "two women - " + $(if ($id -match '_p2_ff$') { "her" } else { "second woman (his lines)" }) }
+            return "couple - " + $(if ($id -match '_p2$') { "her" } else { "him" })
+        }
+        if ($id -match '_same_[mf]$') { return "$type - " + $(if ($id -match '_f$') { "woman with a wife" } else { "man with a husband" }) }
         return "$type - " + $(if ($id -match '_f$') { "female passenger" } else { "male passenger" })
     }
     if ($id -like "self_*") { return "self-talk - " + $(if ($id -match '_f$') { "female driver" } else { "male driver" }) }
@@ -55,7 +66,7 @@ foreach ($lang in $langs) {
     if (-not (Test-Path $dir)) { continue }
     Get-ChildItem $dir -File | Where-Object { $_.Extension -in ".mp3", ".ogg" } | Sort-Object Name | ForEach-Object {
         $id = $_.BaseName
-        if ($Filter -and -not $id.StartsWith($Filter)) { return }
+        if ($Filter -and -not ($id -match "^($Filter)")) { return }   # a prefix, or a regex ("a|b", ".*_mm$")
         if (-not $ids.Contains($id)) { $ids[$id] = @{} }
         $ids[$id][$lang] = @{ src = "$rel/assets/audio/voice/$lang/$($_.Name)?v=$($_.LastWriteTime.Ticks)"; made = $_.LastWriteTime }   # ?v= = a new take gets a new link (browsers keep old audio otherwise)
     }

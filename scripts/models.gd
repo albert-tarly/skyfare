@@ -28,6 +28,159 @@ const PEOPLE := [
 	"res://assets/models/people/F_Suit.gltf", "res://assets/models/people/F_Punk.gltf",
 	"res://assets/models/people/F_Worker.gltf",
 ]
+## A look is one int: model (PEOPLE index) + PEOPLE.size() * (skin + SKINS.size() * hair), so the old
+## looks 0..10 (the model's own colours) still mean the same. Skin 0 / hair 0 = the model's own.
+## Owner, 2026-12-09: Black, East Asian, Native and other people among drivers and riders.
+const SKINS := [
+	Color(0, 0, 0, 0),             # 0 the model's own
+	Color(0.96, 0.80, 0.69),       # 1 fair
+	Color(0.87, 0.67, 0.50),       # 2 light olive / East Asian
+	Color(0.76, 0.53, 0.36),       # 3 tan / Latin, Native
+	Color(0.58, 0.38, 0.24),       # 4 brown / South Asian, Native
+	Color(0.40, 0.25, 0.15),       # 5 dark brown
+	Color(0.25, 0.15, 0.09),       # 6 deep brown
+]
+const HAIRS := [
+	Color(0, 0, 0, 0),             # 0 the model's own
+	Color(0.05, 0.04, 0.04),       # 1 black
+	Color(0.22, 0.13, 0.07),       # 2 dark brown
+	Color(0.62, 0.62, 0.62),       # 3 grey (elders)
+	Color(0.85, 0.70, 0.40),       # 4 blond
+	Color(0.55, 0.22, 0.10),       # 5 auburn / red
+	# Dyed (owner, 2026-12-11): driver picker only, passengers keep Passengers.HAIR_DEFAULT.
+	Color(0.95, 0.35, 0.65),       # 6 pink
+	Color(0.15, 0.45, 0.95),       # 7 electric blue
+	Color(0.20, 0.80, 0.35),       # 8 green
+	Color(0.55, 0.25, 0.85),       # 9 violet
+	Color(0.10, 0.80, 0.80),       # 10 teal
+	Color(0.92, 0.92, 0.88),       # 11 platinum
+]
+
+
+## Outfit (owner, 2026-12-11): a seed for the clothes' colours, stored above OUTFIT_STRIDE in the look int
+## (look = base + OUTFIT_STRIDE * outfit), so looks without one (the driver, old saves) keep the model's own.
+const OUTFIT_STRIDE := 100000
+
+
+## Look int from its parts. `outfit` 0 = the model's own clothes, else a seed for OUTFIT_SLOTS colours.
+static func make_look(model: int, skin := 0, hair := 0, outfit := 0) -> int:
+	return model + PEOPLE.size() * (skin + SKINS.size() * hair) + OUTFIT_STRIDE * outfit
+
+
+## {model, skin, hair, outfit} of a look.
+static func look_parts(look: int) -> Dictionary:
+	var n := PEOPLE.size()
+	var base := posmod(look, OUTFIT_STRIDE)
+	var model := base % n
+	var rest := base / n
+	return {"model": model, "skin": rest % SKINS.size(), "hair": (rest / SKINS.size()) % HAIRS.size(),
+		"outfit": maxi(0, look / OUTFIT_STRIDE)}
+
+
+## PEOPLE file name (no extension) of a look.
+static func person_file(look: int) -> String:
+	return str(PEOPLE[int(look_parts(look).model)]).get_file().get_basename()
+
+
+## Clothes palettes, muted to sit with the models' own flat colours.
+const _TOPS := ["b4b4b4", "6e6e6e", "242424", "1f2a44", "8a1f24", "b08a2a", "5a6332", "1f6b6b", "4d3766",
+	"a89a80", "5b7fa6", "5a1e2a", "b0582a", "2d4f33", "969083"]
+const _PANTS := ["333f47", "5b7088", "242424", "8a7d5a", "555555", "4b5232", "5a4632", "232b3d"]
+const _SUITS := ["21282e", "2b2b2b", "1c2440", "5a5a5e", "4a3a2c", "3a2230", "2e3b2e", "a8a088"]
+const _TIES := ["494f5a", "8a1f24", "1c2440", "5a1e2a", "2d4f33", "b08a2a", "4d3766"]
+const _DRESSES := ["466843", "8a1f24", "1a1a1a", "1c2a55", "5a1e3a", "2a5aa0", "6a2e7a", "b08a2a", "1f6b6b"]
+const _SHORTS := ["7d2734", "2a5aa0", "c0632a", "1f8a8a", "c9a82a", "3f7f3a", "b04a7a", "333f47"]
+const _PUNK_TEES := ["b4b4b4", "8a1f24", "242424", "6e6e6e", "b08a2a", "4d3766"]
+const _PUNK_TOPS := ["681d65", "8a1f24", "1f6b6b", "2a5aa0", "3f7f3a", "b04a7a", "242424"]
+const _F_PANTS := ["9e6238", "333f47", "5b7088", "242424", "8a7d5a", "4b5232", "5a1e2a", "a89a80"]
+## Per model: which clothes get a colour. [material, mesh filter ("" = every mesh, "Body" = meshes whose
+## name has it, "-Feet" = all but those), palette]. Left alone: workers (hi-vis uniform), shoes, the white
+## shirts under suits, leather jackets, jewellery. A material shared with shoes or hair is filtered by mesh.
+const OUTFIT_SLOTS := {
+	"M_Casual_2": [["LightBrown", "", _TOPS], ["LightBlue", "", _PANTS]],
+	"M_Casual_Hoodie": [["Purple", "Body", _TOPS], ["LightBlue", "", _PANTS]],
+	"M_Suit": [["Suit", "", _SUITS], ["Tie", "", _TIES]],
+	"M_Beach": [["LightBrown", "", _TOPS], ["Red_Dark", "Legs", _SHORTS]],
+	"M_Punk": [["White", "Body", _PUNK_TEES], ["LightBlue", "", _PANTS]],
+	"F_Casual": [["White", "Body", _TOPS], ["Orange", "", _F_PANTS]],
+	"F_Formal": [["LimeGreen", "", _DRESSES]],
+	"F_Suit": [["Black", "-Feet", _SUITS]],
+	"F_Punk": [["Pink", "Body", _PUNK_TOPS]],
+}
+
+
+## The colour outfit seed `outfit` gives material `mat` on mesh `mesh` of model `file`; clear = keep it.
+static func _outfit_tint(file: String, outfit: int, mesh: String, mat: String) -> Color:
+	if outfit <= 0:
+		return Color(0, 0, 0, 0)
+	var slots: Array = OUTFIT_SLOTS.get(file, [])
+	for i in slots.size():
+		var slot: Array = slots[i]
+		if slot[0] != mat:
+			continue
+		var f: String = slot[1]
+		if f.begins_with("-") and mesh.contains(f.substr(1)):
+			continue
+		if f != "" and not f.begins_with("-") and not mesh.contains(f):
+			continue
+		return _slot_color(outfit, i, slot[2])
+	return Color(0, 0, 0, 0)
+
+
+static func _slot_color(outfit: int, i: int, pal: Array) -> Color:
+	return Color(str(pal[hash([outfit, i]) % pal.size()]))
+
+
+## The clothes colours of a look, one per OUTFIT_SLOTS entry (top first); empty = the model's own clothes.
+static func outfit_colors(look: int) -> Array:
+	var outfit := int(look_parts(look).outfit)
+	var out: Array = []
+	if outfit <= 0:
+		return out
+	var slots: Array = OUTFIT_SLOTS.get(person_file(look), [])
+	for i in slots.size():
+		out.append(_slot_color(outfit, i, slots[i][2]))
+	return out
+
+
+## Recolours a person model's skin ("Skin", "Skin_Darker") and hair ("Hair*", "Eyebrows", "Moustache").
+## Hair materials with a plain colour name (PEOPLE file -> {material: brightness}), dyed on the head mesh
+## only: the same material is also F_Formal's shoes and F_Punk's top.
+const HAIR_MATS := {"M_Punk": {"Red": 1.0, "Red_Dark": 0.7}, "F_Formal": {"Red": 1.0}, "F_Punk": {"Pink": 1.0}}
+
+
+static func _tint(model: Node3D, skin: int, hair: int, file := "", outfit := 0) -> void:
+	if skin == 0 and hair == 0 and outfit == 0:
+		return
+	for mi: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
+		if not mi.mesh:
+			continue
+		for s in mi.mesh.get_surface_count():
+			var m := mi.mesh.surface_get_material(s)
+			if not m:
+				continue
+			var nm := m.resource_name
+			var tint := Color(0, 0, 0, 0)
+			if skin > 0 and nm.begins_with("Skin"):
+				tint = SKINS[skin] * (0.85 if nm == "Skin_Darker" else 1.0)
+				tint.a = 1.0
+			elif hair > 0 and (nm.begins_with("Hair") or nm == "Eyebrows" or nm == "Moustache" or (mi.name.contains("Head") and HAIR_MATS.get(file, {}).has(nm))):
+				tint = HAIRS[hair] * float(HAIR_MATS.get(file, {}).get(nm, 1.0))
+				tint.a = 1.0
+			else:
+				tint = _outfit_tint(file, outfit, mi.name, nm)
+			if tint.a == 0.0:
+				continue
+			var key := "%s|%s" % [nm, tint.to_html()]
+			if not _mats.has(key):
+				var copy := m.duplicate() as BaseMaterial3D
+				if copy:
+					copy.albedo_color = tint
+					copy.albedo_texture = null
+				_mats[key] = copy if copy else m
+			mi.set_surface_override_material(s, _mats[key])
+
+
 ## Car surfaces that keep their own material; every other surface is paint and can be recoloured.
 const FIXED_SURFACES := ["Windows", "Black", "Grey", "Headlights", "TailLights"]
 
@@ -190,13 +343,15 @@ static var shirt_looks := {}
 
 ## Whether look `pick` (Career.look / the menu's draft) is a woman: female voice takes and word forms.
 static func is_female(pick: int) -> bool:
-	return str(PEOPLE[posmod(pick, PEOPLE.size())]).get_file().begins_with("F_")
+	return person_file(pick).begins_with("F_")
 
 
 ## A person, ~1.8 m tall, feet at the origin, facing -Z. `pick` chooses the character (any int).
 ## `anim`: "Idle", "Wave" (waves then idles, repeating) or "" (still pose).
 static func person(pick: int, anim := "Idle") -> Node3D:
-	var model: Node3D = _scene(PEOPLE[posmod(pick, PEOPLE.size())]).instantiate()
+	var parts := look_parts(pick)
+	var model: Node3D = _scene(PEOPLE[int(parts.model)]).instantiate()
+	_tint(model, int(parts.skin), int(parts.hair), person_file(pick), int(parts.outfit))
 	var holder := Node3D.new()
 	holder.name = "Person"
 	holder.add_child(model)

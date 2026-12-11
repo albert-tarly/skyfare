@@ -32,6 +32,7 @@ const SONAR_HIT := 40.0
 const SONAR_REPAIR_PER_PERCENT := 6   # dead sonar = $600 (a day's lease)
 const TOTALLED_DEBT := 10000         # 100% damage: car written off, this is added to your debt
 const DEBT_INSTALMENT := 500         # debt is paid off with the morning lease, this much per day
+const DEBT_PAY_STEP := 1000          # the bank app's "pay part of the debt" key pays this much
 
 # Fuel (tank = 100 units). Burn per second = (idle + speed share) x altitude factor, plus climbing.
 const FUEL_TANK := 100.0
@@ -44,6 +45,8 @@ const FUEL_REGEN_PER_DESCENT_M := 0.001
 const FUEL_SMOG_FACTOR := 0.8        # cheap down below...
 const FUEL_CROWN_FACTOR := 1.8       # ...expensive up top (thin air, emission rules)
 const REFUEL_RATE := 25.0            # units per second at a pump
+const STOP_STATION_GAP := 45.0       # metres: ride stops keep this far from station pads (docking = 22 m)
+const DOCK_REFUEL_SCALE := 1.25      # station pump cut-in: seconds on the pad = units / REFUEL_RATE * this
 const TOW_FEE := 300                 # out of fuel: tow home with a little fuel
 const CROWN_TOLL_PER_SECOND := 1.0   # Crown airspace toll (Sky-Tier Permit comes later)
 
@@ -99,7 +102,12 @@ const CROWN_PICKUP_SHARE := 0.03
 const CROWN_DROPOFF_SHARE := 0.12
 # Passenger types (passengers.gd, fares.gd; rules approved in docs/voice_scripts_decisions.md)
 const PAX_TALK_AFTER := 20.0         # seconds of flight before the passenger starts a conversation
+const TALK_QUIET := 10.0            # silence after any spoken line/exchange before a calm line (RideTalk.quiet)
 const PAX_ROUGH_GAP := 20.0          # at most one rough-ride reaction per this many seconds
+const PAX_BYE_PAUSE := 0.9          # seconds of quiet between the last words of a conversation and the goodbye
+const PAX_COUPLE_MM := 0.1          # share of couples who are two men (owner: 10 %)
+const PAX_COUPLE_FF := 0.1          # ... two women (the rest: a man and a woman)
+const PAX_SAME_PARTNER := 0.2       # riders whose husband/wife (in their lines) is the same sex as them
 const PAX_DETOUR := 1.6              # Exec: flying this many times the route length costs a star
 const PAX_EXEC_PATIENCE := 1.5       # patience drain multipliers
 const PAX_TOURIST_PATIENCE := 0.6

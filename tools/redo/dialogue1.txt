@@ -1,0 +1,14 @@
+# Owner's first dialogue-review pass (2026-12-10, English). EXEC_TALK2_5 got new English words
+# ("Haha, nice. I'll mention that on my podcast."). Lines cut off at the end are made with -After " [exhales]"
+# by hand first (tools/redo/dialogue1.ps1 commands below), then this plan.
+# langs | ids | tags | langtag | swaps | swaps for b
+en | pax_couple_good_1_b_p2 | | | not listening>NOT listening | not listening>*not* listening
+en | pax_couple_rough_2_b_p2 | | | your own hand>your OWN hand | your own hand>your *own* hand
+en | pax_couple_rough_1_b | | |
+en | pax_elder_talk2_5_m | | |
+en | pax_exec_talk2_2_d_m | [dry] [ironic] [sardonic] [tired cab driver] | |
+en | pax_exec_talk2_5_m | [amused] [smug] [brisk] | |
+en | pax_partier_talk2_5_m | [retching] [very drunk] [slurring] | |
+# Picks (2026-12-10): couple good_1_b_p2 a, rough_1_b a, rough_2_b_p2 b, talk2_5_p2 a; elder talk2_5_m b; exec talk2_1_m a,
+# talk2_2_d_m b, talk2_4_d_m a, talk2_5_m a; partier talk2_2_d_m a, talk2_5_m b; worker talk2_1_m b. The [exhales] tail
+# cut off by tools/trim_mp3.py: couple_talk2_5_p2 3.85 s, exec_talk2_1_m 3.28, exec_talk2_4_d_m 3.75, worker_talk2_1_m 2.65.

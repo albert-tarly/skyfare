@@ -1,0 +1,8 @@
+# Owner's end-clicks 3 review (2026-12-11): new takes. cop_rights_2 had a stray sound at the start, ru tip line cut off
+# early, ru VIP line has clicks inside, worker board_2 has a new uk/ru text, partier "too late for promises" tried
+# with retching in front (no take of it had one). Breath after, then a soft fade over the very end.
+# langs | ids | tags | langtag | swaps | swaps for take b | after
+en | cop_rights_2 | | | | | [exhales]
+ru | self_tip_none_1_m,pax_vip_talk2_3_m | | | | | [exhales]
+uk,ru | pax_worker_board_2_m,pax_worker_board_2_f | | | | | [exhales]
+en,uk,ru | pax_partier_talk2_5_m,pax_partier_talk2_5_f | [very drunk] [retching] [slurring] | | | |

@@ -1,0 +1,6 @@
+# Owner's soft end-click review (2026-12-11): "needs redoing". uk exec line also lost its start: takes b/c begin with "..."
+# so the cut-in eats a pause, not the first word. Breath after, then a soft fade over the very end.
+# langs | ids | tags | langtag | swaps | swaps for take b | after
+en | pax_tourist_talk2_3_m | | | | | [exhales]
+uk | home_fridge_1_m | | | | | [exhales]
+uk | pax_exec_good_2_m | | | | Швидко. Люблю>... Швидко. Люблю | [exhales]

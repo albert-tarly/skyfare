@@ -1,0 +1,3 @@
+# Owner's fade review round 5 (2026-12-11): REDO with no note. Breath after, then a soft fade over the very end.
+# langs | ids | tags | langtag | swaps | swaps for take b | after
+ru | pax_exec_board_2_f | | | | | [exhales]

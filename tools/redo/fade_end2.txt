@@ -1,0 +1,7 @@
+# Owner's fade_end review (2026-12-11): cut_breath.py cut real words in many takes -> the uncut takes (soft fade at
+# the very end) were put in fade_end2_a/_b by hand; the de-noised ru Businessman too. Recorded again here:
+# the ru streamer (female) with the same spelling as the male take, and two that "got worse" (plain, no breath after).
+# langs | ids | tags | langtag | swaps | swaps for take b | after
+ru | pax_streamer_rough_1_f | | | ОФИГЕТЬ>АФИГЕТЬ | | [exhales]
+en | pax_exec_bad_3_f | | |
+uk | pax_streamer_bad_1_f | | |

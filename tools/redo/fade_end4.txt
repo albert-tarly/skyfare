@@ -1,0 +1,5 @@
+# Owner's fade_end3 review (2026-12-11): ru exec_talk2_1_m uncut with no fade (fade_end4_a/_b, by hand); the uk smog
+# line's half-fade take with the click after the last word cut off (fade_end4_a, by hand); recorded again (3 takes,
+# breath after, uncut + soft fade): the uk money line and the uk smog line.
+# langs | ids | tags | langtag | swaps | swaps for take b | after
+uk | self_money_2_m,self_smog_in_5_f | | | | | [exhales]
