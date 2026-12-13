@@ -24,7 +24,10 @@ GAP en pax_partier_talk2_3_m 0.90
 GAP en pax_partier_talk2_4_d_m 0.75
 GAP en pax_shady_talk1_1_m 1.25
 GAP en pax_shady_talk1_2_d_m 0.70
-GAP en pax_tourist_talk1_1_m 0.00
+GAP en pax_tourist_talk1_1_m 0.35
 GAP en pax_vip_talk1_1_m -0.20
 GAP en pax_vip_talk1_2_d_m -0.25
 GAP en pax_worker_talk2_1_m 0.95
+GAP ru pax_vip_talk2_4_d_m 0.80
+GAP ru pax_vip_talk2_4_d_f 0.60
+GAP ru pax_vip_talk2_3_f 0.35

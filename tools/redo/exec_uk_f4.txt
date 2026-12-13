@@ -1,0 +1,3 @@
+# Owner (2026-12-12), exec_uk_f3: accent good, question better, but too surprised/curious: wants sympathetic, understanding.
+# langs | ids | tags | langtag | swaps | swaps for b
+uk | pax_exec_talk1_2_d_f | [sympathetic] [warm] [understanding] [gently asking] | native | Важкий день>Важкы+й дэнь | Важкий день?>Важкы+й дэнь??

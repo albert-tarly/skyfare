@@ -1,0 +1,4 @@
+# Owner's dialogue review (2026-12-12): ru VIP female talk2_5 "more frustrated + de-noise".
+# Both takes get the gentle de-noise afterwards (tools/denoise.py) before the review page.
+# langs | ids | tags | langtag | swaps
+ru | pax_vip_talk2_5_f | [posh] [frustrated] [fed up] [cold] | |

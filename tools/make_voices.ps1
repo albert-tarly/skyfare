@@ -148,7 +148,8 @@ $SMOG_SOFT = (Cyr 0x441, 0x43C, 0x43E, 0x433) + ">" + (Cyr 0x441, 0x43C, 0x43E, 
 # Trials into another -OutDir still run.
 $HAND = @("uk/pax_couple_talk2_4_d_m", "uk/pax_streamer_talk1_4_d_m", "uk/pax_tourist_talk1_6_d_m", "ru/pax_exec_talk2_1_m",
     "uk/self_fuel_2_m", "uk/self_fuel_2_f", "uk/self_idle_5_m", "uk/self_idle_5_f",
-    "uk/pax_partier_talk2_5_m", "uk/pax_partier_talk2_5_f", "ru/pax_partier_talk2_5_m", "ru/pax_partier_talk2_5_f")   # retching by hand (2026-12-11)
+    "uk/pax_partier_talk2_5_m", "uk/pax_partier_talk2_5_f", "ru/pax_partier_talk2_5_m", "ru/pax_partier_talk2_5_f",   # retching by hand (2026-12-11)
+    "uk/pax_exec_talk1_2_d_f")   # owner by hand 2026-12-12 (accent; tools/redo/exec_uk_f*.txt)
 $OVER = @{
     "driver_rage_1_m"  = @{ uk = @{ langtag = "accent" } }
     "driver_rage_1_f"  = @{ uk = @{ langtag = "accent" } }

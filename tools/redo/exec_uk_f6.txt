@@ -1,0 +1,4 @@
+# Owner (2026-12-12), exec_uk_f5: the capital Ы put the sentence's weight on "важкий"; it should be on "день".
+# a = день in capitals, stress on и by the mark only; b = both in capitals (keeps the и stress firmer).
+# langs | ids | tags | langtag | swaps | swaps for b
+uk | pax_exec_talk1_2_d_f | [sympathetic] [warm] [understanding] [gently asking] | native | Важкий день>Важкы+й ДЭНЬ | Важкий день>ВажкЫ+й ДЭНЬ

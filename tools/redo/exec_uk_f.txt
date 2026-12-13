@@ -1,0 +1,4 @@
+# Owner (2026-12-12): uk female "Важкий день?" still has the wrong accent; never redone before.
+# Same fix as Android talk1_2_d_f (android.txt): the "accent" lang tag.
+# langs | ids | tags | langtag | swaps
+uk | pax_exec_talk1_2_d_f | | accent |

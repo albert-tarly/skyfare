@@ -1,0 +1,4 @@
+# Owner (2026-12-12), exec_uk_f: "accent" made it sound Russian. Wants "Важкый дэнь?", stress on и.
+# a = normal spelling + stress mark on и, b = the owner's spelling + stress. Native lang tag (uk default).
+# langs | ids | tags | langtag | swaps | swaps for b
+uk | pax_exec_talk1_2_d_f | | native | Важкий день>Важки+й день | Важкий день>Важкы+й дэнь

@@ -1,0 +1,4 @@
+# Owner (2026-12-12), exec_uk_f4: tone better but the stress on и was lost (the "+" mark was sent; v3 ignored it this time).
+# Same tags; the stressed vowel also in capitals (ВажкЫй), which v3 follows more firmly.
+# langs | ids | tags | langtag | swaps | swaps for b
+uk | pax_exec_talk1_2_d_f | [sympathetic] [warm] [understanding] [gently asking] | native | Важкий день>ВажкЫ+й дэнь | Важкий день?>ВажкЫ+й дэнь??

@@ -1,0 +1,4 @@
+# Owner (2026-12-12), exec_uk_f2: b ("Важкый дэнь") has the right pronunciation and accent but sounds like a
+# statement, not a question. Keep b's spelling, push the question: tags, and b also doubles the "?".
+# langs | ids | tags | langtag | swaps | swaps for b
+uk | pax_exec_talk1_2_d_f | [curious] [asking a question] [rising intonation] | native | Важкий день>Важкы+й дэнь | Важкий день?>Важкы+й дэнь??
