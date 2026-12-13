@@ -50,6 +50,10 @@ func save_path() -> String:
 	return Career.path(Career.slot)
 
 
+## A career that starts now (not loaded from a save): the first room scene says "Home sweet home" (home.gd).
+var new_career := false
+
+
 func _ready() -> void:
 	var args := OS.get_cmdline_user_args()
 	var loaded := false
@@ -62,6 +66,7 @@ func _ready() -> void:
 			DirAccess.copy_absolute(g, keep)
 			push_warning("[game] the save could not be read; kept a copy as " + keep)
 	if not loaded:
+		new_career = true
 		driver_name = str(Career.pending.get("name", "Driver"))
 		look = int(Career.pending.get("look", 0))
 		if Career.pending.has("rules"):   # a creative career from the menu

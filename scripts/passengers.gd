@@ -13,7 +13,7 @@ const TYPES := {
 	"TOURIST": {"m": [0, 3], "f": [6], "weight": 11.0},
 	"VIP": {"m": [1, 2], "f": [7, 8], "weight": 0.0},     # only rides that start or end in the Crown (pick())
 	"PARTIER": {"m": [1, 4], "f": [7, 9], "weight": 0.0}, # only at night (pick())
-	"SHADY": {"m": [1], "f": [6], "weight": 7.0},
+	"SHADY": {"m": [1], "f": [6], "weight": 7.0, "style": Models.STYLE_HOOD},   # hoodie models, hood up, shades
 	"COUPLE": {"m": [0, 1, 4], "f": [6, 7, 9], "weight": 7.0},   # two of these (couple_kind)
 	"ELDER": {"m": [0], "f": [6], "weight": 9.0, "hair": [3]},
 	"ANDROID": {"m": [0, 4], "f": [6, 9], "weight": 6.0},
@@ -68,7 +68,8 @@ static func look(rng: RandomNumberGenerator, type: String, female: bool) -> int:
 	var skins: Array = t.get("skin", SKIN_ALL)
 	var hairs: Array = t.get("hair", HAIR_DEFAULT)
 	return Models.make_look(int(list[rng.randi() % list.size()]), int(skins[rng.randi() % skins.size()]),
-		int(hairs[rng.randi() % hairs.size()]), rng.randi_range(1, 9999))   # outfit: random clothes colours
+		int(hairs[rng.randi() % hairs.size()]), rng.randi_range(1, 9999),   # outfit: random clothes colours
+		int(t.get("style", 0)))
 
 
 ## Hailr shows the rider's first name and an initial (not their type: you find out at the pickup).

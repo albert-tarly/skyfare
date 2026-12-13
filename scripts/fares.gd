@@ -57,6 +57,8 @@ var _test_timer := 0.0
 var _test_ride := 3.0                    # seconds "on board" in the test (--test-talk: long enough to talk)
 var _only_type := ""                     # --pax=<TYPE>
 var _only_couple := ""                   # --couple=mf|mm|ff
+var _only_sex := ""                      # --pax-sex=m|f (one passenger)
+var auto_talk := true                    # false: lines only when someone else plays them (acting_demo.gd)
 
 
 func _ready() -> void:
@@ -67,6 +69,12 @@ func _ready() -> void:
 			_only_type = a.get_slice("=", 1).to_upper()
 		if a.begins_with("--couple="):
 			_only_couple = a.get_slice("=", 1)
+		if a.begins_with("--pax-sex="):
+			_only_sex = a.get_slice("=", 1)
+		if a.begins_with("--pax-acting="):   # acting_demo.gd: picks them up, then waits for the demo
+			_only_type = a.get_slice("=", 1).to_upper()
+			_test_ride = INF
+			auto_talk = false
 		if a == "--test-talk":
 			_test_ride = Economy.PAX_TALK_AFTER + 30.0
 	if "--test-suburb" in OS.get_cmdline_user_args():
@@ -211,6 +219,8 @@ func _make_offer() -> Dictionary:
 	var crown := World.layer_at(a) == "Crown" or World.layer_at(b) == "Crown"
 	var type := _only_type if Passengers.TYPES.has(_only_type) else Passengers.pick(_rng, crown, state.hour())
 	var female := _rng.randf() < 0.5 and type != "COUPLE"   # the couple: P1 is the passenger, P2 the second
+	if _only_sex in ["m", "f"] and type != "COUPLE":
+		female = _only_sex == "f"
 	# Couples: a man and a woman, two men or two women (Economy.PAX_COUPLE_MM / _FF).
 	var couple := ""
 	if type == "COUPLE":
@@ -443,6 +453,7 @@ func _stairs_scene(boarding: bool) -> void:
 			cutscenes.set("stay_aboard", func() -> bool: return talk != null and talk.busy())
 	else:
 		car.set("passenger2_look", int(fare.look2))   # the couple: both use the stairs
+		car.set("passenger_type", str(fare.type))
 		fare.greeted = false   # the hello waits until they sit down in the cab (Cutscenes.seated)
 		if cutscenes and not cutscenes.is_connected("seated", _greet):
 			cutscenes.connect("seated", _greet)
@@ -486,6 +497,7 @@ func _board() -> void:
 	patience = 100.0
 	_test_timer = 0.0
 	car.set("passenger2_look", int(fare.look2))
+	car.set("passenger_type", str(fare.type))
 	car.call("set_passenger", true, fare.shirt, fare.skin)
 	_show_marker(fare.dropoff_info, Color(0.3, 1.0, 0.45), false)
 	state.say(tr("MSG_BOARDED"))
@@ -495,7 +507,7 @@ func _board() -> void:
 ## The boarding line(s), once per ride: as the (first) passenger sits down in the cab during the stairs
 ## cut-in, or once on board if there was no cut-in.
 func _greet() -> void:
-	if fare.is_empty() or bool(fare.get("greeted", false)):
+	if fare.is_empty() or bool(fare.get("greeted", false)) or not auto_talk:
 		return
 	fare.greeted = true
 	_say_part("BOARD", "board", true)
@@ -630,7 +642,8 @@ func _ride_events(delta: float) -> void:
 	var v: Vector3 = car.velocity
 	fare.flown = float(fare.flown) + (absf(v.x) + absf(v.z) + absf(v.y) * 0.5) * delta
 	var t: float = fare.t
-	if not fare.talked and t >= Economy.PAX_TALK_AFTER and talk and not talk.busy() and not talk.quiet():
+	if auto_talk and not fare.talked and t >= Economy.PAX_TALK_AFTER and talk and not talk.busy() and not talk.quiet() \
+			and not _pax_asleep():
 		fare.talked = true
 		_say_part("TALK1" if _rng.randf() < 0.5 else "TALK2", "talk")
 	var kmh := float(car.call("speed_kmh"))
@@ -716,6 +729,8 @@ func _finish() -> void:
 		talk.stop()
 	car.call("set_passenger", false)
 	car.set("passenger2_look", -1)
+	car.set("passenger_type", "")
+	car.call("bench_prop", "")
 	stage = Stage.NONE
 	fare = {}
 	if _marker:
@@ -741,9 +756,17 @@ func _on_crashed(strength: float) -> void:
 		fare.sick = true
 		state.say(tr("MSG_PAX_SICK") % Economy.money(Economy.PAX_CLEANING_FEE), "warn", "pax")
 	# A rough-ride reaction (at most every PAX_ROUGH_GAP s); it cuts into the conversation.
-	if talk and float(fare.t) - float(fare.rough_t) >= Economy.PAX_ROUGH_GAP and talk.kind != "rough":
+	if auto_talk and talk and float(fare.t) - float(fare.rough_t) >= Economy.PAX_ROUGH_GAP and talk.kind != "rough":
 		fare.rough_t = fare.t
 		_say_part("ROUGH", "rough", true)
+
+
+## The passenger fell asleep on board (PaxActing.asleep, e.g. the Worker's "wake me if we crash"): no
+## conversation for the rest of the ride.
+func _pax_asleep() -> bool:
+	var p: Node3D = car.call("passenger") if car.has_method("passenger") else null
+	var act := p.get_node_or_null("Acting") as PaxActing if p else null
+	return act != null and act.asleep
 
 
 func _grid_distance(a: Vector3, b: Vector3) -> float:

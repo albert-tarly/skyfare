@@ -35,7 +35,7 @@ static func check_args() -> void:
 		if a in TEST_FLAGS or a.begins_with("--spawn-y=") or a.begins_with("--sound-demo="):
 			menu = false
 			slot = 0
-		if a == "--reel":   # the gameplay reel (reel.gd) starts at the menu but plays in slot 0
+		if a == "--reel" or a == "--reel-update":   # the gameplay / 0.7.1 reels start at the menu but play in slot 0
 			slot = 0
 			reel = true
 		if a == "--tutorial":   # the player's tutorial, resumed where it was left
@@ -160,7 +160,8 @@ static func set_fullscreen(on: bool) -> void:
 
 ## Puts the window in the saved mode. Not in headless runs or while recording a movie (tests, reels).
 static func apply_window() -> void:
-	if DisplayServer.get_name() == "headless" or "--write-movie" in OS.get_cmdline_args():
+	# (--write-movie is not in OS.get_cmdline_args(): the engine eats it; ask the Engine instead)
+	if DisplayServer.get_name() == "headless" or Engine.get_write_movie_path() != "":
 		return
 	var want := DisplayServer.WINDOW_MODE_FULLSCREEN if fullscreen() else DisplayServer.WINDOW_MODE_WINDOWED
 	if DisplayServer.window_get_mode() != want:

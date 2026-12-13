@@ -57,7 +57,8 @@ func _ready() -> void:
 	Career.check_args()   # test flags skip the menu (and play in a hidden test slot)
 	if Career.reel and not Reel.started:   # `-- --reel`: scripted gameplay reel (reel.gd), outlives scene reloads
 		Reel.started = true
-		get_tree().root.add_child.call_deferred(Reel.new())
+		var update := "--reel-update" in OS.get_cmdline_user_args()   # the 0.7.1 promo (update_reel.gd)
+		get_tree().root.add_child.call_deferred(preload("res://scripts/update_reel.gd").new() if update else Reel.new())
 	if Career.menu:
 		_build_menu_mode()
 		return
@@ -283,6 +284,12 @@ func _ready() -> void:
 			tutorial.set(k, refs[k])
 		add_child(tutorial)
 		_menu.set("tutorial", tutorial)
+
+	for a in args:   # `-- --pax-acting=<TYPE>`: one passenger type's acting for review (acting_demo.gd)
+		if a.begins_with("--pax-acting="):
+			var acting := ActingDemo.new()
+			acting.refs = {"car": car, "fares": fares, "talk": talk, "cutscenes": cutscenes, "cam": cam}
+			add_child(acting)
 
 	var car_audio: CarAudio = car.get("audio")
 	car_audio.needs = needs

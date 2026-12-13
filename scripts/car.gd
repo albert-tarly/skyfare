@@ -73,6 +73,10 @@ var _shirt_mat: StandardMaterial3D
 var _skin_mat: StandardMaterial3D
 var _passenger_parts: Array = []
 var passenger2_look := -1             # a second passenger on the other side of the bench (the couple), -1 = none
+var passenger_type := ""              # the rider's type (Passengers.TYPES): how they act (PaxActing), what they carry
+var _driver_acting := DriverActing.new()   # his glances into the mirror, head moving as he speaks
+var jolt := Jolt.new()                # the shake an impact gives everyone in the cab, on the same frames
+var _bench: Node3D                    # a prop on the free half of the bench (bench_prop)
 var _prev_vel := Vector3.ZERO
 var _lean_vel := Vector2.ZERO
 
@@ -88,6 +92,7 @@ const PASSENGER_SEAT := Vector3(0.37, -0.75, 0.92)
 
 
 func _ready() -> void:
+	crashed.connect(jolt.hit)
 	motion_mode = MOTION_MODE_FLOATING
 	collision_mask = World.LAYER_WORLD | World.LAYER_TRAFFIC
 	_spawn = global_transform
@@ -346,14 +351,21 @@ func _update_sway(delta: float) -> void:
 	_prev_vel = velocity
 	_lean_vel += ((target - lean) * 70.0 - _lean_vel * 10.0) * delta
 	lean += _lean_vel * delta
+	jolt.step(delta)
 	lean = lean.limit_length(LEAN_MAX * 1.3)
 	if passenger():
 		for p: Node3D in _passenger_parts:
 			# Leaning back is stopped by the backrest; forward is free.
-			Models.pose(p, 1.0, 0.0, 0.3, "Idle_Neutral", PASSENGER_RECLINE, Vector2(lean.x, minf(lean.y, 0.04)))
+			var sway := Vector2(lean.x, minf(lean.y, 0.04))
+			var act := p.get_node_or_null("Acting") as PaxActing
+			if act:
+				act.pose(sway, delta)
+			else:
+				Models.pose(p, 1.0, 0.0, 0.3, "Idle_Neutral", PASSENGER_RECLINE, sway)
 	if driver:
 		# He holds the wheel and braces; his head is right at the mirror, so a little goes a long way.
-		Models.pose(driver, 1.0, 0.0, 0.3, "Idle_Neutral", DRIVER_RECLINE, lean * 0.15, breath)
+		Models.pose(driver, 1.0, 0.0, 0.3, "Idle_Neutral", DRIVER_RECLINE, lean * 0.15, breath,
+			Jolt.compose(_driver_acting.extra(delta, passenger() != null), jolt.turns(0.7)))
 
 
 func _build_collider() -> void:
@@ -461,8 +473,12 @@ func set_passenger(on: bool, shirt := Color.WHITE, skin := Color(0.85, 0.65, 0.5
 			for mi in p.find_children("*", "MeshInstance3D", true, false):
 				(mi as MeshInstance3D).layers = 1 | CarFx.LAYER_PASSENGER   # blood decals hit only them
 			_body.add_child(p)
+			p.add_child(PaxActing.new(p, passenger_type, 1.0, self))
 			Models.pose(p, 1.0, 0.0, 0.3, "Idle_Neutral", PASSENGER_RECLINE)
 			_passenger_parts = [p]
+			var kind := str(PaxActing.BENCH.get(passenger_type, ""))
+			if kind != "" and not _bench:
+				bench_prop(kind)
 			if passenger2_look >= 0:   # the couple: the other one behind the driver
 				var q := Models.person(passenger2_look, "Idle")
 				q.scale = Vector3.ONE * PASSENGER_SCALE
@@ -470,6 +486,7 @@ func set_passenger(on: bool, shirt := Color.WHITE, skin := Color(0.85, 0.65, 0.5
 				for mi in q.find_children("*", "MeshInstance3D", true, false):
 					(mi as MeshInstance3D).layers = 1 | CarFx.LAYER_PASSENGER
 				_body.add_child(q)
+				q.add_child(PaxActing.new(q, passenger_type, -1.0, self, "pax2"))
 				Models.pose(q, 1.0, 0.0, 0.3, "Idle_Neutral", PASSENGER_RECLINE)
 				_passenger_parts.append(q)
 		return
@@ -477,6 +494,28 @@ func set_passenger(on: bool, shirt := Color.WHITE, skin := Color(0.85, 0.65, 0.5
 	_skin_mat.albedo_color = skin
 	for part in _passenger_parts:
 		(part as Node3D).visible = on
+
+
+## A prop on the free half of the back bench, beside the passenger on the right (PaxActing.BENCH:
+## the Worker's toolbox); "" takes it away. Real size, shrunk like the people (PASSENGER_SCALE).
+const BENCH_SPOT := Vector3(-0.27, 0.935, -0.02)  # on the cushion (SEAT_SIDE) near its front, close to the leg (owner 2026-12-13); person space of the seated passenger
+func bench_prop(kind: String) -> Node3D:
+	if _bench:
+		_bench.queue_free()
+		_bench = null
+	match kind:
+		"toolbox":
+			_bench = PaxProps.toolbox()
+	if not _bench:
+		return null
+	_bench.scale = Vector3.ONE * PASSENGER_SCALE
+	_bench.position = PASSENGER_SEAT + BENCH_SPOT * PASSENGER_SCALE
+	_body.add_child(_bench)
+	return _bench
+
+
+func bench() -> Node3D:
+	return _bench
 
 
 func repair() -> void:

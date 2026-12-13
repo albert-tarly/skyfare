@@ -138,8 +138,17 @@ func enter() -> void:
 	_scene(1.6, func(t: float) -> void:
 		cutscenes.call("set_fade", 1.0 - clampf(t / 1.1, 0.0, 1.0))
 		_door.position.z = -(DOOR_Z1 - DOOR_Z0) * (1.0 - _ease(clampf((t - 0.2) / 0.8, 0.0, 1.0))),
-		1.0, _say.bind("enter"))
+		1.0, _say.bind("enter", _first_enter_line()))
 	state.save_game()
+
+
+## The very first time in the room on a new career it's always "Home sweet home" (owner); else random.
+func _first_enter_line() -> int:
+	if state.get("new_career"):
+		state.set("new_career", false)
+		_say_last["enter"] = 1
+		return 1
+	return 0
 
 
 ## The door: the driver walks out, the screen goes black, then the car floats out of the garage.
@@ -418,6 +427,7 @@ func _say(group: String, n := 0) -> void:
 		return
 	var line := "home_%s_%d_%s" % [group, n, needs.call("voice_tag")]
 	var text := tr("HOME_SAY_%s_%d" % [group.to_upper(), n])
+	print("[home] says ", line)
 	Sfx.voice(line, -2.0)
 	_subtitle(text, Color(1.0, 0.9, 0.72), _take_length(line, text))
 

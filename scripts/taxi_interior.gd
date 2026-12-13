@@ -12,6 +12,31 @@ const SHRINK_CENTRE := Vector3(0, 0.25, 0.3)    # shrink towards the middle of t
 const SKIP_SURFACES := ["Windows", "Headlights", "TailLights"]
 
 
+## Side outline of a back seat (z back, y up; car body space), swept across its width by _sweep: under
+## the front roll, the roll, the cushion dipping to the crease, the backrest with a lumbar bulge leaning
+## back with the passenger, the rounded top, down its back.
+const SEAT_SIDE := [Vector2(0.64, -0.27), Vector2(0.595, -0.2), Vector2(0.59, -0.13), Vector2(0.615, -0.085),
+	Vector2(0.68, -0.065), Vector2(0.8, -0.08), Vector2(0.92, -0.09), Vector2(0.985, -0.075), Vector2(1.0, -0.035),
+	Vector2(0.995, 0.05), Vector2(1.005, 0.13), Vector2(1.03, 0.21), Vector2(1.05, 0.27), Vector2(1.08, 0.305),
+	Vector2(1.12, 0.315), Vector2(1.16, 0.29), Vector2(1.175, 0.2), Vector2(1.2, 0.0), Vector2(1.2, -0.27)]
+## The headrest's outline: a soft pad leaning back with the backrest, its top at the seated nape.
+const HEADREST_SIDE := [Vector2(1.07, 0.3), Vector2(1.06, 0.34), Vector2(1.065, 0.38), Vector2(1.09, 0.395),
+	Vector2(1.13, 0.39), Vector2(1.15, 0.37), Vector2(1.15, 0.33), Vector2(1.13, 0.3)]
+
+
+## The fold-down armrest between the seats (side outline, z/y): a padded block, rounded at the front,
+## its top a little above the cushions, sloping up towards the backrest.
+const CENTRE_REST := [Vector2(0.67, -0.1), Vector2(0.645, -0.06), Vector2(0.655, -0.01), Vector2(0.7, 0.012),
+	Vector2(0.86, 0.02), Vector2(1.0, 0.035), Vector2(1.04, 0.0), Vector2(1.03, -0.1)]
+## The wing beside each backrest, against the side of the cab (z/y), between seat and door.
+const WING_SIDE := [Vector2(0.96, -0.12), Vector2(0.95, 0.04), Vector2(0.98, 0.17), Vector2(1.04, 0.25),
+	Vector2(1.11, 0.27), Vector2(1.17, 0.22), Vector2(1.19, -0.12)]
+## The armrest along each rear door (x/y, right side; mirrored for the left), swept along z: a padded
+## top with a rounded inner edge, its outer side in the door.
+const DOOR_REST := [Vector2(0.8, 0.02), Vector2(0.735, 0.025), Vector2(0.705, 0.055), Vector2(0.71, 0.1),
+	Vector2(0.74, 0.125), Vector2(0.8, 0.13)]
+
+
 ## `exterior`: the taxi model from Models.car() (already added under `parent`).
 static func build(parent: Node3D, exterior: Node3D) -> void:
 	_build_shell(parent, exterior)
@@ -38,23 +63,27 @@ static func build(parent: Node3D, exterior: Node3D) -> void:
 	# Car.PASSENGER_SEAT sits on it. The base also hides the passenger's legs.
 	_box(parent, Vector3(1.5, 0.04, 2.0), Vector3(0, -0.42, 0.5), carpet)
 	_box(parent, Vector3(1.48, 0.24, 0.44), Vector3(0, -0.28, 0.84), leather_dark)       # bench base (shallow: shins hang clear)
-	for x in [-0.37, 0.37]:
-		# Seat pad: flat top with a rounded front roll, like a stuffed cushion.
-		_box(parent, Vector3(0.7, 0.1, 0.34), Vector3(x, -0.14, 0.84), leather)
-		_cyl(parent, 0.065, 0.7, Vector3(x, -0.15, 0.66), Vector3.RIGHT, leather)
-		# Backrest pad, leaning back towards the rear window, rounded top roll, stitched centre panel.
-		var back := _box(parent, Vector3(0.7, 0.4, 0.1), Vector3(x, 0.07, 1.06), leather)
-		back.rotation.x = -0.3
-		_cyl(parent, 0.055, 0.7, Vector3(x, 0.26, 1.12), Vector3.RIGHT, leather)
-		var tuft := _box(parent, Vector3(0.46, 0.3, 0.02), Vector3(x, 0.07, 1.005), leather_dark)
-		tuft.rotation.x = -0.3
+	for x: float in [-0.37, 0.37]:
+		# One stuffed seat (owner 2026-12-12: the boxes were no place to doze): cushion with a front roll,
+		# a backrest that follows the passenger's back (Car.PASSENGER_SEAT, PASSENGER_RECLINE) with a
+		# lumbar bulge and a rounded top, all one swept shape with soft sides; a headrest above it at
+		# the nape, so a sleeper's head tips back over it.
+		_sweep(parent, SEAT_SIDE, x - 0.34, x + 0.34, 0.04, leather)
+		_sweep(parent, HEADREST_SIDE, x - 0.14, x + 0.14, 0.03, leather)
+		for px: float in [-0.08, 0.08]:   # its two posts into the top of the backrest
+			var post := _cyl(parent, 0.008, 0.07, Vector3(x + px, 0.31, 1.115), Vector3.UP, chrome)
+			post.rotation.x = -0.25
 	# Behind the backrest, filling the gap down to the parcel shelf.
 	_box(parent, Vector3(1.4, 0.5, 0.3), Vector3(0, 0.0, 1.3), leather_dark)
-	for x in [-0.73, 0.73]:
-		_cap(parent, 0.06, 0.36, Vector3(x, 0.04, 1.0), Vector3.UP, leather_dark)         # side bolsters
-	_cap(parent, 0.045, 0.36, Vector3(0, -0.06, 0.86), Vector3.BACK, leather_dark)        # fold-down armrest
-	for x in [-0.76, 0.76]:
-		_cap(parent, 0.05, 0.5, Vector3(x, 0.08, 0.85), Vector3.BACK, leather_dark)       # door armrests
+	# Armrests and side wings, stuffed like the seats (owner: the capsules looked primitive).
+	for sx: float in [-1.0, 1.0]:
+		var wing: Array = []
+		var door: Array = []
+		for q: Vector2 in DOOR_REST:
+			door.append(Vector2(q.x * sx, q.y))
+		_sweep(parent, WING_SIDE, sx * 0.79 if sx < 0.0 else 0.69, sx * 0.69 if sx < 0.0 else 0.79, 0.025, leather_dark)
+		_sweep(parent, door, 0.58, 1.12, 0.035, leather_dark, true)
+	_sweep(parent, CENTRE_REST, -0.055, 0.055, 0.03, leather_dark)                    # fold-down armrest
 
 	# Parcel shelf under the rear window, with round speakers.
 	_box(parent, Vector3(1.2, 0.03, 0.16), Vector3(0, 0.29, 1.42), trim)
@@ -142,6 +171,99 @@ static func _inner_copy(parent: Node3D, exterior: Node3D, mat: Material, keep: C
 	shell.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	parent.add_child(shell)
 	return shell
+
+
+## A closed side outline `side` ((z, y) points) swept across x0..x1, smoothed, its sides rounded off over
+## `round_r` and closed with a flat cap: a stuffed cushion.
+## `along_z`: the outline is (x, y) and the sweep runs along z from x0 to x1 instead.
+static func _sweep(parent: Node3D, side: Array, x0: float, x1: float, round_r: float, mat: Material,
+		along_z := false) -> MeshInstance3D:
+	var prof: Array = side.duplicate()
+	for _pass in 2:   # Chaikin: rounder corners
+		var out: Array = []
+		for i in prof.size():
+			var a: Vector2 = prof[i]
+			var b: Vector2 = prof[(i + 1) % prof.size()]
+			out.append(a.lerp(b, 0.25))
+			out.append(a.lerp(b, 0.75))
+		prof = out
+	var n := prof.size()
+	var area := 0.0
+	for i in n:
+		var a: Vector2 = prof[i]
+		var b: Vector2 = prof[(i + 1) % n]
+		area += a.x * b.y - b.x * a.y
+	var flip := -1.0 if area < 0.0 else 1.0
+	var norms: Array = []   # outward, in (z, y)
+	for i in n:
+		var a: Vector2 = prof[(i - 1 + n) % n]
+		var b: Vector2 = prof[i]
+		var c: Vector2 = prof[(i + 1) % n]
+		var e1 := (b - a).normalized()
+		var e2 := (c - b).normalized()
+		norms.append((Vector2(e1.y, -e1.x) + Vector2(e2.y, -e2.x)).normalized() * flip)
+	var centre := Vector2.ZERO
+	for q: Vector2 in prof:
+		centre += q / n
+	# Rings across the width: the sides curve in (a quarter circle of radius round_r).
+	var xs: Array = []
+	var steps := 4
+	for k in steps + 1:   # a: 0 at the very side .. PI/2 where the full outline starts
+		var a := PI / 2.0 * float(k) / steps
+		xs.append([x0 + round_r * (1.0 - cos(a)), a, -1.0])
+	for k in range(steps, -1, -1):
+		var a := PI / 2.0 * float(k) / steps
+		xs.append([x1 - round_r * (1.0 - cos(a)), a, 1.0])
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var rings: Array = []
+	for r: Array in xs:
+		var a := float(r[1])
+		var inset := round_r * (1.0 - sin(a))
+		var ring: Array = []
+		for i in n:
+			var nn: Vector2 = norms[i]
+			var q: Vector2 = prof[i] - nn * inset
+			var nrm := Vector3(float(r[2]) * cos(a), nn.y * sin(a), nn.x * sin(a)).normalized()
+			if along_z:
+				ring.append([Vector3(q.x, q.y, float(r[0])), Vector3(nrm.z, nrm.y, nrm.x)])
+			else:
+				ring.append([Vector3(float(r[0]), q.y, q.x), nrm])
+		rings.append(ring)
+	for k in rings.size() - 1:
+		for i in n:
+			var a: Array = rings[k][i]
+			var b: Array = rings[k][(i + 1) % n]
+			var c: Array = rings[k + 1][(i + 1) % n]
+			var d: Array = rings[k + 1][i]
+			_tri_out(st, a, b, c)
+			_tri_out(st, a, c, d)
+	for end: int in [0, rings.size() - 1]:   # flat caps at the very ends
+		var s := -1.0 if end == 0 else 1.0
+		var ring: Array = rings[end]
+		var mid := Vector3(centre.x, centre.y, float(xs[end][0])) if along_z \
+			else Vector3(float(xs[end][0]), centre.y, centre.x)
+		var cap_n := Vector3(0, 0, s) if along_z else Vector3(s, 0, 0)
+		for i in n:
+			_tri_out(st, [mid, cap_n], ring[i], ring[(i + 1) % n])
+	var mi := MeshInstance3D.new()
+	mi.mesh = st.commit()
+	mi.material_override = mat
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(mi)
+	return mi
+
+
+## One triangle of [point, outward normal] corners, wound so its front faces out (Godot: clockwise).
+static func _tri_out(st: SurfaceTool, a: Array, b: Array, c: Array) -> void:
+	var pa: Vector3 = a[0]
+	var pb: Vector3 = b[0]
+	var pc: Vector3 = c[0]
+	var out: Vector3 = (a[1] as Vector3) + (b[1] as Vector3) + (c[1] as Vector3)
+	var order := [a, b, c] if (pb - pa).cross(pc - pa).dot(out) < 0.0 else [a, c, b]
+	for v: Array in order:
+		st.set_normal(v[1])
+		st.add_vertex(v[0])
 
 
 static func _box(parent: Node3D, size: Vector3, pos: Vector3, mat: Material) -> MeshInstance3D:

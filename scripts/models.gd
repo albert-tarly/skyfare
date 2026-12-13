@@ -60,21 +60,31 @@ const HAIRS := [
 ## Outfit (owner, 2026-12-11): a seed for the clothes' colours, stored above OUTFIT_STRIDE in the look int
 ## (look = base + OUTFIT_STRIDE * outfit), so looks without one (the driver, old saves) keep the model's own.
 const OUTFIT_STRIDE := 100000
+## Style (passenger acting, 2026-12-12): how the person is dressed up on top of the model, stored above
+## STYLE_STRIDE (look = ... + STYLE_STRIDE * style). STYLE_HOOD = the Shady Client: hoodie with the hood
+## up (Hoodie), dark sunglasses (PaxProps). 0 = as the model comes (every saved look).
+const STYLE_STRIDE := 1 << 32
+const STYLE_HOOD := 1
+const _HOODIES := ["242424", "2b2b2e", "1f2a44", "2d3a2d", "3a2230", "33302c"]
 
 
 ## Look int from its parts. `outfit` 0 = the model's own clothes, else a seed for OUTFIT_SLOTS colours.
-static func make_look(model: int, skin := 0, hair := 0, outfit := 0) -> int:
-	return model + PEOPLE.size() * (skin + SKINS.size() * hair) + OUTFIT_STRIDE * outfit
+static func make_look(model: int, skin := 0, hair := 0, outfit := 0, style := 0) -> int:
+	return model + PEOPLE.size() * (skin + SKINS.size() * hair) + OUTFIT_STRIDE * outfit + STYLE_STRIDE * style
 
 
-## {model, skin, hair, outfit} of a look.
+## {model, skin, hair, outfit, style} of a look.
 static func look_parts(look: int) -> Dictionary:
 	var n := PEOPLE.size()
+	var style := 0
+	if look >= STYLE_STRIDE:
+		style = look / STYLE_STRIDE
+		look = look % STYLE_STRIDE
 	var base := posmod(look, OUTFIT_STRIDE)
 	var model := base % n
 	var rest := base / n
 	return {"model": model, "skin": rest % SKINS.size(), "hair": (rest / SKINS.size()) % HAIRS.size(),
-		"outfit": maxi(0, look / OUTFIT_STRIDE)}
+		"outfit": maxi(0, look / OUTFIT_STRIDE), "style": style}
 
 
 ## PEOPLE file name (no extension) of a look.
@@ -348,17 +358,136 @@ static func is_female(pick: int) -> bool:
 
 ## A person, ~1.8 m tall, feet at the origin, facing -Z. `pick` chooses the character (any int).
 ## `anim`: "Idle", "Wave" (waves then idles, repeating) or "" (still pose).
+## The models' hands are big for their bodies (owner 2026-12-13: about 30 % too big, plainest in the
+## cab close-ups): every person's hands are drawn at this size, shrunk towards the wrist.
+const HAND_SCALE := 0.77
+
+
+class HandScale extends SkeletonModifier3D:
+	var _wrists: Array[int] = []
+
+	func _process_modification() -> void:
+		var sk := get_skeleton()
+		if not sk:
+			return
+		if _wrists.is_empty():
+			for h in ["L", "R"]:
+				_wrists.append(sk.find_bone("Wrist." + h))
+		for w in _wrists:
+			if w >= 0:
+				sk.set_bone_pose_scale(w, Vector3.ONE * HAND_SCALE)
+
+
+## The people models' upper arms are short (18-22 cm on a 1.55 m body): every person gets them this
+## many times longer (owner, 2026-12-13). The elbow joint moves out along the bone and the upper-arm
+## skin is stretched to match (_stretched_mesh); the forearm and hand keep their size.
+const UPPER_ARM := 1.5
+static var _stretched := {}   # original mesh -> stretched copy
+
+
+static func _long_arms(model: Node3D) -> void:
+	var sk := _skeleton(model)
+	if not sk:
+		return
+	for h in ["L", "R"]:
+		var la := sk.find_bone("LowerArm." + h)
+		if la < 0:
+			continue
+		var r := sk.get_bone_rest(la)
+		r.origin *= UPPER_ARM
+		sk.set_bone_rest(la, r)
+		sk.set_bone_pose_position(la, r.origin)
+	for mi: MeshInstance3D in sk.find_children("*", "MeshInstance3D", true, false):
+		if mi.mesh and mi.skin:
+			mi.mesh = _stretched_mesh(mi.mesh as ArrayMesh, mi.skin, sk)
+
+
+## A copy of `mesh` whose upper-arm vertices are stretched along the bone by UPPER_ARM (bind space).
+## A vertex partly on the forearm already moves with the elbow, so it is stretched only by the rest.
+static func _stretched_mesh(mesh: ArrayMesh, skin: Skin, sk: Skeleton3D) -> ArrayMesh:
+	if not mesh:
+		return mesh
+	if _stretched.has(mesh):
+		return _stretched[mesh]
+	# bind index -> [side, part] (part 0 = upper arm, 1 = below the elbow)
+	var role := {}
+	var arm := {}   # side -> [shoulder, dir, length]
+	for i in skin.get_bind_count():
+		var nm := skin.get_bind_name(i)
+		var b := sk.find_bone(nm) if nm != "" else skin.get_bind_bone(i)
+		if b < 0:
+			continue
+		for h in ["L", "R"]:
+			var ua := sk.find_bone("UpperArm." + h)
+			if b == ua:
+				role[i] = [h, 0]
+				var g := skin.get_bind_pose(i).affine_inverse()
+				var la_len := sk.get_bone_rest(sk.find_bone("LowerArm." + h)).origin.length() / UPPER_ARM
+				arm[h] = [g.origin, g.basis.y.normalized(), la_len * g.basis.y.length()]
+			else:
+				var p := sk.get_bone_parent(b)
+				while p >= 0 and p != ua:
+					p = sk.get_bone_parent(p)
+				if p == ua:
+					role[i] = [h, 1]
+	var out := ArrayMesh.new()
+	for bs in mesh.get_blend_shape_count():
+		out.add_blend_shape(mesh.get_blend_shape_name(bs))
+	out.blend_shape_mode = mesh.blend_shape_mode
+	for si in mesh.get_surface_count():
+		var arrays := mesh.surface_get_arrays(si)
+		var fmt := mesh.surface_get_format(si)
+		var per := 8 if fmt & Mesh.ARRAY_FLAG_USE_8_BONE_WEIGHTS else 4
+		var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		var bones: PackedInt32Array = arrays[Mesh.ARRAY_BONES] if arrays[Mesh.ARRAY_BONES] != null else PackedInt32Array()
+		var weights: PackedFloat32Array = arrays[Mesh.ARRAY_WEIGHTS] if arrays[Mesh.ARRAY_WEIGHTS] != null else PackedFloat32Array()
+		if bones.size() == verts.size() * per and not arm.is_empty():
+			for v in verts.size():
+				for h in arm:
+					var w_up := 0.0
+					var w_low := 0.0
+					for k in per:
+						var rl: Variant = role.get(bones[v * per + k])
+						if rl != null and rl[0] == h:
+							if rl[1] == 0:
+								w_up += weights[v * per + k]
+							else:
+								w_low += weights[v * per + k]
+					if w_up <= 0.0:
+						continue
+					var a: Array = arm[h]
+					var t := clampf((verts[v] - (a[0] as Vector3)).dot(a[1]), 0.0, a[2])
+					verts[v] += (a[1] as Vector3) * t * (UPPER_ARM - 1.0) * (1.0 - w_low)
+			arrays[Mesh.ARRAY_VERTEX] = verts
+		var flags := fmt & Mesh.ARRAY_FLAG_USE_8_BONE_WEIGHTS
+		out.add_surface_from_arrays(mesh.surface_get_primitive_type(si), arrays, mesh.surface_get_blend_shape_arrays(si), {}, flags)
+		out.surface_set_material(si, mesh.surface_get_material(si))
+		out.surface_set_name(si, mesh.surface_get_name(si))
+	_stretched[mesh] = out
+	return out
+
+
 static func person(pick: int, anim := "Idle") -> Node3D:
 	var parts := look_parts(pick)
 	var model: Node3D = _scene(PEOPLE[int(parts.model)]).instantiate()
+	_long_arms(model)
 	_tint(model, int(parts.skin), int(parts.hair), person_file(pick), int(parts.outfit))
 	var holder := Node3D.new()
 	holder.name = "Person"
+	holder.set_meta("model", int(parts.model))   # PEOPLE index (per-body fixes, e.g. PaxActing's knee hand)
 	holder.add_child(model)
 	model.rotation.y = PI
+	var hands_sk := _skeleton(holder)
+	if hands_sk:   # first in the modifier stack: arm IK and hand holds come after and keep the size
+		var hs := HandScale.new()
+		hs.name = "HandScale"
+		hands_sk.add_child(hs)
 	var gun := model.find_child("Pistol", true, false) as Node3D   # one suit model comes armed: empty hands
 	if gun:
 		gun.visible = false
+	if int(parts.style) == STYLE_HOOD:
+		Hoodie.wear(holder, Color(str(_HOODIES[posmod(int(parts.outfit), _HOODIES.size())])))
+		PaxProps.wear_sunglasses(holder)
 	var ap := model.find_child("AnimationPlayer", true, false) as AnimationPlayer
 	if ap and anim != "":
 		ap.get_animation("Idle").loop_mode = Animation.LOOP_LINEAR
@@ -398,11 +527,12 @@ static func play(person_node: Node3D, anim: String) -> void:
 ##   the shins swing the other way, the head stays half level; forwards/back only the spine bends.
 ## - `breath` 0..1: a breath in: the rib cage swells (deeper, a little wider) and lifts, the
 ##   shoulders rise, the head goes up with them; 0 = breathed out.
+## - `extra`: more model-space turns (bone name -> Basis) on top of these (PaxActing: looks, slumps, gestures).
 ## Model space of the rig: +Y up, the person faces +Z, their left is +X. play() ends the hold.
-## Leaves the head bone's transform (person space) in meta "head".
+## Leaves the head bone's transform (person space) in meta "head", every bone's in meta "bones" (Array, by index).
 const SIT_DROP := 0.42
 static func pose(person_node: Node3D, sit: float, duck := 0.0, together := 0.0, _base_anim := "Idle_Neutral",
-		recline := 0.0, lean := Vector2.ZERO, breath := 0.0) -> void:
+		recline := 0.0, lean := Vector2.ZERO, breath := 0.0, extra := {}) -> void:
 	var sk := _skeleton(person_node)
 	if not sk:
 		return
@@ -431,6 +561,8 @@ static func pose(person_node: Node3D, sit: float, duck := 0.0, together := 0.0, 
 		"Shoulder.R": Basis(z, -BREATH_SHRUG * breath),
 		"Head": Basis(z, -0.5 * lean.x) * Basis(x, 0.15 * sit + 0.3 * duck + recline * 0.6 + 0.4 * lean.y),
 	}
+	for bone_name: String in extra:
+		turns[bone_name] = (extra[bone_name] as Basis) * (turns.get(bone_name, Basis()) as Basis)
 	var globals := _globals(sk, base_pose, turns)
 	var feet := _feet_follow(person_node, sk, base_pose, globals)
 	for b in sk.get_bone_count():
@@ -439,9 +571,14 @@ static func pose(person_node: Node3D, sit: float, duck := 0.0, together := 0.0, 
 		sk.set_bone_pose_position(b, local.origin if b in feet else base_pose[b].origin)
 		sk.set_bone_pose_rotation(b, local.basis.get_rotation_quaternion())
 	_breathe_chest(sk, base_pose, breath)
+	var to_person := _local_xform(sk, person_node)
 	var head := sk.find_bone("Head")
 	if head >= 0:
-		person_node.set_meta("head", _local_xform(sk, person_node) * globals[head])
+		person_node.set_meta("head", to_person * globals[head])
+	var bones: Array[Transform3D] = []
+	for g in globals:
+		bones.append(to_person * g)
+	person_node.set_meta("bones", bones)
 
 
 ## The rig's foot bones hang off the root (IK-style), not off the shins: bending the legs would leave

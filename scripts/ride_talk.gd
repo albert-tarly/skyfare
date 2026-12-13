@@ -23,6 +23,11 @@ var _len := 0.0
 var _wait := 0.0
 var _quiet := 0.0                    # seconds of silence left after the last line (Economy.TALK_QUIET)
 var _player: AudioStreamPlayer
+## The line being said right now ({key, voice, text, who}, empty in a pause or when quiet), how long it has
+## been playing and how long it is: PaxActing acts on it.
+static var now: Dictionary = {}
+static var now_t := 0.0
+static var now_len := 0.0
 var _panel: PanelContainer
 var _text: Label
 
@@ -95,6 +100,7 @@ func stop() -> void:
 	_player = null
 	_queue.clear()
 	_line = {}
+	now = {}
 	kind = ""
 	_panel.visible = false
 
@@ -119,12 +125,16 @@ func _next() -> void:
 		kind = str(_line.get("kind", kind))
 		_len = float(_line.pause)
 		_t = 0.0
+		now = {}
 		_panel.visible = false
 		return
 	var take := Sfx.voice_stream(str(_line.voice))
 	_player = Sfx.voice(str(_line.voice), VOLUME_DB) if take else null
 	_len = take.get_length() if take else 1.2 + str(_line.text).length() * 0.055
 	_t = 0.0
+	now = _line
+	now_t = 0.0
+	now_len = _len
 	print("[talk] %s: %s" % [_line.key, _line.text])
 	_text.text = str(_line.text)
 	_text.add_theme_color_override("font_color", COLORS.get(_line.who, HudKit.INFO))
@@ -136,6 +146,9 @@ func _process(delta: float) -> void:
 	if _line.is_empty():
 		return
 	_t += delta
+	now_t = _t
+	if now == _line and _t >= _len:
+		now = {}   # the take has ended (the gap after it is silence)
 	var gap := 0.0 if _line.has("pause") else _gap_after(str(_line.get("voice", "")))
 	if _t >= _len + minf(HOLD, maxf(gap, 0.0) + 0.05):
 		_panel.visible = false

@@ -17,7 +17,7 @@ extends Node3D
 ## the passenger, a step below the door sill (a kerb-to-car step up); they sit down on the sill in
 ## the back of the door opening (SILL, feet still on the top tread), clear of the open door's lining.
 const DOOR := Vector3(1.15, -0.62, 1.0)
-const SILL := Vector3(0.75, 0.0, 0.6)
+const SILL := Vector3(0.65, 0.0, 0.6)   # (0.75: the legs poked through the shut door; owner: 10 cm deeper)
 const RAIL_H := 0.95                      # handrail height above the treads
 const STAIR_RUN := 2.6                    # horizontal length of the stairs
 const STAIR_STEPS := 9
@@ -130,6 +130,12 @@ var _ik2: SkeletonModifier3D              # the second one's door-side arm (swap
 var _ik_target2: Node3D
 var _ik_pole2: Node3D
 var _path2 := PackedVector3Array()       # the couple's second one's walk: beside her at the doorway end
+var _carry: Node3D                         # what a single passenger carries instead of the phone (PaxActing.BENCH)
+var _carry_hand: BoneAttachment3D          # ... hanging from this wrist
+var _carry_kind := ""
+var _carry_from := Transform3D()           # where it was when it started moving (hand <-> bench)
+var _carry_moving := false
+const CARRY_MOVE := 0.45                   # seconds: into the car onto the bench / off it into the hand
 
 # Station landing (dock) scene
 var _dock_in := 2.0                       # gliding down onto the pad
@@ -325,7 +331,7 @@ func play_stairs(boarding: bool, spot: Vector3, side: Vector3, shirt: Color, ski
 		_times = {"walk": t, "ride": t + walk}
 		_times.open = _times.ride + ride
 		_times.turn = _times.open + OPEN_TIME
-		_times.sit = _times.turn + TURN_TIME
+		_times.sit = _times.turn + 0.15   # (the turn happens while the door swings open: owner)
 		_times.slide = _times.sit + SIT_TIME
 		_times.inside = _times.slide + SLIDE_TIME
 		_times.retract = _times.inside + 0.1
@@ -405,6 +411,8 @@ func _stairs_frame() -> void:
 		_alight_person()
 		if _couple:
 			_as_second(_alight_second)
+	if not _couple:
+		_carry_frame()
 	_place_cam(_cam_a.lerp(_cam_b, smoothstep(0.0, float(_times.end), _t)))
 	if _t >= float(_times.end):
 		_end_scene()
@@ -434,23 +442,30 @@ func _board_person() -> void:
 	elif _t >= float(_times.turn):
 		_hold_pose(0.0, 0.0, 1.0)
 		_person.global_position = _top
-		_turn(_top - _foot, _diag(), _ease(_phase("turn", TURN_TIME)))
+		_face(_diag())
 		_arms(0.0)
 	elif _t >= float(_times.open):
-		# Facing the car at the top of the stairs: hand on the handle, the door swings open.
+		# At the top of the stairs: hand on the handle, the door swings open, and they turn round to
+		# the seat with it (owner: the turn used to come after the door).
 		_hold_pose(0.0, 0.0, 1.0)
 		_person.global_position = _top
-		_face(_top - _foot)
 		var u := _phase("open", OPEN_TIME)
+		_turn(_top - _foot, _diag(), _ease(clampf((u - 0.25) / 0.75, 0.0, 1.0)))
 		_car_door(_ease(clampf((u - 0.3) / 0.6, 0.0, 1.0)))
-		_arms(1.0 - u, _bump(u, 0.3), TaxiDoors.grip(_door, 0.12, 0.06, 0.1) if _door else _top)
+		# The hand goes from where it stopped on the rail straight to the handle (it used to let go
+		# first and hang in the air for a moment).
+		var handle := TaxiDoors.grip(_door, 0.12, 0.06, 0.1) if _door else _top
+		_arms(1.0 - u, _ease(clampf((1.0 - u) / 0.3, 0.0, 1.0)),
+			(_person.get_meta("rail_top", handle) as Vector3).lerp(handle, _ease(clampf(u / 0.3, 0.0, 1.0))))
 	elif _t >= float(_times.ride):
 		# Electric stairs: they stand still, feet together, hand on the moving handrail.
 		_hold_pose(0.0, 0.0, 1.0)
 		var u := _phase("ride", float(_times.open) - float(_times.ride))
 		_person.global_position = _foot.lerp(_top, u)
 		_face(_top - _foot)
-		_arms(1.0, _ease(clampf(u / 0.15, 0.0, 1.0)), _rail_grip())
+		var grip := _rail_grip()
+		_person.set_meta("rail_top", grip)   # (per person: the couple's second may ride while the first opens)
+		_arms(1.0, _ease(clampf(u / 0.15, 0.0, 1.0)), grip)
 	elif _t >= float(_times.walk):
 		_play("Walk")
 		_walk(_phase("walk", float(_times.ride) - float(_times.walk)))
@@ -556,7 +571,7 @@ func _alight_second() -> void:
 	elif _t < float(_times.ride2):
 		_hold_pose(0.0, 0.0, 1.0)
 		_person.global_position = _top
-		_turn(_diag(), _foot - _top, _ease(_phase("turn2", TURN2)))
+		_turn(_alight_facing(), _foot - _top, _ease(_phase("turn2", TURN2)))
 		_arms(0.5)
 	elif _t < float(_times.walk2):
 		_hold_pose(0.0, 0.0, 1.0)
@@ -593,10 +608,11 @@ func _alight_person() -> void:
 		_door_pose(1.0 - _ease(u), 0.0)
 		_arms(0.0, 1.0, _inner_grip().lerp(_edge_grip(), _ease(u)))
 	elif _t < float(_times.turn):
-		# On the top step, pushing the door shut by its edge.
+		# On the top step, pushing the door shut by its edge, still facing the way the car points (owner:
+		# a 3/4 turn left the hand reaching behind the body).
 		_hold_pose(0.0, 0.0, 1.0)
 		_person.global_position = _top
-		_face(_diag())
+		_face(_alight_facing())
 		var u := _phase("close", CLOSE_TIME)
 		_car_door(1.0 - _ease(clampf((u - 0.1) / 0.7, 0.0, 1.0)))
 		_arms(0.0, 1.0 - _ease(clampf((u - 0.8) / 0.2, 0.0, 1.0)), _edge_grip())
@@ -605,7 +621,7 @@ func _alight_person() -> void:
 		_hold_pose(0.0, 0.0, 1.0)
 		_person.global_position = _top
 		var u := _phase("turn", TURN_TIME)
-		_turn(_diag(), _foot - _top, _ease(u))
+		_turn(_alight_facing(), _foot - _top, _ease(u))
 		_arms(u)
 	elif _t < float(_times.walk):
 		_hold_pose(0.0, 0.0, 1.0)
@@ -640,7 +656,8 @@ func _arms(look: float, reach := 0.0, target := Vector3.ZERO) -> void:
 
 
 ## Where the free hand's wrist goes on the handrail beside the person on the stairs (a little
-## ahead of them, palm on top of the rail).
+## ahead of them, palm on top of the rail; 0.07 above it left the hand under the rail once the arms
+## were lengthened and reached the spot: owner).
 func _rail_grip() -> Vector3:
 	var fwd := Vector3.FORWARD.rotated(Vector3.UP, _person.rotation.y)
 	var right := fwd.cross(Vector3.UP)
@@ -648,8 +665,23 @@ func _rail_grip() -> Vector3:
 	var run := Vector2(d.x, d.z).length()
 	var ahead := 0.18
 	var rise := -fwd.dot(Vector3(d.x, 0, d.z) / maxf(run, 0.01)) * ahead * (-d.y / maxf(run, 0.01))
-	return _person.global_position + fwd * ahead + Vector3.UP * (RAIL_H + rise + 0.07) \
-		+ right * (1.0 if _hand == "R" else -1.0) * (STAIR_WIDTH / 2.0 - 0.04)
+	return _rail_clamp(_person.global_position + fwd * ahead + Vector3.UP * (RAIL_H + rise + 0.11) \
+		+ right * (1.0 if _hand == "R" else -1.0) * (STAIR_WIDTH / 2.0 - 0.04))
+
+
+## Keeps a point on the handrail between its ends (owner: riding up, the hand ran on past the top of
+## the rail into the air; it stops at the end and waits there).
+func _rail_clamp(p: Vector3) -> Vector3:
+	if not _rails:
+		return p
+	var d := _foot - _top
+	var length := d.length()
+	var slope := asin(clampf(-d.y / maxf(length, 0.01), -1.0, 1.0))
+	var xf := Transform3D(Basis.looking_at(d, Vector3.UP), _top)   # the rails' frame, unscaled
+	var l := xf.affine_inverse() * p
+	var top_z := RAIL_H * sin(slope) - 0.06   # (a palm's width short of the end)
+	l.z = clampf(l.z, top_z - length + 0.12, top_z)
+	return xf * l
 
 
 ## Inside of the car door near its rear edge, at armrest height (pulling it shut / pushing it open).
@@ -671,10 +703,18 @@ static func _bump(u: float, edge := 0.25) -> float:
 ## (Models.arm_ik): {ik, target, pole}.
 func _equip(p: Node3D) -> Dictionary:
 	var holds := _holds()
+	_carry_kind = "" if _couple else str(PaxActing.BENCH.get(str(car.get("passenger_type")), ""))
+	if _carry_kind != "":   # no phone: the prop hangs from that hand, eyes ahead
+		holds.phone = holds.carry
+		holds.look = {"Head": Basis(Vector3.RIGHT, 0.12)}
+	holds.erase("carry")
 	if _hand == "R":
 		for group: String in holds:
 			holds[group] = Models.mirrored(holds[group])
-	Models.give_phone(p, holds.phone, "L" if _hand == "R" else "R")
+	if _carry_kind == "":
+		Models.give_phone(p, holds.phone, "L" if _hand == "R" else "R")
+	else:
+		_give_carry(p, "L" if _hand == "R" else "R")
 	for group: String in holds:
 		Models.hold(p, group, holds[group], 0.0)
 	var target := Node3D.new()
@@ -694,7 +734,63 @@ static func _holds() -> Dictionary:
 		"phone": {"UpperArm.R": Basis(x, -0.35) * Basis(z, 0.12), "LowerArm.R": Basis(x, -1.5),
 			"Wrist.R": Basis(z, 1.4)},
 		"look": {"Head": Basis(x, 0.5)},
+		# Right arm hanging a little out from the side, elbow soft: carrying something by its handle.
+		"carry": {"UpperArm.R": Basis(z, -0.13), "LowerArm.R": Basis(x, -0.12)},
 	}
+
+
+## The carried prop (`_carry_kind`) in hand `hand` of `p`.
+func _give_carry(p: Node3D, hand: String) -> void:
+	if _carry:
+		_carry.queue_free()
+	match _carry_kind:
+		"toolbox":
+			_carry = PaxProps.toolbox()
+	if not _carry:
+		return
+	add_child(_carry)
+	var sk := Models._skeleton(p)
+	_carry_hand = BoneAttachment3D.new()
+	_carry_hand.bone_name = "Wrist." + hand
+	sk.add_child(_carry_hand)
+	_carry_moving = false
+
+
+## Each frame of the stairs scene: the carried prop hangs from the hand (upright, long side along the way
+## they face); boarding, it goes onto the bench as they turn at the door; getting out it comes off the
+## bench into the hand as they stand on the top step.
+func _carry_frame() -> void:
+	if not _carry or not is_instance_valid(_carry):
+		return
+	var sc := _person.scale.x
+	var grip := _carry_hand.global_position + Vector3.DOWN * 0.07 * sc
+	var held := Transform3D(Basis(Vector3.UP, _person.rotation.y).scaled(Vector3.ONE * sc),
+		grip + Vector3.DOWN * PaxProps.TOOLBOX_TOP * sc)
+	var bench: Node3D = car.call("bench")
+	var swap := float(_times.turn) if _boarding else float(_times.close)
+	if _t < swap:
+		if _boarding:
+			_carry.global_transform = held
+			_carry.visible = _person.visible
+		else:   # still on the bench
+			_carry.visible = false
+			if not bench:
+				car.call("bench_prop", _carry_kind)
+		return
+	var u := _ease(clampf((_t - swap) / CARRY_MOVE, 0.0, 1.0))
+	if _boarding:
+		if not bench:
+			bench = car.call("bench_prop", _carry_kind)
+			_carry_from = _carry.global_transform
+		bench.visible = u >= 1.0
+		_carry.visible = u < 1.0
+		_carry.global_transform = _carry_from.interpolate_with(bench.global_transform, u)
+	else:
+		if bench:
+			_carry_from = bench.global_transform
+			car.call("bench_prop", "")
+		_carry.global_transform = _carry_from.interpolate_with(held, u)
+		_carry.visible = _person.visible
 
 
 ## Swings the taxi's rear door on the stop side (0 shut .. 1 open).
@@ -897,7 +993,16 @@ func _door_pose(sit: float, slide: float) -> void:
 	var feet := lerpf(_top.y, seat.y + Models.SIT_DROP * seat_scale, _ease(clampf(slide / 0.4, 0.0, 1.0)))
 	pos.y = feet - Models.SIT_DROP * sit * sc
 	_person.global_position = pos
-	_turn(_diag(), _forward(), s)
+	_turn(_diag() if _boarding else _alight_facing(), _forward(), s)
+
+
+## Getting out they face the way the car points, turned 15 degrees in towards the driver, so the hand
+## pushing the door shut swings in front of the body (owner 2026-12-13; a 3/4 turn out had it behind).
+const ALIGHT_IN := 15.0
+func _alight_facing() -> Vector3:
+	var out := _foot - _top
+	var o := Vector3(out.x, 0, out.z).normalized()
+	return (_forward() * cos(deg_to_rad(ALIGHT_IN)) - o * sin(deg_to_rad(ALIGHT_IN))).normalized()
 
 
 ## Horizontal direction the stopped taxi points in.
@@ -1407,6 +1512,13 @@ func _end_scene() -> void:
 		car.call("place", _to)
 		_stairs.queue_free()
 		_person.queue_free()
+		if _carry:
+			_carry.queue_free()
+			_carry = null
+			if _boarding and _carry_kind != "" and not car.call("bench"):   # skipped: it's on the bench
+				car.call("bench_prop", _carry_kind)
+			elif _boarding and car.call("bench"):
+				(car.call("bench") as Node3D).visible = true
 		if _couple:   # (a skipped scene: both seated, the door shut)
 			_person2.queue_free()
 			_person2 = null
