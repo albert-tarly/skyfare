@@ -77,9 +77,86 @@ Learned the hard way on the Worker (Dec 2026, ~2 days of owner rounds). Read thi
 - An idle that gains a way back needs a longer length, or the action itself gets too short.
 - Judge from the usual demo camera (STILL_SHOTS 0, front-left) too: a pose that is clean from the
   front can put the forearm across the cheek from there.
+- **A reach is one swing, not stages** (the Exec's call, Dec 2026). The owner's words: "as if it was stuck
+  on a lace and running up straight, the rest of the bones twisting to keep up". What they approved
+  (`ear_arc`, `_anchor "ear"`): the hand travels a half circle in a near-vertical plane from where it rests
+  to where it ends, bulging forward through the front (`EAR_BULGE` 0.8); the elbow pole goes once from
+  its resting direction to its final one and is THERE by 2/3 of the way, then stays (no "up high, then
+  down again", no correction after landing); the fingers line up with the forearm as the elbow lifts,
+  stay straight with it, and bend to the final angle only after 2/3; the palm's roll turns smoothly all
+  the way (`_aim_dirs "ear"` slerps; forearm = Wrist minus LowerArm attachment). They don't want a copy of
+  another move (the yawn) literally, only that feel.
+- **No closed-loop corrections on a landing.** Steering the wrist until the fingertip hit its mark kept
+  moving the arm for a second after it arrived; the owner saw it at once. Place it open-loop: measure
+  the hand AS DRAWN in its own frame (wrist -> middle fingertip along fingers and palm, `_ear_reach`,
+  taken after the IK) and put the wrist that far back from the mark. The rig's rest finger length is
+  NOT the drawn one (wrist->Middle4 rest ~0.26 put the hand on the cheek).
+- **Read bones after the IK.** In `pose()` (physics) `get_bone_global_pose` is the pose BEFORE the
+  modifiers: the arm still hanging. Measure in the `skeleton_updated` callback (`_place_cup`) or use the
+  BoneAttachments (`_arm_at`), one frame late but post-IK.
+- Small strand/hair moves: only where the fingertips actually touch (`PaxProps.comb`), not a blend.
 - Cut-ins: no gap between two IK holds. Riding up, the rail grip ran past the rail's end into the air,
   then the arm let go before reaching for the door: grips are clamped to the rail (`_rail_clamp`) and
   the door reach starts from the last rail spot (`rail_top` meta, per person for the couple).
+
+## Props, surfaces and the body (the Exec, Dec 2026, ~6 rounds)
+
+- **A hand resting on a surface** (the case top): search a grid of spots on the surface for the one
+  nearest a preferred spot that is within reach (like the lid). Tipping the fingers DOWN onto it sinks
+  them in (owner: "the hand is sunk in the case"): keep the hand level or tipped slightly up and let the
+  curl put the fingertips on the edge. Judge it from the low side camera (STILL_SHOTS 3), not the front.
+- **Something held on the thigh** (the cup): the leg's surface height differs per body (female thighs
+  sat lower in the cab: +15 cm vs +7 cm); per-body fixes keyed by `person.get_meta("model")` (CUP_FIX).
+- **A prop in the hand follows the hand AFTER the IK**: a BoneAttachment3D on the wrist/Middle1 and the
+  prop placed in `sk.skeleton_updated` (`_place_cup`), offset along the palm by the prop's radius plus a
+  finger's thickness. The palm direction needs the neutral pose, which exists only after the first
+  `Models.pose`: compute it lazily (`_palm_local`), never in `_ready` (the cup floated above the hand).
+- **Centring on the face** (the cup at the mouth): fixed per-body offsets went the wrong way twice.
+  Measure where the prop really is and nudge the target sideways while the hand is settled (`_sip_steer`):
+  fine for a slow hold, but never for a landing (see Motion).
+- **Wearables on every body model**: names differ between models. The head mesh is `*_Head` (Casual_Head,
+  Suit_Head...), eye materials are "Eye", "Eye_*" or plain "Brown" (F_Suit). Match by pattern and render
+  both bodies of the type before saying it works (the earpiece was missing on both suits at first).
+  Spots on the head (the ear): from the mesh itself, e.g. the outermost skin vertex at eye height.
+- **Watch on the wrist**: along the forearm, face on the back of the wrist (= -palm), turned towards the
+  eyes while read (`_watch_read`); how far up the forearm differs per model (WATCH_UP_BY).
+- **Head turns**: `look` = Vector2(x = to their LEFT, y = down), radians shared by chest/neck/head. An
+  exact aim at a point computed from geometry tipped the head far too much (the eyes do part of it in
+  life): keep hand-tuned look values.
+- **Seat place per type**: `Car.SEAT_SHIFT` / `Car.seat_for(type)` moves a passenger (and their bench
+  prop) along the bench; the boarding cut-in (`_door_pose`) ends there too.
+- **Directions in the owner's notes**: they correct themselves ("meant counter-clockwise", "meant the
+  watch, not the sip"). Say in the reply which way you read "clockwise" / "left" (seen from where, whose
+  left), so a wrong reading costs one message, not one render.
+
+## Body turns, legs and small gestures (the Shady, Dec 2026, ~8 rounds)
+
+- **Measure a bone's turn direction before you flip a sign.** Two guessed flips of the pelvis cost two rounds.
+  A temp script that poses the person with one bone turned (`Models.pose(..., extra)`) and prints where the
+  chest faces and where the knees/feet land settles it at once: every bone turns the same way (+ about up =
+  to their left). "Body" is the pelvis (parent of "Hips"), and the thighs hang off it only loosely.
+- **What you see is not the bone you turned.** The hips' cloth is skinned to the thighs, not to "Hips"/"Body":
+  swinging the thighs away from a turn made the hips look turned the wrong way. A turn back (`_twist`):
+  pelvis + thighs ~15 degrees with the body (PELVIS_TURN), hips and chest further, the knees go with it.
+- **Planted feet**: after turning the thighs, each shin leans back under its knee and turns back
+  (`SHIN_LEAN` x the thigh turn about z, then minus it about up) so the foot lands within ~2 cm of its rest
+  spot (measured). Turning a near-upright shin about the vertical only swings the toes out.
+- **Wrist-only gestures** (a pat, a tap): keep the wrist target still and move the hand through `_aim_dirs`
+  (tip [fingers, palm] about the side axis, `PAT_TIP`). Bouncing the wrist target moves the whole elbow.
+- **Reaching across the body** (`brace`): the hand path swings out in front of the belly while far from its
+  spot, the pole points out and forward, and the body leans in and turns a little towards it; a straight
+  reach put the arm through the torso.
+- **A forearm lying along a prop** (`_bag_arm`): solve the elbow on the prop's middle line from the
+  shoulder (upper-arm length), forearm parallel to the line; the owner liked the elbow forward with the hand
+  over the far end better than a flat hand on the near edge.
+- **Carried props**: check which local axis is the long side; a bag is carried long side front to back
+  (`cutscenes._carry_frame`).
+- **Review renders**: the police can stop the cab mid-video (a wanted passenger): the `--pax-acting` demo turns
+  the police rule off. Check the durations and a contact sheet before sending.
+- **Clothes refits** (the woman's hoodie = the man's refitted, hoodie.gd): slivers under the arms in the seated
+  pose were NOT fixed by moving arm weights to the chest or by refitting underarm points with the body only
+  (both reverted / no visible effect); they show where the sleeve folds at the bent elbow. Compare with the
+  original code (git show HEAD:...) on the same still before blaming a new change.
 
 ## Where the numbers live (pax_acting.gd)
 
@@ -105,7 +182,20 @@ Learned the hard way on the Worker (Dec 2026, ~2 days of owner rounds). Read thi
 - Options as photos, both bodies: `powershell -NoProfile -File tools/acting_photos.ps1 -Mode neck|tune`
   -> export/hand_neck/<m|f>_<option>_<shot>.png (neck: one per `NECK_STYLES` entry; add temporary ones to compare).
   STILL_SHOTS 9 upper body from the front, 10 his right three-quarter, 11 his right side (poor).
-- Motion the owner should judge: cut the move out of a `-Parts IDLE -Sex m|f` clip at 8 fps into a page,
+- **Frame review (the owner's favourite for motion, Dec 2026):** `powershell -NoProfile -File tools/acting_frames.ps1
+  -Type EXEC -Idle call [-Shots 2,12] [-Len 7] [-Fps 10]` (~6 min) -> `export/acting/frames_<type>_<idle>.html`:
+  every view (male/female x camera) in step, slider / arrow keys (Shift = 5) / Play / slow, a comment per
+  frame (marked frames turn yellow), Copy -> "#k t=+1.3s: note" lines. The idle plays once in real time
+  (`--acting-frames=<idle>`, 2 s sitting looking ahead first, 1.5 s after). In the Browser pane it needs
+  `python -m http.server 8765 --bind 127.0.0.1` in export/acting (file:// opens as data: there: no images,
+  no localStorage); in the owner's own browser the file works directly. Each view is a separate run, so
+  the random people differ between views; the movement is the same. Before showing it, make a contact
+  sheet yourself: `ffmpeg -start_number 18 -i m_2/%03d.jpg -vf "select='not(mod(n\,2))',crop=...,tile=8x2"`.
+  STILL_SHOTS 2 head close-up, 12 straight on, 13 from behind (rear window).
+- The full acting video (`render_acting.ps1` without -Parts) leaves out BAD/GOOD: they play at the drop-off
+  in the alighting cut-in, with no mirror view (owner, Dec 2026). The acts stay in the code for a later
+  mirror view of the drop-off; `-Parts ...,BAD,GOOD` still shows them.
+- Older way: cut the move out of a `-Parts IDLE -Sex m|f` clip at 8 fps into a page,
   one card per frame with a "wrong" tick + comment and Copy (like export/neck_frames2.html); they mark the
   bad frames ("f21-f25 shouldn't be there"). For the final check: the move alone, male | female side by
   side, normal then half speed (export/acting/neck_rub_check.mp4). Render both bodies at once (two jobs).

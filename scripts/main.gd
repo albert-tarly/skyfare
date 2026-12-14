@@ -287,6 +287,7 @@ func _ready() -> void:
 
 	for a in args:   # `-- --pax-acting=<TYPE>`: one passenger type's acting for review (acting_demo.gd)
 		if a.begins_with("--pax-acting="):
+			_state.rules["police"] = false   # (a patrol spotting the Shady stopped the car and covered the cab)
 			var acting := ActingDemo.new()
 			acting.refs = {"car": car, "fares": fares, "talk": talk, "cutscenes": cutscenes, "cam": cam}
 			add_child(acting)

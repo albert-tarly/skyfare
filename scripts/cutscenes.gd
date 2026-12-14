@@ -131,6 +131,13 @@ var _ik_target2: Node3D
 var _ik_pole2: Node3D
 var _path2 := PackedVector3Array()       # the couple's second one's walk: beside her at the doorway end
 var _carry: Node3D                         # what a single passenger carries instead of the phone (PaxActing.BENCH)
+## The Exec (plan: "brisk, balanced"): the case in the left hand, the coffee cup in the right, no
+## handrail; the car door is powered (pops open by itself); the case hand puts the case on the seat
+## and pulls the door shut. Getting out: the door opens by itself, swings shut by itself.
+var _brisk := false
+var _cup: Node3D
+var _cup_hand: BoneAttachment3D
+var _cup_mid: BoneAttachment3D
 var _carry_hand: BoneAttachment3D          # ... hanging from this wrist
 var _carry_kind := ""
 var _carry_from := Transform3D()           # where it was when it started moving (hand <-> bench)
@@ -284,6 +291,9 @@ func play_stairs(boarding: bool, spot: Vector3, side: Vector3, shirt: Color, ski
 		# Phone glowing in one palm (eyes on it while walking and riding); the hand on the car door's
 		# side is free for the handrail and the door, placed there by arm IK (Models.arm_ik).
 		_hand = "R" if _sgn > 0.0 else "L"
+		_brisk = not _couple and str(car.get("passenger_type")) == "EXEC"
+		if _brisk:
+			_hand = "L"   # the case hand (the seated pose too: case left, cup right)
 		var kit := _equip(_person)
 		_ik = kit.ik
 		_ik_target = kit.target
@@ -443,6 +453,17 @@ func _board_person() -> void:
 		_hold_pose(0.0, 0.0, 1.0)
 		_person.global_position = _top
 		_face(_diag())
+		if _brisk:   # the case hand reaches in and puts the case on the seat (_carry_frame moves the case)
+			_arms(0.0, _bump(clampf((_t - float(_times.turn)) / (CARRY_MOVE + 0.25), 0.0, 1.0), 0.4), _case_spot())
+		else:
+			_arms(0.0)
+	elif _t >= float(_times.open) and _brisk:
+		# The powered door pops open by itself (the driver opens it); they turn round to the seat with it.
+		_hold_pose(0.0, 0.0, 1.0)
+		_person.global_position = _top
+		var u := _phase("open", OPEN_TIME)
+		_turn(_top - _foot, _diag(), _ease(clampf((u - 0.25) / 0.75, 0.0, 1.0)))
+		_car_door(_ease(clampf((u - 0.05) / 0.6, 0.0, 1.0)))
 		_arms(0.0)
 	elif _t >= float(_times.open):
 		# At the top of the stairs: hand on the handle, the door swings open, and they turn round to
@@ -465,7 +486,7 @@ func _board_person() -> void:
 		_face(_top - _foot)
 		var grip := _rail_grip()
 		_person.set_meta("rail_top", grip)   # (per person: the couple's second may ride while the first opens)
-		_arms(1.0, _ease(clampf(u / 0.15, 0.0, 1.0)), grip)
+		_arms(1.0, 0.0 if _brisk else _ease(clampf(u / 0.15, 0.0, 1.0)), grip)
 	elif _t >= float(_times.walk):
 		_play("Walk")
 		_walk(_phase("walk", float(_times.ride) - float(_times.walk)))
@@ -601,12 +622,12 @@ func _alight_person() -> void:
 		var u := _phase("slide", SLIDE_TIME)
 		_door_pose(1.0, 1.0 - u)
 		_car_door(_ease(clampf((u - 0.15) / 0.4, 0.0, 1.0)))
-		_arms(0.0, _ease(clampf(u / 0.15, 0.0, 1.0)), _inner_grip())
+		_arms(0.0, 0.0 if _brisk else _ease(clampf(u / 0.15, 0.0, 1.0)), _inner_grip())
 	elif _t < float(_times.close):
 		# Standing up out of the car, the hand moving up onto the top of the door's edge.
 		var u := _phase("stand", SIT_TIME)
 		_door_pose(1.0 - _ease(u), 0.0)
-		_arms(0.0, 1.0, _inner_grip().lerp(_edge_grip(), _ease(u)))
+		_arms(0.0, 0.0 if _brisk else 1.0, _inner_grip().lerp(_edge_grip(), _ease(u)))
 	elif _t < float(_times.turn):
 		# On the top step, pushing the door shut by its edge, still facing the way the car points (owner:
 		# a 3/4 turn left the hand reaching behind the body).
@@ -615,7 +636,10 @@ func _alight_person() -> void:
 		_face(_alight_facing())
 		var u := _phase("close", CLOSE_TIME)
 		_car_door(1.0 - _ease(clampf((u - 0.1) / 0.7, 0.0, 1.0)))
-		_arms(0.0, 1.0 - _ease(clampf((u - 0.8) / 0.2, 0.0, 1.0)), _edge_grip())
+		if _brisk:   # the powered door shuts by itself; the case comes off the seat into the hand
+			_arms(0.0, _bump(u, 0.4), _case_spot())
+		else:
+			_arms(0.0, 1.0 - _ease(clampf((u - 0.8) / 0.2, 0.0, 1.0)), _edge_grip())
 	elif _t < float(_times.ride):
 		# Turning to the stairs, eyes back on the phone.
 		_hold_pose(0.0, 0.0, 1.0)
@@ -628,7 +652,7 @@ func _alight_person() -> void:
 		var u := _phase("ride", float(_times.walk) - float(_times.ride))
 		_person.global_position = _top.lerp(_foot, u)
 		_face(_foot - _top)
-		_arms(1.0, _ease(clampf(u / 0.15, 0.0, 1.0)) * (1.0 - _ease(clampf((u - 0.9) / 0.1, 0.0, 1.0))),
+		_arms(1.0, 0.0 if _brisk else _ease(clampf(u / 0.15, 0.0, 1.0)) * (1.0 - _ease(clampf((u - 0.9) / 0.1, 0.0, 1.0))),
 			_rail_grip())
 	else:
 		var u := _phase("walk", maxf(_path_length() / WALK_SPEED, 0.4))
@@ -684,6 +708,14 @@ func _rail_clamp(p: Vector3) -> Vector3:
 	return xf * l
 
 
+## Where the case goes on the bench (world), for the hand putting it there.
+func _case_spot() -> Vector3:
+	var bench: Node3D = car.call("bench")
+	if bench:
+		return bench.global_position + Vector3.UP * 0.12
+	return _top
+
+
 ## Inside of the car door near its rear edge, at armrest height (pulling it shut / pushing it open).
 func _inner_grip() -> Vector3:
 	return TaxiDoors.grip(_door, 0.05, -0.22, 0.12) if _door else _top
@@ -711,12 +743,17 @@ func _equip(p: Node3D) -> Dictionary:
 	if _hand == "R":
 		for group: String in holds:
 			holds[group] = Models.mirrored(holds[group])
-	if _carry_kind == "":
+	if _brisk:   # the case hangs from the case (IK) hand, the cup in the other held like the phone
+		holds.carry = Models.mirrored(_holds().carry) if _hand == "L" else _holds().carry
+		holds.phone = _cup_hold()   # (the right hand: _hand is "L" for the Exec)
+		_give_carry(p, _hand)
+		_give_cup(p, "R" if _hand == "L" else "L")
+	elif _carry_kind == "":
 		Models.give_phone(p, holds.phone, "L" if _hand == "R" else "R")
 	else:
 		_give_carry(p, "L" if _hand == "R" else "R")
 	for group: String in holds:
-		Models.hold(p, group, holds[group], 0.0)
+		Models.hold(p, group, holds[group], 1.0 if group == "carry" else 0.0)
 	var target := Node3D.new()
 	var pole := Node3D.new()
 	p.add_child(target)
@@ -743,9 +780,7 @@ static func _holds() -> Dictionary:
 func _give_carry(p: Node3D, hand: String) -> void:
 	if _carry:
 		_carry.queue_free()
-	match _carry_kind:
-		"toolbox":
-			_carry = PaxProps.toolbox()
+	_carry = PaxProps.make(_carry_kind)
 	if not _carry:
 		return
 	add_child(_carry)
@@ -756,16 +791,66 @@ func _give_carry(p: Node3D, hand: String) -> void:
 	_carry_moving = false
 
 
+## The Exec's cup hand on the stairs (right arm, rig space like _holds): forearm forward at the waist,
+## the fingers wrapped round the cup as in the cab (owner: not standing on a flat palm). Finger turns as
+## PaxActing._shape_hand curls them (the same way on both hands, first joint 0.8).
+static func _cup_hold() -> Dictionary:
+	var x := Vector3.RIGHT
+	var d := {"UpperArm.R": Basis(x, -0.3) * Basis(Vector3.BACK, 0.08), "LowerArm.R": Basis(x, -1.15)}
+	for f in ["Index", "Middle", "Ring", "Pinky"]:
+		for i in [1, 2, 3]:
+			d["%s%d.R" % [f, i]] = Basis(x, -1.15 * (0.8 if i == 1 else 1.0))
+	for i in [2, 3]:
+		d["Thumb%d.R" % i] = Basis(x, -1.15 * 0.5)
+	return d
+
+
+## The Exec's coffee cup in hand `hand` of `p` (placed each frame in _carry_frame: upright in the palm).
+func _give_cup(p: Node3D, hand: String) -> void:
+	if _cup:
+		_cup.queue_free()
+	_cup = PaxProps.coffee_cup()
+	add_child(_cup)
+	var sk := Models._skeleton(p)
+	_cup_hand = BoneAttachment3D.new()
+	_cup_hand.bone_name = "Wrist." + hand
+	sk.add_child(_cup_hand)
+	_cup_mid = BoneAttachment3D.new()
+	_cup_mid.bone_name = "Middle1." + hand
+	sk.add_child(_cup_mid)
+
+
+## The cup hand's palm direction in the wrist bone's space (from the neutral pose, as PaxActing._palm_local).
+func _cup_palm() -> Vector3:
+	var neutral: Array = _person.get_meta("neutral_globals", [])
+	var sk := Models._skeleton(_person)
+	var w := sk.find_bone(_cup_hand.bone_name)
+	var m := sk.find_bone(_cup_mid.bone_name)
+	if w < 0 or m < 0 or w >= neutral.size() or m >= neutral.size():
+		return Vector3.ZERO
+	var n: Basis = (neutral[w] as Transform3D).basis.orthonormalized()
+	var p_l := n.inverse() * -(neutral[m] as Transform3D).basis.z.normalized()
+	return (p_l - Vector3.UP * p_l.dot(Vector3.UP)).normalized()
+
+
 ## Each frame of the stairs scene: the carried prop hangs from the hand (upright, long side along the way
 ## they face); boarding, it goes onto the bench as they turn at the door; getting out it comes off the
 ## bench into the hand as they stand on the top step.
 func _carry_frame() -> void:
+	if _cup and is_instance_valid(_cup):   # upright inside the curled fingers, in front of the palm (as PaxActing._place_cup)
+		var csc := _person.scale.x
+		var palm := (_cup_hand.global_basis.orthonormalized() * _cup_palm()).normalized()
+		var mid := _cup_hand.global_position.lerp(_cup_mid.global_position, 0.6) + palm * (PaxProps.CUP_R + 0.012) * csc
+		_cup.global_transform = Transform3D(Basis(Vector3.UP, _person.rotation.y).scaled(Vector3.ONE * csc),
+			mid - Vector3.UP * PaxProps.CUP_H * 0.45 * csc)
+		_cup.visible = _person.visible
 	if not _carry or not is_instance_valid(_carry):
 		return
 	var sc := _person.scale.x
 	var grip := _carry_hand.global_position + Vector3.DOWN * 0.07 * sc
-	var held := Transform3D(Basis(Vector3.UP, _person.rotation.y).scaled(Vector3.ONE * sc),
-		grip + Vector3.DOWN * PaxProps.TOOLBOX_TOP * sc)
+	# (the sports bag hangs lengthwise, its long side front to back (owner); its long side is local x)
+	var held := Transform3D(Basis(Vector3.UP, _person.rotation.y + (PI * 0.5 if _carry_kind == "bag" else 0.0)).scaled(Vector3.ONE * sc),
+		grip + Vector3.DOWN * PaxProps.carry_top(_carry_kind) * sc)
 	var bench: Node3D = car.call("bench")
 	var swap := float(_times.turn) if _boarding else float(_times.close)
 	if _t < swap:
@@ -986,7 +1071,8 @@ func _door_pose(sit: float, slide: float) -> void:
 	var sc := lerpf(1.0, seat_scale, h)
 	_person.scale = Vector3.ONE * sc
 	var sill: Vector3 = _to * (SILL * Vector3(_sgn, 1.0, 1.0))
-	var seat: Vector3 = _to * ((consts.PASSENGER_SEAT as Vector3) * Vector3(_seat_sign, 1.0, 1.0))
+	var spot: Vector3 = consts.PASSENGER_SEAT if _seat_sign < 0.0 or _couple else car.seat_for(str(car.get("passenger_type")))
+	var seat: Vector3 = _to * (spot * Vector3(_seat_sign, 1.0, 1.0))
 	var pos := _top.lerp(sill, sit).lerp(seat, h)
 	# Feet: on the top tread while sitting on the sill (the seat lands about knee-high), then lifted
 	# over the sill onto the cab floor first (never under the car), then across.
@@ -1125,6 +1211,14 @@ func _show_dock_card(on: bool) -> void:
 		var vs := get_viewport().get_visible_rect().size
 		_dock_card.reset_size()
 		_dock_card.position = Vector2((vs.x - _dock_card.size.x) / 2.0, _bars[1].position.y - _dock_card.size.y - 24.0)
+
+
+## RideTalk's subtitle strip (drawn over the cut-in) keeps its bottom edge above this y: the top of the
+## station's choice card while it is up, else no limit.
+func subtitle_floor() -> float:
+	if _dock_card and _dock_card.visible and _ui.visible:
+		return _dock_card.position.y - 12.0
+	return INF
 
 
 ## Called by the station's service (inside `serve`): stay on the pad `seconds` (the pump runs as long
@@ -1512,6 +1606,9 @@ func _end_scene() -> void:
 		car.call("place", _to)
 		_stairs.queue_free()
 		_person.queue_free()
+		if _cup:
+			_cup.queue_free()
+			_cup = null
 		if _carry:
 			_carry.queue_free()
 			_carry = null

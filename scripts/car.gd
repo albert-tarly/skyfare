@@ -89,6 +89,11 @@ const PASSENGER_SCALE := 0.72                         # people are small next to
 ## Feet origin of the seated passenger: hips on the cushion (TaxiInterior bench), far enough forward
 ## that the head stays under the roof (behind z ~0.9 it slopes down into the rear window).
 const PASSENGER_SEAT := Vector3(0.37, -0.75, 0.92)
+## Per passenger type, how far along the bench (towards the right door, +x) they sit instead (owner:
+## the Exec in the middle left the briefcase jammed against the middle armrest).
+const SEAT_SHIFT := {"EXEC": 0.12, "SHADY": 0.15}
+static func seat_for(pax_type: String) -> Vector3:
+	return PASSENGER_SEAT + Vector3(float(SEAT_SHIFT.get(pax_type, 0.0)), 0.0, 0.0)
 
 
 func _ready() -> void:
@@ -469,7 +474,7 @@ func set_passenger(on: bool, shirt := Color.WHITE, skin := Color(0.85, 0.65, 0.5
 			# Same character as the one who waited at the pickup (picked from the fare's shirt colour).
 			var p := Models.person(Models.pick_for(shirt), "Idle")
 			p.scale = Vector3.ONE * PASSENGER_SCALE
-			p.position = PASSENGER_SEAT   # seated: hips on the cushion, feet on the floor, facing forward
+			p.position = seat_for(passenger_type)   # seated: hips on the cushion, feet on the floor, facing forward
 			for mi in p.find_children("*", "MeshInstance3D", true, false):
 				(mi as MeshInstance3D).layers = 1 | CarFx.LAYER_PASSENGER   # blood decals hit only them
 			_body.add_child(p)
@@ -499,17 +504,26 @@ func set_passenger(on: bool, shirt := Color.WHITE, skin := Color(0.85, 0.65, 0.5
 ## A prop on the free half of the back bench, beside the passenger on the right (PaxActing.BENCH:
 ## the Worker's toolbox); "" takes it away. Real size, shrunk like the people (PASSENGER_SCALE).
 const BENCH_SPOT := Vector3(-0.27, 0.935, -0.02)  # on the cushion (SEAT_SIDE) near its front, close to the leg (owner 2026-12-13); person space of the seated passenger
+## The middle of the Exec's briefcase lying on the cushion (same space as BENCH_SPOT).
+const CASE_SPOT := Vector3(-0.36, 0.935, 0.0)   # (-0.42 had the arm straight and the shoulder up)
+## The middle of the bottom of the Shady's sports bag standing on the cushion, long side front to back.
+const BAG_SPOT := Vector3(-0.41, 0.935, -0.03)
 func bench_prop(kind: String) -> Node3D:
 	if _bench:
 		_bench.queue_free()
 		_bench = null
-	match kind:
-		"toolbox":
-			_bench = PaxProps.toolbox()
+	_bench = PaxProps.make(kind)
 	if not _bench:
 		return null
 	_bench.scale = Vector3.ONE * PASSENGER_SCALE
 	_bench.position = PASSENGER_SEAT + BENCH_SPOT * PASSENGER_SCALE
+	if kind == "briefcase":   # lying flat on its side, the handle towards the passenger (CASE_SPOT)
+		_bench.basis = Basis(Vector3.BACK, -PI * 0.5).scaled(Vector3.ONE * PASSENGER_SCALE)
+		_bench.position = seat_for(passenger_type) + (CASE_SPOT + Vector3(-PaxProps.BRIEFCASE_BODY * 0.5,
+			PaxProps.BRIEFCASE_THICK * 0.5, 0.0)) * PASSENGER_SCALE
+	elif kind == "bag":   # standing on its bottom, long side front to back (its local +x forward, +z towards them)
+		_bench.basis = Basis(Vector3.UP, PI * 0.5).scaled(Vector3.ONE * PASSENGER_SCALE)
+		_bench.position = seat_for(passenger_type) + BAG_SPOT * PASSENGER_SCALE
 	_body.add_child(_bench)
 	return _bench
 

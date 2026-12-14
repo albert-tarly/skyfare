@@ -25,7 +25,7 @@ Read this file first; open only the scripts the task needs (see the map below) t
 - Days/lease/firing: `... -- --new-game --fast-clock=1000 --auto-traits` (headless frames run faster than real time)
 - Needs: `& $g --path . --quit-after 1100 -- --new-game --test-needs` -> `[test]` lines (refuel, eat, sleep, nap, tow, totalled + crash scene)
 - Police: `& $g --headless --path . --quit-after 12000 -- --new-game --test-police --lang=en` -> `[test]`/`[police]` lines
-  (damage stop paid, speeding stop bribed, drive off (HEAD_START: the stop's cruiser lags for 6 s) + 4 s full-throttle run, then stop + bust + impound receipt (the exact second of the bust shifts with headless frame rate), smog hide -> warrant + smog cut-in, shallow-smog chase (they dive), suburbs chase -> busted, manhunt -> jail);
+  (damage stop paid, speeding stop bribed, drive off (HEAD_START: the stop's cruiser lags for 6 s) + 4 s full-throttle run, then stop + bust + impound receipt (the exact second of the bust shifts with headless frame rate), smog hide -> warrant + smog cut-in, shallow-smog chase (they dive), suburbs chase -> busted, low in the smog bank by the suburbs -> busted, hovering over a roof -> busted, manhunt -> jail);
   `--test-police --police-scene=smog|lanes|nap|arrest|jail` goes straight to one "lost them" cut-in, a nap found by a patrol or the arrest tow (render with `--write-movie`)
 - Home: `& $g --headless --path . --quit-after 9000 -- --new-game --test-home` (uses every room thing, leaves,
   parks in the street, saves), then `... --quit-after 4000 -- --test-home` (loads that spot, flies home) -> `[test]` lines
@@ -130,6 +130,7 @@ Read this file first; open only the scripts the task needs (see the map below) t
   -> export/prop_picker.html (owner picks; CC-BY picks need a credit + LICENSES.md row).
 - Passenger hand/arm posing: project skill `.claude/skills/pax-hand-posing` (rig facts, reach and elbow pitfalls,
   owner workflow); stills of both bodies: `powershell -NoProfile -File tools/acting_stills.ps1 -Type WORKER`.
+  Motion, frame by frame (owner's preferred review): `tools/acting_frames.ps1 -Type EXEC -Idle call` -> export/acting/frames_<type>_<idle>.html.
   Short check clip: `tools/render_acting.ps1 -Type WORKER -Suffix _check -Parts IDLE -Sex m|f`; pose options as photos: `tools/acting_photos.ps1 -Mode neck|tune`.
 - Other flags: `--spawn-y=<m>` (smog <1050, Lanes 1050-1925, Crown above), `--lang=en|uk|ru`
 - Quick one-off checks: write a temporary `extends SceneTree` script in the project, run `--script res://x.gd`, delete it.

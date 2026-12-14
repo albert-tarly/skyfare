@@ -363,12 +363,12 @@ CC-BY picks need their authors in the game's credits (LICENSES.md).
 | Base seated pose + look-at + talking hands | built 2026-12-12 (scripts/pax_acting.gd, every type): hands on the thighs by arm IK, looks at the driver on lines, listens, talking hands, generic idles |
 | Demo flag + video tooling | built: `--pax-acting=<TYPE>` (scripts/acting_demo.gd), `tools/render_acting.ps1 -Type WORKER` -> export/acting/<type>_<lang>.mp4 |
 | Worker | approved 2026-12-13 (owner): toolbox on the bench with the hand on the lid, other hand on the knee (both bodies, longer upper arms), idles incl. the reworked neck rub (up past the ear, back the same way), boarding/alighting fixes (deeper sit, turn with the door, face 15 deg in getting out, hand on the rail top then to the door); lessons in .claude/skills/pax-hand-posing |
-| Exec | - |
+| Exec | approved 2026-12-14 (owner): briefcase on the bench (left hand), coffee cup in the right (sip centred on the mouth), seat 12 cm towards the right door (Car.SEAT_SHIFT), watch check, phone call (half-circle reach to the earpiece, approved frame by frame), line gestures (point, stop palm, chop, offer, jab, cup kept away on bumps); boarding: case + cup in hand (gripped as in the cab), no handrail, powered door, case onto the seat; BAD/GOOD reactions not rendered (drop-off cut-in has no mirror) |
 | VIP | - |
 | Elder | - |
 | Android | - |
 | Tourist | - |
-| Shady | look in the game (hood, shades); acting still to do |
+| Shady | approved 2026-12-14: bag on the bench (forearm along it), hand in the pocket, idles rear look (body + hips + knees turn, feet planted, hand braced on the bag) / mirror / wrist-only pat / window, line gestures (lean-in on the bonus, jab down, arm over the bag), bag carried lengthwise. Open: slivers under the woman's arms (sleeve fold at the elbow) |
 | Streamer | - |
 | Partier | - |
 | Couple | - |

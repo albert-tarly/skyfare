@@ -18,6 +18,186 @@ const TOOLBOX_EAVE := Vector2(0.093, 0.186)
 const TOOLBOX_RIDGE := Vector2(0.027, 0.236)
 
 
+const BRIEFCASE := "res://assets/models/props/briefcase.glb"   # jeremy, CC-BY (LICENSES.md)
+const BRIEFCASE_LONG := 0.44    # m, its long side (the model: 14.23 units along z, origin on its bottom)
+const BRIEFCASE_TOP := 0.38     # m to the top of its handle at that size (upright)
+const BRIEFCASE_BODY := 0.32    # m, the case without the handle
+const BRIEFCASE_THICK := 0.125  # m
+const CUP := "res://assets/models/props/coffee_cup.glb"   # Poly by Google, CC-BY (LICENSES.md)
+const CUP_H := 0.14             # m, a takeaway cup with its lid (the model: 0.962 units tall)
+const CUP_R := 0.045            # m, its radius
+
+
+## A prop by its PaxActing.BENCH kind (the one carried up the stairs and put on the bench).
+static func make(kind: String) -> Node3D:
+	match kind:
+		"toolbox":
+			return toolbox()
+		"briefcase":
+			return briefcase()
+		"bag":
+			return sports_bag()
+	return null
+
+
+## How far below the carrying hand's grip the prop's origin hangs (upright, by its handle).
+static func carry_top(kind: String) -> float:
+	if kind == "bag":
+		return BAG_SIZE.y + 0.13
+	return BRIEFCASE_TOP if kind == "briefcase" else TOOLBOX_TOP
+
+
+## Height of the sports bag's top `z` across from its middle (the rounded top corners, sports_bag's _profile).
+static func bag_top(z: float) -> float:
+	var rt := 0.12
+	var flat := BAG_SIZE.z * 0.5 - rt
+	var a := absf(z) - flat
+	if a <= 0.0:
+		return BAG_SIZE.y
+	return BAG_SIZE.y - (rt - sqrt(maxf(0.0, rt * rt - a * a)))
+
+
+## The Exec's briefcase at real size, upright: origin in the middle of its bottom, long side along z,
+## the handle on top.
+static func briefcase() -> Node3D:
+	var holder := Node3D.new()
+	holder.name = "Briefcase"
+	var box: Node3D = (load(BRIEFCASE) as PackedScene).instantiate()
+	var k := BRIEFCASE_LONG / 14.234
+	box.scale = Vector3.ONE * k
+	box.position = Vector3(0.0075 * k, 0.2675 * k, 0.0)
+	holder.add_child(box)
+	return holder
+
+
+## A takeaway coffee cup with its lid at real size: origin in the middle of its bottom.
+static func coffee_cup() -> Node3D:
+	var holder := Node3D.new()
+	holder.name = "CoffeeCup"
+	var cup: Node3D = (load(CUP) as PackedScene).instantiate()
+	var k := CUP_H / 0.962
+	cup.scale = Vector3.ONE * k
+	cup.position = Vector3(0.013 * k, 0.658 * k, 0.0)
+	holder.add_child(cup)
+	return holder
+
+
+## A Bluetooth earpiece in the left ear of a Models.person: a small dark bud on the Head bone with a blue
+## light on it. Returns the light's material (PaxActing blinks it), or null.
+static func wear_earpiece(person: Node3D) -> StandardMaterial3D:
+	var sks := person.find_children("*", "Skeleton3D", true, false)
+	if sks.is_empty():
+		return null
+	var sk := sks[0] as Skeleton3D
+	var head := head_mesh(sk)
+	var hb := sk.find_bone("Head")
+	if not head or hb < 0:
+		return null
+	var hx := Hoodie._head_xf(sk, head)
+	# The eyes' height, then the skin's outermost point on the left (+x in the rig) a little below it: the ear.
+	var eyes := AABB()
+	var first := true
+	for si in head.mesh.get_surface_count():
+		var mat := head.mesh.surface_get_material(si)
+		var nm := mat.resource_name if mat else ""
+		if nm == "Eye" or nm == "Brown" or nm.begins_with("Eye_"):   # (F_Suit's eyes are "Brown")
+			for v: Vector3 in head.mesh.surface_get_arrays(si)[Mesh.ARRAY_VERTEX]:
+				eyes = AABB(hx * v, Vector3.ZERO) if first else eyes.expand(hx * v)
+				first = false
+	if first:
+		return null
+	var ear := Vector3(-INF, 0.0, 0.0)
+	for si in head.mesh.get_surface_count():
+		var mat := head.mesh.surface_get_material(si)
+		if not mat or not mat.resource_name.begins_with("Skin"):
+			continue
+		for v: Vector3 in head.mesh.surface_get_arrays(si)[Mesh.ARRAY_VERTEX]:
+			var q := hx * v
+			if absf(q.y - (eyes.get_center().y - 0.025)) < 0.02 and q.x > ear.x:
+				ear = q
+	if ear.x == -INF:
+		return null
+	var at := BoneAttachment3D.new()
+	at.name = "Earpiece"
+	at.bone_name = "Head"
+	sk.add_child(at)
+	var bud := Node3D.new()
+	var body := MeshInstance3D.new()
+	var cap := CapsuleMesh.new()
+	cap.radius = 0.014   # (1.75x the first try: owner)
+	cap.height = 0.06
+	cap.material = _mat(Color(0.05, 0.05, 0.06), 0.3, 0.5)
+	body.mesh = cap
+	body.rotation.x = -0.15   # the stem runs down, a little forward (owner: turned ~25 deg clockwise)
+	body.position = Vector3(0.0, -0.014, 0.0)
+	bud.add_child(body)
+	var light := MeshInstance3D.new()
+	var dot := SphereMesh.new()
+	dot.radius = 0.006
+	dot.height = 0.012
+	var glow := StandardMaterial3D.new()
+	glow.albedo_color = Color(0.2, 0.5, 1.0)
+	glow.emission_enabled = true
+	glow.emission = Color(0.25, 0.6, 1.0)
+	glow.emission_energy_multiplier = 0.0
+	dot.material = glow
+	light.mesh = dot
+	light.position = Vector3(0.012, 0.004, 0.0)
+	bud.add_child(light)
+	for mi: MeshInstance3D in bud.find_children("*", "MeshInstance3D", true, false):
+		mi.layers = head.layers
+	var place := Transform3D(Basis.IDENTITY, ear + Vector3(0.008, 0.0, 0.0))
+	person.set_meta("ear_spot", ear)   # (rest model space: hair_tuck)
+	bud.transform = sk.get_bone_global_rest(hb).affine_inverse() * place
+	at.add_child(bud)
+	return glow
+
+
+const WATCH_UP := 0.018         # m up the forearm from the wrist joint (0.035 sat too far up: owner)
+const WATCH_UP_BY := {2: -0.012}   # per body model (owner: the man's 3 cm nearer the wrist)
+const WATCH_R := 0.03           # m, the band's radius (round a person's wrist)
+const WATCH_R_BY := {2: 0.038}  # per body model: the man's sleeve hid a 3 cm band
+
+
+## The Exec's wristwatch: a band round y (the forearm), the face on +z (the back of the wrist).
+static func wristwatch(model := -1) -> Node3D:
+	var n := Node3D.new()
+	n.name = "Watch"
+	var rad: float = WATCH_R_BY.get(model, WATCH_R)
+	var band := MeshInstance3D.new()
+	var c := CylinderMesh.new()
+	c.top_radius = rad
+	c.bottom_radius = rad
+	c.height = 0.016
+	c.radial_segments = 12
+	c.material = _mat(Color(0.08, 0.07, 0.07), 0.5)
+	band.mesh = c
+	n.add_child(band)
+	var face := MeshInstance3D.new()
+	var f := CylinderMesh.new()
+	f.top_radius = 0.016
+	f.bottom_radius = 0.017
+	f.height = 0.008
+	f.radial_segments = 14
+	f.material = _mat(Color(0.75, 0.75, 0.78), 0.25, 0.9)
+	face.mesh = f
+	face.rotation.x = PI * 0.5
+	face.position.z = rad + 0.001
+	n.add_child(face)
+	var glass := MeshInstance3D.new()
+	var g := CylinderMesh.new()
+	g.top_radius = 0.013
+	g.bottom_radius = 0.013
+	g.height = 0.002
+	g.radial_segments = 14
+	g.material = _mat(Color(0.05, 0.08, 0.12), 0.1, 0.3)
+	glass.mesh = g
+	glass.rotation.x = PI * 0.5
+	glass.position.z = rad + 0.005
+	n.add_child(glass)
+	return n
+
+
 ## The Worker's metal toolbox at real size: origin in the middle of its bottom, long side along z.
 static func toolbox() -> Node3D:
 	var holder := Node3D.new()
@@ -35,6 +215,14 @@ static func set_layers(prop: Node3D, layers: int) -> void:
 		mi.layers = layers
 
 
+## The head mesh of a Models.person's skeleton ("Casual_Head", "Suit_Head"...), or null.
+static func head_mesh(sk: Skeleton3D) -> MeshInstance3D:
+	for c in sk.get_children():
+		if c is MeshInstance3D and str(c.name).ends_with("_Head"):
+			return c
+	return null
+
+
 ## Dark sunglasses on a Models.person: on the Head bone, sized to the face, lenses just in front of the
 ## eyes, frame and lenses black (owner).
 static func wear_sunglasses(person: Node3D) -> void:
@@ -42,7 +230,7 @@ static func wear_sunglasses(person: Node3D) -> void:
 	if sks.is_empty():
 		return
 	var sk := sks[0] as Skeleton3D
-	var head := sk.get_node_or_null("Casual_Head") as MeshInstance3D
+	var head := head_mesh(sk)
 	var hb := sk.find_bone("Head")
 	if not head or hb < 0:
 		return
@@ -300,3 +488,100 @@ static func _along(a: Vector3, b: Vector3, wdir: Vector3) -> Transform3D:
 	x = x.normalized()
 	var z := x.cross(y).normalized()
 	return Transform3D(Basis(x, y, z), (a + b) * 0.5)
+
+
+## Hair over the left ear (the earpiece's, `ear_spot`), to push back behind the ear: {} when no hair
+## covers it. The head mesh is this person's own copy from here on (rebuilt by comb).
+static func hair_tuck(person: Node3D) -> Dictionary:
+	if not person.has_meta("ear_spot"):
+		return {}
+	var sks := person.find_children("*", "Skeleton3D", true, false)
+	if sks.is_empty():
+		return {}
+	var sk := sks[0] as Skeleton3D
+	var head := head_mesh(sk)
+	if not head or not head.mesh is ArrayMesh:
+		return {}
+	var ear: Vector3 = person.get_meta("ear_spot")
+	var hx := Hoodie._head_xf(sk, head)
+	var mesh := head.mesh as ArrayMesh
+	var surfaces: Array = []   # [arrays, primitive, material]
+	var hair: Array = []
+	var covers := false
+	for si in mesh.get_surface_count():
+		var mat := mesh.surface_get_material(si)
+		var arrays := mesh.surface_get_arrays(si)
+		surfaces.append([arrays, mesh.surface_get_primitive_type(si), mat])
+		if mat and mat.resource_name.begins_with("Hair"):
+			hair.append(si)
+			for v: Vector3 in arrays[Mesh.ARRAY_VERTEX]:
+				var q := hx * v
+				if q.x > ear.x - 0.005 and absf(q.y - ear.y) < 0.04 and absf(q.z - ear.z) < 0.04:
+					covers = true
+	if not covers or mesh.get_blend_shape_count() > 0:
+		return {}
+	return {"head": head, "hx": hx, "ear": ear, "surfaces": surfaces, "hair": hair}
+
+
+## The fingertips (`tip`, head rest space) combing the hair over the ear back: while `touching`, every
+## outer strand round the ear that the fingertip has reached is pushed behind it (and a little in
+## against the head) and stays there; once the hand has gone the strands slowly fall back.
+static func comb(t: Dictionary, tip: Vector3, touching: bool, delta: float) -> void:
+	var hx: Transform3D = t.hx
+	var ear: Vector3 = t.ear
+	var surfaces: Array = t.surfaces
+	if not t.has("push"):
+		var push := {}
+		var rest := {}
+		for si: int in t.hair:
+			var vs: PackedVector3Array = (surfaces[si][0] as Array)[Mesh.ARRAY_VERTEX]
+			var q := PackedVector3Array()
+			q.resize(vs.size())
+			for i in vs.size():
+				q[i] = hx * vs[i]
+			rest[si] = q
+			var pa := PackedFloat32Array()
+			pa.resize(vs.size())
+			push[si] = pa
+		t.push = push
+		t.rest = rest
+	var changed := false
+	for si: int in t.hair:
+		var q: PackedVector3Array = t.rest[si]
+		var pa: PackedFloat32Array = t.push[si]
+		for i in q.size():
+			var old := pa[i]
+			var now := old
+			if touching:
+				var v := q[i]
+				# the outer layer round the ear only (an egg, longer downwards: the strands past the jaw)
+				var d := (v - ear) / Vector3(0.06, 0.1 if v.y < ear.y else 0.06, 0.08)
+				if v.x > ear.x - 0.025 and d.length() < 1.0:
+					# under the fingers: within a finger-width band of the tip's height, near it sideways
+					var band := 1.0 - smoothstep(0.03, 0.055, absf(v.y - tip.y))
+					band *= 1.0 - smoothstep(0.03, 0.06, absf(v.x - tip.x))
+					var want := (v.z - (tip.z - 0.012)) * band   # behind the tip (-z = back in the rig)
+					now = maxf(old, clampf(want, 0.0, 0.09))
+			else:
+				now = maxf(0.0, old - delta * 0.04)
+			if now != old:
+				pa[i] = now
+				changed = true
+		t.push[si] = pa
+	if not changed:
+		return
+	var inv := hx.affine_inverse()
+	var out := ArrayMesh.new()
+	for si in surfaces.size():
+		var arrays: Array = (surfaces[si][0] as Array).duplicate()
+		if t.push.has(si):
+			var q: PackedVector3Array = t.rest[si]
+			var pa: PackedFloat32Array = t.push[si]
+			var vs: PackedVector3Array = (arrays[Mesh.ARRAY_VERTEX] as PackedVector3Array).duplicate()
+			for i in vs.size():
+				if pa[i] > 0.0:
+					vs[i] = inv * (q[i] + Vector3(-0.25, 0.1, -1.0) * pa[i])
+			arrays[Mesh.ARRAY_VERTEX] = vs
+		out.add_surface_from_arrays(int(surfaces[si][1]), arrays)
+		out.surface_set_material(si, surfaces[si][2])
+	(t.head as MeshInstance3D).mesh = out

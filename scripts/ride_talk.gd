@@ -33,7 +33,7 @@ var _text: Label
 
 
 func _ready() -> void:
-	layer = 3
+	layer = 7   # over the cut-in's black bars and fade (cutscenes.gd _ui = 6); home's own subtitles are 8
 	_panel = HudKit.panel(Color(0.02, 0.03, 0.05, 0.82), Color(1, 1, 1, 0.12), 1, 10.0)
 	_panel.custom_minimum_size.x = STRIP_W
 	add_child(_panel)
@@ -164,4 +164,6 @@ func _process(delta: float) -> void:
 		_panel.position = Vector2(vs.x - 20.0 - STRIP_W, 205.0 + 9.0)   # hud.gd MIRROR_INSET_BOTTOM + 9
 	else:
 		var bottom := vs.y * 0.7 - 20.0 if mirror and int(mirror.get("mode")) == 1 else vs.y - 150.0
+		if cutscenes and cutscenes.has_method("subtitle_floor"):
+			bottom = minf(bottom, float(cutscenes.call("subtitle_floor")))
 		_panel.position = Vector2((vs.x - _panel.size.x) / 2.0, bottom - _panel.size.y)

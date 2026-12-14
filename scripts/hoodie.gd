@@ -14,10 +14,21 @@ const HEM_BAND := 0.045                   # the ribbed waistband at the hem: mov
 const HEM_STRETCH := 0.16                 # the part of the body above the band that stretches to reach HEM_Y
 const HEM_ROOM := 0.02                    # cloth kept off the trousers (just a little baggy)
 const HEM_SPAN := 8                       # 2 cm slices looked at above and below a hoodie point (its faces are big)
-const HEM_HIPS_UP := 0.16                 # m above the hip joint where the cloth starts following the hips
+const HEM_HIPS_UP := 0.08                 # m above the hip joint where the cloth starts following the hips (0.16: leaning back seated, the belly went back with the spine while that cloth stayed upright: a bump, owner)
 const HEM_BINS := 24                      # directions round the body the hem is fitted in
 const HEM_MAX_PUSH := 1.7                 # the most the hem is ever widened (x)
-const HEM_LEG := 0.55                     # how much the front of the hem follows the thighs (sitting)
+const HEM_LEG := 0.3                      # how much the front of the hem follows the thighs (sitting; 0.55 dragged the front out over the lap: a "pregnant" belly, owner)
+## The men's hoodie stood far off her belly (owner: "as if she was pregnant"): between the hem and under
+## the bust its front is pulled in towards her own top's shape (BELLY_ROOM off it, never pushed out).
+const BELLY_FROM := 0.06                  # m above HEM_Y where the pull starts (the hem itself stays)
+const BELLY_TO := 1.2                     # m (rest pose): where it fades out under the bust
+const BELLY_ROOM := 0.03                  # cloth kept off her own top
+const BELLY_PULL := 0.85                  # share of the extra room taken away
+## Less tailored (owner): the hoodie's sides run straight from the hips to the underarm (_widen_waist), so
+## the front doesn't read as a bump.
+const WAIST_HIPS := Vector2(0.0, 0.08)    # m above HEM_Y: the slices whose width is the hips'
+const WAIST_TOP := 1.23                   # m (rest pose): the underarm's height (the sleeve starts there)
+const WAIST_KEEP := 0.0                   # m inside the straight line the sides go (0: straight)
 const HOOD_SEGS := 24                     # segments round each ring of the hood
 const HOOD_THICK := 0.011                 # cloth thickness at the face opening
 const CORD_LEN := 0.15
@@ -113,6 +124,7 @@ static func _long_hoodie(sk: Skeleton3D) -> Dictionary:
 	var hips := names.find("Hips")
 	var hip_y: float = (rest.get("UpperLeg.L", Transform3D.IDENTITY) as Transform3D).origin.y
 	var env := _hip_envelope(sk)
+	var own := _torso_envelope(sk)
 	var out := ArrayMesh.new()
 	for s in body.mesh.get_surface_count():
 		var arr := body.mesh.surface_get_arrays(s)
@@ -146,6 +158,19 @@ static func _long_hoodie(sk: Skeleton3D) -> Dictionary:
 						arm += weights[v * per + k]
 				torso[v] = 1 if arm < 0.15 else 0
 			_lower_hem(verts, env, torso)
+			_slim_belly(verts, own, torso)
+			_widen_waist(verts, torso)
+			# Under the arms the body's cloth follows the chest only: a little arm weight on it dragged it in
+			# as the arms hang down from the rest pose (owner: a notch at each side under the arms, seated)
+			var chest_b := names.find("Chest")
+			if chest_b >= 0:
+				var arm_b := []
+				for i in names.size():
+					if _is_arm(names[i]):
+						arm_b.append(i)
+				for v in verts.size():
+					if torso[v] == 1 and verts[v].y < WAIST_TOP + 0.02:
+						_move_weight(bones, weights, v, per, arm_b, chest_b)
 			# Round the hips the cloth moves with the hips, as the trousers do (else the spine's bend in
 			# the idle and sitting poses pushes the trousers out through it).
 			for v in verts.size():
@@ -284,6 +309,119 @@ static func _lower_hem(verts: PackedVector3Array, env: Dictionary, torso: Packed
 			continue
 		var f := minf((reach + HEM_ROOM) / r, HEM_MAX_PUSH)
 		verts[v] = Vector3(p.x * f, p.y, cz + (p.z - cz) * f)
+
+
+## Her own top (F_Casual "Casual_Body", before the hoodie replaces it): "cz" its middle front to back, per
+## (2 cm slice, direction) the furthest it reaches from (0, cz).
+static func _torso_envelope(sk: Skeleton3D) -> Dictionary:
+	var out := {}
+	var top := sk.get_node_or_null("Casual_Body") as MeshInstance3D
+	if not top:
+		return out
+	var pts := _drawn_points(top, sk)
+	var zs := 0.0
+	var n := 0
+	for p in pts:
+		if p.y > HEM_Y and p.y < BELLY_TO + 0.04 and absf(p.x) < 0.2:
+			zs += p.z
+			n += 1
+	if n == 0:
+		return out
+	var cz := zs / n
+	out["cz"] = cz
+	for p in pts:
+		if p.y < HEM_Y or p.y > BELLY_TO + 0.06:
+			continue
+		var key := Vector2i(int(floor(p.y / 0.02)), _hem_bin(p, cz))
+		out[key] = maxf(float(out.get(key, 0.0)), Vector2(p.x, p.z - cz).length())
+	return out
+
+
+## Pulls the front of the hoodie in towards her own top (_torso_envelope) between the hem and the bust.
+static func _slim_belly(verts: PackedVector3Array, own: Dictionary, torso: PackedByteArray) -> void:
+	if not own.has("cz"):
+		return
+	var cz := float(own.cz)
+	var lo := HEM_Y + BELLY_FROM
+	var dbg := {}
+	for v in verts.size():
+		var p := verts[v]
+		if torso[v] == 0 or p.y < lo - 0.06 or p.y > BELLY_TO or p.z <= cz:
+			continue
+		var r := Vector2(p.x, p.z - cz).length()
+		if r < 0.005:
+			continue
+		var k := int(floor(p.y / 0.02))
+		var bin := _hem_bin(p, cz)
+		var reach := 0.0
+		for dk in [-1, 0, 1]:
+			for db in [-1, 0, 1]:
+				reach = maxf(reach, float(own.get(Vector2i(k + dk, posmod(bin + db, HEM_BINS)), 0.0)))
+		if reach <= 0.0 or r <= reach + BELLY_ROOM:
+			continue
+		# fades in above the hem, out under the bust; strongest straight ahead
+		var w := smoothstep(lo - 0.06, lo, p.y) * (1.0 - smoothstep(BELLY_TO - 0.08, BELLY_TO, p.y))
+		w *= clampf((p.z - cz) / maxf(r, 0.001), 0.0, 1.0)
+		var f := lerpf(1.0, (reach + BELLY_ROOM) / r, BELLY_PULL * w)
+		verts[v] = Vector3(p.x * f, p.y, cz + (p.z - cz) * f)
+		if absf(p.x) < 0.05:
+			dbg[k] = "%.3f->%.3f (body %.3f)" % [p.z, verts[v].z, cz + reach]
+	if OS.get_cmdline_user_args().has("--belly-debug"):
+		for k in dbg:
+			print("[belly] y ", k * 0.02, ": ", dbg[k])
+
+
+## Straightens the hoodie's sides (WAIST_*): between the hips and the armpit the points on its sides go
+## onto the straight line from the hips' width to where the sleeve's underarm starts (in or out: widening
+## only the waist left a bulge, then a notch up to the armpit: owner's "curvy edges"). Front and back stay
+## (the mesh is coarse, a slice can hold just a point or two).
+static func _widen_waist(verts: PackedVector3Array, torso: PackedByteArray) -> void:
+	var hips := 0.0
+	var pit := 9.0
+	var zs := 0.0
+	var n := 0
+	for v in verts.size():
+		var p := verts[v]
+		if torso[v] == 1 and p.y > HEM_Y and p.y < WAIST_TOP:
+			zs += p.z
+			n += 1
+	if n == 0:
+		return
+	var cz := zs / n
+	var y0 := HEM_Y + WAIST_HIPS.y
+	for v in verts.size():
+		var p := verts[v]
+		if torso[v] == 1 and p.y >= HEM_Y + WAIST_HIPS.x and p.y <= y0:
+			hips = maxf(hips, absf(p.x))
+		if torso[v] == 0 and absf(p.y - WAIST_TOP) < 0.025 and absf(p.z - cz) < 0.06:
+			pit = minf(pit, absf(p.x))   # the underarm: the sleeve's innermost point at the side
+	if hips <= 0.0 or pit > 1.0:
+		return
+	for v in verts.size():
+		var p := verts[v]
+		if torso[v] == 0 or p.y <= y0 or p.y >= WAIST_TOP:
+			continue
+		var r := Vector2(p.x, p.z - cz).length()
+		if r < 0.01:
+			continue
+		var side := smoothstep(0.55, 0.9, absf(p.x) / r)   # 1 = straight out to the side
+		if side <= 0.0:
+			continue
+		var want := lerpf(hips, pit, (p.y - y0) / (WAIST_TOP - y0)) - WAIST_KEEP
+		verts[v] = Vector3(lerpf(absf(p.x), want, side) * signf(p.x), p.y, p.z)
+	if OS.get_cmdline_user_args().has("--belly-debug"):
+		var prof := {}
+		for v in verts.size():
+			if torso[v] == 1 and verts[v].x > 0.0:
+				var r2 := Vector2(verts[v].x, verts[v].z - cz).length()
+				if verts[v].x / maxf(r2, 0.001) > 0.8:
+					var k := int(floor(verts[v].y / 0.02))
+					prof[k] = maxf(float(prof.get(k, 0.0)), verts[v].x)
+		var ks := prof.keys()
+		ks.sort()
+		for k in ks:
+			print("[side] y %.2f x %.3f" % [k * 0.02, prof[k]])
+		print("[waist] hips ", hips, " underarm ", pit)
 
 
 static func _hem_bin(p: Vector3, cz: float) -> int:

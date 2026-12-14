@@ -20,6 +20,10 @@ var _ending := false
 ## idle and takes a few camera shots of it (render with --write-movie), then quits.
 var _still := ""
 var _still_t := 0.0
+var _frames := ""        # --acting-frames=<idle>: one camera (--acting-shots), the idle played once in real time
+var _frames_len := 7.0   # (--acting-frames-len=<s>), frames for tools/acting_frames.ps1 (frame-by-frame review)
+var _labels := false     # --acting-cam: print what is on screen when it changes ([frames] label <frame> <what>)
+var _last_label := ""
 var _first_shot := 0                             # --acting-shots=<first>: skip the earlier shots
 ## `--acting-sweep`: both resting palms turned through SWEEP degrees, each pose shot from the knee camera
 ## and the toolbox camera for a second each (tools: export/hand_roll pages for the owner to pick).
@@ -42,7 +46,9 @@ const STILL_SHOTS := [[Vector3(-0.32, 0.36, -0.42), Vector3(0.22, -0.02, 0.92)],
 	[Vector3(0.42, 0.5, 0.7), Vector3(0.11, 0.05, 0.74)],                            # ... from above, his side
 	[Vector3(0.3, 0.38, 0.25), Vector3(0.36, 0.28, 1.0)],                            # 9 upper body from the front
 	[Vector3(0.78, 0.42, 0.4), Vector3(0.36, 0.28, 1.0)],                            # 10 his right, three-quarter
-	[Vector3(0.88, 0.35, 0.95), Vector3(0.3, 0.3, 1.0)]]                             # 11 his right side, profile                             # ... from above, his side                          # the toolbox on the seat                         # ... from the side                           # left door armrest, wing
+	[Vector3(0.88, 0.35, 0.95), Vector3(0.3, 0.3, 1.0)],                             # 11 his right side, profile
+	[Vector3(0.37, 0.36, 0.3), Vector3(0.37, 0.33, 1.0)],                            # 12 straight on, from the front
+	[Vector3(0.05, 0.55, 1.35), Vector3(0.37, 0.3, 0.9)]]                            # 13 from behind (rear window), over the head
 var _cam: Camera3D
 var _rng := RandomNumberGenerator.new()
 
@@ -75,13 +81,22 @@ func _ready() -> void:
 				_sweep_list.append(["lid_turn", v, 0, KNEE_TIP, v, LID_BEND, 7])
 			for v in range(0, 41, 10):
 				_sweep_list.append(["lid_bend", v, 0, KNEE_TIP, LID_TURN, v, 7])
+		if a.begins_with("--acting-frames="):
+			_frames = a.get_slice("=", 1)
+			_still = "window"   # (skips the pickup cut-in like the stills)
+		if a.begins_with("--acting-frames-len="):
+			_frames_len = a.get_slice("=", 1).to_float()
+		if a.begins_with("--acting-cam="):
+			_labels = true
 		if a.begins_with("--acting-shots="):
 			_first_shot = a.get_slice("=", 1).to_int()
 	_rng.seed = 7
-	var parts := ["BOARD", "IDLE", "TALK1", "TALK2", "BUMP", "ROUGH", "BAD", "GOOD"]
+	# BAD/GOOD play at the drop-off, in the alighting cut-in (no mirror view there): left out of the review
+	# by default (owner), still there with --acting-parts=BAD,GOOD for a mirror view of the drop-off later.
+	var parts := ["BOARD", "IDLE", "TALK1", "TALK2", "BUMP", "ROUGH"]
 	if type == "WORKER":   # "wake me if we crash" puts them to sleep (PaxActing.asleep): show it last,
 		# then a bump wakes them, they grumble and drop off again, then the goodbye
-		parts = ["BOARD", "IDLE", "TALK1", "TALK2", "SLEEP", "BUMP", "ROUGH", "NAP", "BAD", "GOOD"]
+		parts = ["BOARD", "IDLE", "TALK1", "TALK2", "SLEEP", "BUMP", "ROUGH", "NAP"]
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--acting-parts="):   # only these parts (quick checks), e.g. IDLE or none
 			var only := a.get_slice("=", 1).to_upper().split(",", false)
@@ -111,6 +126,11 @@ func _physics_process(delta: float) -> void:
 	var fares: Node = refs.fares
 	var talk: RideTalk = refs.talk
 	var cutscenes: Node = refs.cutscenes
+	if _labels:   # for the frame review page (tools/acting_frames.ps1 -Parts)
+		var lab := "cut-in" if bool(cutscenes.get("busy")) else str(RideTalk.now.get("key", ""))
+		if lab != _last_label:
+			print("[frames] label ", Engine.get_frames_drawn(), " ", lab)
+			_last_label = lab
 	if not _started:
 		if _still != "" and bool(cutscenes.get("busy")) and str(cutscenes.get("_kind")) == "stairs":
 			cutscenes.set("_t", float((cutscenes.get("_times") as Dictionary).end))   # skip it
@@ -123,8 +143,13 @@ func _physics_process(delta: float) -> void:
 				_acting().pinned = {"speaking": true, "look": "driver"}
 			elif _still == "thumb":
 				_acting().pinned = {"R": "thumb", "look": "driver"}
+			elif _frames != "":   # sitting looking ahead until the idle starts
+				_acting().force_idle("ahead", 999.0)
 			elif _still != "":
 				_acting().force_idle(_still, 999.0)
+				for arg in OS.get_cmdline_user_args():
+					if arg.begins_with("--acting-at="):   # hold the idle at that share of its length
+						_acting().idle_at = float(arg.get_slice("=", 1))
 		return
 	if not _tune.is_empty():
 		_still_t += delta
@@ -171,6 +196,17 @@ func _physics_process(delta: float) -> void:
 			_cam.transform = Transform3D(Basis.looking_at(sh[1] - sh[0]), sh[0])
 			if fmod(_still_t - 3.0, 1.0) > 0.85 and fmod(_still_t - 3.0 - delta, 1.0) <= 0.85:
 				print("[sweep] frame ", Engine.get_frames_drawn(), " ", e[0], " ", e[1])
+		return
+	if _frames != "":   # 2 s resting, the idle once, 1.5 s after it
+		_still_t += delta
+		var sh: Array = STILL_SHOTS[_first_shot]
+		_cam.transform = Transform3D(Basis.looking_at(sh[1] - sh[0]), sh[0])
+		if _still_t >= 2.0 and _still_t - delta < 2.0:
+			_acting().force_idle(_frames, _frames_len)
+			print("[frames] start ", Engine.get_frames_drawn())
+		if _still_t >= 3.5 + _frames_len:
+			print("[frames] end ", Engine.get_frames_drawn())
+			get_tree().quit()
 		return
 	if _still != "":
 		_still_t += delta
@@ -232,6 +268,8 @@ func _physics_process(delta: float) -> void:
 			_wait = 0.4
 		"end":
 			print("[acting] drop-off")
+			if _labels:
+				print("[frames] end ", Engine.get_frames_drawn())
 			_cab_camera(false)
 			_ending = true
 			fares.set("_test_ride", 0.0)   # the test ride now parks at the drop-off: the cut-in
@@ -253,6 +291,10 @@ func _cab_camera(on: bool) -> void:
 		var body: Node3D = car.call("body")
 		body.add_child(_cam)
 		_cam.transform = Transform3D(Basis.looking_at(CAB_LOOK - CAB_CAM), CAB_CAM)
+		for a in OS.get_cmdline_user_args():
+			if a.begins_with("--acting-cam="):   # one of STILL_SHOTS instead (tools/acting_frames.ps1 -Parts)
+				var sh: Array = STILL_SHOTS[a.get_slice("=", 1).to_int()]
+				_cam.transform = Transform3D(Basis.looking_at(sh[1] - sh[0]), sh[0])
 		_cam.make_current()
 	elif _cam:
 		(refs.cam as Camera3D).make_current()

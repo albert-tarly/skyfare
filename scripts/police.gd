@@ -48,6 +48,8 @@ const SIGHT_CHASE := 300.0           # ... and keeps track of you this far in a 
 const SIGHT_OPEN := 500.0            # ... or this far over the open suburbs
 const THERMAL_RANGE := 70.0          # smog: a chaser this close sideways tracks your engine heat ...
 const THERMAL_DEPTH := 180.0         # ... while you're less than this far under the smog top
+const BANK_SIGHT := Vector2(45.0, 320.0)   # the thin smog bank past the last towers: sight in the thick .. thin of it
+const BANK_CLEAR := World.SMOG_FADE * 0.5 + 20.0   # m past the city edge: patrols fly low from here on
 const LANES_LIMIT_KMH := 240.0       # only boosting goes past it
 const CROWN_LIMIT_KMH := 140.0       # cameras everywhere in the Crown
 const SPEEDING_RED := 1.25           # HUD speed: yellow over the limit, red 25 % over it
@@ -468,18 +470,23 @@ func _on_crashed(_strength: float) -> void:
 
 # ---------------------------------------------------------------- sight
 
-## How low a cruiser may fly here: above the smog top over the city and its smog bank (a chaser,
-## `deep`: SMOG_DIVE into it), down to the roofs past it (suburbs, beach).
+## How low a cruiser may fly here: above the smog top over the city (a chaser, `deep`: SMOG_DIVE into
+## it), down to the roofs past it (suburbs, beach; a chaser also in the smog bank past the last towers).
 func _floor_y(at: Vector3, deep := false) -> float:
-	if at.z > World.CITY_EDGE_Z + World.SMOG_FADE * 0.5 + 20.0:
-		return LOW_Y
+	if at.z > World.CITY_EDGE_Z + BANK_CLEAR or (deep and at.z > World.CITY_EDGE_Z - 10.0):
+		return LOW_Y   # chasers follow you down into the thin smog bank past the last towers
 	return World.SMOG_TOP - SMOG_DIVE if deep else FLOOR_Y
 
 
 ## The nearest active cruiser that has the taxi in sight (no wall between), or {}. In the smog nobody
-## sees you, but a chaser right above you tracks your engine heat while you're not deep enough.
+## sees you, but a chaser right above you tracks your engine heat while you're not deep enough. The thin
+## bank past the last towers only shortens their sight (BANK_SIGHT): it's no hideout.
 func _find_seer(p: Vector3) -> Dictionary:
-	if World.in_smog(p):
+	var reach := (SIGHT_SUBURB if _out_there(p) else SIGHT) if heat == 0 else (SIGHT_OPEN if p.z > EDGE_Z else SIGHT_CHASE)
+	if World.in_smog(p) and p.z > World.CITY_EDGE_Z and heat >= 2:
+		# The bank past the last towers is thin: a chaser close enough still makes you out in it.
+		reach = lerpf(BANK_SIGHT.y, BANK_SIGHT.x, clampf(World.smog_amount(p.z), 0.0, 1.0))
+	elif World.in_smog(p):
 		if heat < 2 or p.y < World.SMOG_TOP - THERMAL_DEPTH:
 			return {}
 		for c in _cruisers:
@@ -487,7 +494,6 @@ func _find_seer(p: Vector3) -> Dictionary:
 			if str(c.mode) == "chase" and Vector2(cp.x - p.x, cp.z - p.z).length() < THERMAL_RANGE:
 				return c
 		return {}
-	var reach := (SIGHT_SUBURB if _out_there(p) else SIGHT) if heat == 0 else (SIGHT_OPEN if p.z > EDGE_Z else SIGHT_CHASE)
 	var near: Array = []
 	for c in _cruisers:
 		if str(c.mode) == "off":
@@ -699,8 +705,9 @@ func _chase_move(c: Dictionary, delta: float, p: Vector3) -> void:
 	var aim := _route(pos, goal)
 	var to := aim - pos
 	var top: float = CHASE_SPEED[maxi(heat, 1)]
-	if World.in_smog(pos):
-		top = minf(top, SMOG_SPEED)
+	if World.in_smog(pos):   # slower in the smog (less so in the thin bank past the last towers)
+		var thick := clampf(World.smog_amount(pos.z), 0.0, 1.0) if pos.z > World.CITY_EDGE_Z else 1.0
+		top = lerpf(top, minf(top, SMOG_SPEED), thick * thick)
 	var want_speed := minf(top, pos.distance_to(goal) * 1.2 + car.velocity.length())
 	if heat <= 1 and _siren_lead > 0.0:   # heard before seen: spread the approach over the siren lead
 		want_speed = minf(want_speed, pos.distance_to(goal) / maxf(_siren_lead, 0.2) + car.velocity.length())
@@ -860,6 +867,21 @@ func _route(pos: Vector3, goal: Vector3) -> Vector3:
 	if (in_ns and g_ns and absf(sx - gx) < 1.0) or (in_ew and g_ew and absf(sz - gz) < 1.0) \
 			or (not in_ns and not in_ew):
 		return goal
+	if not g_ns and not g_ew:
+		# The goal is over a block (a taxi on a roof stop): straight at it once nothing is in the way,
+		# else along this street until abreast of it. (Heading for the street nearest to it flipped
+		# between two streets when it sat mid-block: the cruisers circled the tower for ever.)
+		if _clear_line(pos, goal):
+			return goal
+		var abreast: Vector3
+		if in_ns and in_ew:
+			abreast = Vector3(goal.x, goal.y, sz) if absf(goal.x - pos.x) > absf(goal.z - pos.z) \
+				else Vector3(sx, goal.y, goal.z)
+		else:
+			abreast = Vector3(goal.x, goal.y, sz) if in_ew else Vector3(sx, goal.y, goal.z)
+		if Vector2(goal.x - pos.x, goal.z - pos.z).length() < World.BLOCK * 0.75:
+			return goal   # next to it, still something in between: squeeze in anyway (never back off)
+		return abreast
 	if in_ns and in_ew:   # at a crossing: the longer leg first
 		if absf(goal.x - pos.x) > absf(goal.z - pos.z):
 			return Vector3(gx, goal.y, sz)
@@ -867,6 +889,12 @@ func _route(pos: Vector3, goal: Vector3) -> Vector3:
 	if in_ew:
 		return Vector3(gx, goal.y, sz)
 	return Vector3(sx, goal.y, gz)
+
+
+## Nothing solid (towers, obstacles; not the taxi) on the straight line between two points.
+func _clear_line(a: Vector3, b: Vector3) -> bool:
+	var q := PhysicsRayQueryParameters3D.create(a, b, World.LAYER_WORLD, [car.get_rid()])
+	return get_world_3d().direct_space_state.intersect_ray(q).is_empty()
 
 
 ## Light bars flash red / blue on the chasing cruisers.
@@ -1987,7 +2015,8 @@ func _run_test(delta: float) -> void:
 				_flat_kmh(), car.global_position.x, cp.distance_to(car.global_position), in_street, _bust])
 		if _test_drive <= 0.0 and _test_drive + delta > 0.0:
 			Input.action_release("throttle")
-	var steps := [0.5, 1.0, 9.0, 9.5, 17.0, 17.5, 33.0, 33.5, 34.0, 60.0, 60.5, 63.0, 66.0, 70.0, 74.0, 75.0, 87.0, 87.5]
+	var steps := [0.5, 1.0, 9.0, 9.5, 17.0, 17.5, 33.0, 33.5, 34.0, 60.0, 60.5, 63.0, 66.0, 70.0, 74.0, 75.0, 87.0,
+		88.0, 89.0, 97.0, 105.0, 113.0, 121.0, 129.0, 130.0]
 	if _test_step >= steps.size() or _test_time < float(steps[_test_step]):
 		return
 	var lanes := Vector3(35.0, 1300.0, 35.0)
@@ -2055,7 +2084,38 @@ func _run_test(delta: float) -> void:
 			var cp: Vector3 = (c.node as Node3D).global_position if not c.is_empty() else Vector3.ZERO
 			_log("12 s later over the suburbs: nearest cruiser %.0f m away at %.0f m up, out of sight %.1f s" % [
 				cp.distance_to(car.global_position), cp.y, _unseen])
-		17:
+		17:   # a chase low over the suburbs, then into the thin smog bank past the last towers
+			_clear()
+			_park(Vector3(35.0, 40.0, World.CITY_EDGE_Z + 300.0))   # the suburb patrols come out
+		18:
+			_park(Vector3(35.0, 40.0, World.CITY_EDGE_Z + 30.0))
+			_offend("POLICE_HIT", Economy.FINE_HIT_COP, 2)
+			_log("chase on, hiding low in the smog bank by the suburbs")
+		19, 20:
+			var c := _nearest_chaser(car.global_position)
+			var cp: Vector3 = (c.node as Node3D).global_position if not c.is_empty() else Vector3.ZERO
+			_log("smog bank: nearest cruiser %.0f m away at %.0f m up, seen: %s, out of sight %.1f s, bust %.1f s" % [
+				cp.distance_to(car.global_position), cp.y, not _seer.is_empty(), _unseen, _bust])
+		21:   # hovering over a roof mid-block (a roof stop): they must get up there, not circle the tower
+			_clear()
+			var space := get_world_3d().direct_space_state
+			var spot := Vector3(70.0, 1300.0, 70.0)
+			for i in 40:   # a tower centre with its roof in the Lanes
+				var at := Vector3(70.0 + 70.0 * (i % 8), World.CEILING + 20.0, 70.0 + 70.0 * int(i / 8.0))
+				var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(at,
+					Vector3(at.x, World.SMOG_TOP, at.z), World.LAYER_WORLD, [car.get_rid()]))
+				if not hit.is_empty() and (hit.position as Vector3).y < World.CROWN_BOTTOM - 100.0:
+					spot = (hit.position as Vector3) + Vector3.UP * 4.0
+					break
+			var roof_y := spot.y - 4.0
+			_park(spot)
+			_offend("POLICE_HIT", Economy.FINE_HIT_COP, 2)
+			_log("chase on, hovering over a roof at %.0f m" % roof_y)
+		22, 23:
+			var c := _nearest_chaser(car.global_position)
+			var cp: Vector3 = (c.node as Node3D).global_position if not c.is_empty() else Vector3.ZERO
+			_log("roof: nearest cruiser %.0f m away, bust %.1f s" % [cp.distance_to(car.global_position), _bust])
+		24:
 			_park(lanes)
 			_offend("POLICE_HIT", Economy.FINE_HIT_COP, 3)
 			_log("manhunt, sitting still")
