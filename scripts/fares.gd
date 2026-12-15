@@ -58,6 +58,7 @@ var _test_ride := 3.0                    # seconds "on board" in the test (--tes
 var _only_type := ""                     # --pax=<TYPE>
 var _only_couple := ""                   # --couple=mf|mm|ff
 var _only_sex := ""                      # --pax-sex=m|f (one passenger)
+var _only_model := -1                    # --pax-model=<Models.PEOPLE index> (review renders: one body model)
 var auto_talk := true                    # false: lines only when someone else plays them (acting_demo.gd)
 
 
@@ -71,6 +72,8 @@ func _ready() -> void:
 			_only_couple = a.get_slice("=", 1)
 		if a.begins_with("--pax-sex="):
 			_only_sex = a.get_slice("=", 1)
+		if a.begins_with("--pax-model="):
+			_only_model = int(a.get_slice("=", 1))
 		if a.begins_with("--pax-acting="):   # acting_demo.gd: picks them up, then waits for the demo
 			_only_type = a.get_slice("=", 1).to_upper()
 			_test_ride = INF
@@ -230,6 +233,8 @@ func _make_offer() -> Dictionary:
 			couple = _only_couple
 	var shirt := Color.from_hsv(_rng.randf(), 0.65, 0.85)
 	var look := Passengers.look(_rng, type, couple == "ff" or female)
+	if _only_model >= 0:   # (the model is the look's lowest digit: Models.make_look)
+		look += _only_model - int(Models.look_parts(look).model)
 	Models.shirt_looks[shirt.to_html()] = look
 	var look2 := -1
 	if type == "COUPLE":
@@ -454,9 +459,14 @@ func _stairs_scene(boarding: bool) -> void:
 	else:
 		car.set("passenger2_look", int(fare.look2))   # the couple: both use the stairs
 		car.set("passenger_type", str(fare.type))
-		fare.greeted = false   # the hello waits until they sit down in the cab (Cutscenes.seated)
-		if cutscenes and not cutscenes.is_connected("seated", _greet):
-			cutscenes.connect("seated", _greet)
+		fare.greeted = false   # the hello waits for the cab close-up after the stairs (_cab_scene)
+		var all := Passengers.beats(str(fare.type), "BOARD")
+		_hello = all[_rng.randi() % all.size()] if not all.is_empty() else []
+		for a in OS.get_cmdline_user_args():   # (tests: which boarding line, 1...)
+			if a.begins_with("--hello=") and not all.is_empty():
+				_hello = all[clampi(a.get_slice("=", 1).to_int() - 1, 0, all.size() - 1)]
+		if cutscenes and not cutscenes.is_connected("stepped_on", _greet_outside):
+			cutscenes.connect("stepped_on", _greet_outside)
 	if not cutscenes:
 		if boarding:
 			_board()
@@ -473,6 +483,8 @@ func _stairs_scene(boarding: bool) -> void:
 		side = stop.normal
 	cutscenes.call("play_stairs", boarding, spot, side, fare.shirt, fare.skin,
 		_board if boarding else _complete, _gate)
+	if boarding and auto_talk and talk and not _hello.is_empty():
+		_cab_scene()
 
 
 ## Where the passenger stands at a stop (feet, world): in front of the doorway (wall, roof) or on
@@ -501,16 +513,76 @@ func _board() -> void:
 	car.call("set_passenger", true, fare.shirt, fare.skin)
 	_show_marker(fare.dropoff_info, Color(0.3, 1.0, 0.45), false)
 	state.say(tr("MSG_BOARDED"))
+	if not cutscenes or not bool(cutscenes.call("has_next")):   # no close-up (or skipped)
+		_end_cab_scene()
+
+
+const CAB_CAM := Vector3(-0.12, 0.42, 0.0)       # car body space: just behind the partition, looking back
+const CAB_CAM_TWO := Vector3(0.0, 0.4, -0.12)
+const CAB_LOOK := Vector3(0.28, 0.1, 0.95)      # the passenger's chest
+const CAB_LOOK_TWO := Vector3(0.02, 0.06, 0.92) # the couple: the middle of the bench
+const CAB_BEAT := 0.5                           # s in the close-up before the line, and after it
+const CAB_SILENT := 4.0                         # s of silent gestures after a line said outside
+const CAB_MAX := 30.0
+var _hello: Array = []                          # the boarding line(s) picked for this ride
+var _cab_cam: Camera3D
+var _cab_quiet := 0.0                           # close-up time when the talking was over (0 = not yet)
+
+
+## After the stairs: the passenger close up in the cab while they say their hello (owner, 2026-12-15: the
+## acting should be seen), then the ride goes on. Enter skips it; the line then goes on in the mirror.
+func _cab_scene() -> void:
+	_cab_cam = Camera3D.new()
+	_cab_cam.fov = 68.0 if int(fare.look2) < 0 else 66.0
+	_cab_cam.cull_mask = 0xFFFFF & ~CarFx.LAYER_EXTERIOR & ~CarFx.LAYER_DRIVER
+	(car.call("body") as Node3D).add_child(_cab_cam)
+	_cab_quiet = 0.0
+	talk.in_bar = true
+	cutscenes.call("play_custom", CAB_MAX, _cab_cam, _cab_frame, _end_cab_scene)
+
+
+func _cab_frame(t: float) -> void:
+	var look := CAB_LOOK if int(fare.look2) < 0 else CAB_LOOK_TWO
+	var from := (CAB_CAM if int(fare.look2) < 0 else CAB_CAM_TWO).lerp(look, 0.1 * smoothstep(0.0, 8.0, t))   # a slow push in
+	_cab_cam.transform = Transform3D(Basis.looking_at(look - from), from)
+	if t < CAB_BEAT or t >= CAB_MAX or talk.busy():
+		return
+	if not fare.greeted:
+		_greet()
+	elif bool(Passengers.SAID_OUTSIDE.get(str(_hello[0]), false)) and not fare.get("mimed", false):
+		fare.mimed = true   # said on the stairs: its gestures now that they're seated
+		var p: Node3D = car.call("passenger")
+		var act := p.get_node_or_null("Acting") as PaxActing if p else null
+		if act:
+			act.act_silently(str(_hello[0]), CAB_SILENT)
+			_cab_quiet = t + CAB_SILENT
+	elif _cab_quiet <= 0.0:
+		_cab_quiet = t
+	elif t >= _cab_quiet + CAB_BEAT:
+		cutscenes.call("finish_custom")
+
+
+func _end_cab_scene() -> void:
+	if is_instance_valid(_cab_cam):
+		_cab_cam.queue_free()
+	_cab_cam = null
+	if talk:
+		talk.in_bar = false
 	_greet()
 
 
-## The boarding line(s), once per ride: as the (first) passenger sits down in the cab during the stairs
-## cut-in, or once on board if there was no cut-in.
+## The lines that only make sense outside (Passengers.SAID_OUTSIDE), as they step onto the stairs.
+func _greet_outside() -> void:
+	if not _hello.is_empty() and Passengers.SAID_OUTSIDE.has(str(_hello[0])):
+		_greet()
+
+
+## The boarding line(s), once per ride (picked in _stairs_scene).
 func _greet() -> void:
 	if fare.is_empty() or bool(fare.get("greeted", false)) or not auto_talk:
 		return
 	fare.greeted = true
-	_say_part("BOARD", "board", true)
+	_say_part("BOARD", "board", true, -1.0, _hello)
 
 
 func _complete() -> void:
@@ -618,13 +690,14 @@ func _ptr(key: String) -> String:
 
 
 ## Plays one beat of the passenger's `part` (BOARD, TALK1, ROUGH...) as `what` (RideTalk.kind).
-func _say_part(part: String, what: String, interrupt := false, after := -1.0) -> void:
+func _say_part(part: String, what: String, interrupt := false, after := -1.0, keys: Array = []) -> void:
 	if not talk or fare.is_empty():
 		return
 	var all := Passengers.beats(str(fare.type), part)
 	if all.is_empty():
 		return
-	var keys: Array = all[_rng.randi() % all.size()]
+	if keys.is_empty():
+		keys = all[_rng.randi() % all.size()]
 	talk.play(Passengers.lines(keys, bool(fare.female), Models.is_female(Career.look), _couple(),
 		bool(fare.get("partner_same", false))), what, interrupt, after)
 

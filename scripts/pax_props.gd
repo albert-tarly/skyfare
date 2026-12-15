@@ -23,13 +23,19 @@ const BRIEFCASE_LONG := 0.44    # m, its long side (the model: 14.23 units along
 const BRIEFCASE_TOP := 0.38     # m to the top of its handle at that size (upright)
 const BRIEFCASE_BODY := 0.32    # m, the case without the handle
 const BRIEFCASE_THICK := 0.125  # m
+const HANDBAG_LONG := 0.15      # m, the VIP woman's handbag's long side (SwingBag; owner: half of 0.3)
+const CLUTCH_SIZE := Vector3(0.27, 0.035, 0.15)   # m: the man's slim clutch, across, thick, deep
 const CUP := "res://assets/models/props/coffee_cup.glb"   # Poly by Google, CC-BY (LICENSES.md)
 const CUP_H := 0.14             # m, a takeaway cup with its lid (the model: 0.962 units tall)
 const CUP_R := 0.045            # m, its radius
 
 
-## A prop by its PaxActing.BENCH kind (the one carried up the stairs and put on the bench).
-static func make(kind: String) -> Node3D:
+const BAG_PLAIN := Color(0.3, 0.3, 0.34)   # the VIP's leather when the look doesn't say (black)
+
+
+## A prop by its PaxActing.BENCH kind (the one carried up the stairs and put on the bench); `leather` = the
+## colour of the VIP's bags.
+static func make(kind: String, leather := BAG_PLAIN) -> Node3D:
 	match kind:
 		"toolbox":
 			return toolbox()
@@ -37,6 +43,10 @@ static func make(kind: String) -> Node3D:
 			return briefcase()
 		"bag":
 			return sports_bag()
+		"handbag":   # the VIP's (carried by the cut-ins, not put on the bench)
+			return SwingBag.new(HANDBAG_LONG, leather)
+		"clutch":
+			return lap_clutch(leather)
 	return null
 
 
@@ -68,6 +78,152 @@ static func briefcase() -> Node3D:
 	box.position = Vector3(0.0075 * k, 0.2675 * k, 0.0)
 	holder.add_child(box)
 	return holder
+
+
+## The man VIP's slim clutch: a flat leather case with a gold clasp, lying flat, origin on its bottom middle.
+static func lap_clutch(leather := BAG_PLAIN) -> Node3D:
+	var root := Node3D.new()
+	var c := CLUTCH_SIZE
+	_box(root, c, Vector3(0.0, c.y * 0.5, 0.0), _mat(leather, 0.45))
+	_box(root, Vector3(c.x * 1.002, 0.006, c.z * 0.45), Vector3(0.0, c.y + 0.001, -c.z * 0.22), _mat(leather.darkened(0.18), 0.4))
+	_box(root, Vector3(0.03, 0.012, 0.012), Vector3(0.0, c.y + 0.004, -c.z * 0.44), _mat(Color(0.85, 0.68, 0.3), 0.25, 1.0))
+	return root
+
+
+const GLOVE_THICK := 0.0035   # m (model units): how far the glove stands off the skin
+const GLOVE_HAND := 0.35      # a vertex is gloved when its weights on the hand bones add up to this
+static var _gloves := {}      # source mesh -> glove ArrayMesh (built once per body model)
+
+
+## The leather colour of a VIP's bag (Models.person sets it from the look).
+static func bag_color(person: Node3D) -> Color:
+	return person.get_meta("bag", BAG_PLAIN)
+
+
+## Gloves on a Models.person: the hands' own skin (every "Skin" triangle weighted to the wrists and fingers),
+## pushed out a few millimetres and skinned to the same bones, so they bend with every finger and follow the
+## hand scale and arm IK. Added beside each body mesh under the skeleton.
+static func wear_gloves(person: Node3D, color: Color) -> void:
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = color
+	mat.roughness = 0.35 if color.v < 0.5 else 0.6
+	for mi: MeshInstance3D in person.find_children("*", "MeshInstance3D", true, false):
+		if not mi.skin or not mi.mesh or mi.name.ends_with("_Gloves"):
+			continue
+		var key := mi.mesh.get_instance_id()
+		if not _gloves.has(key):
+			_gloves[key] = _glove_mesh(mi)
+		var gm: ArrayMesh = _gloves[key]
+		if not gm:
+			continue
+		var g := MeshInstance3D.new()
+		g.name = mi.name + "_Gloves"
+		g.mesh = gm
+		g.skin = mi.skin
+		g.layers = mi.layers
+		g.material_override = mat
+		g.transform = mi.transform
+		mi.get_parent().add_child(g)
+		g.skeleton = g.get_path_to(mi.get_node(mi.skeleton)) if not mi.skeleton.is_empty() else NodePath("..")
+
+
+static func _glove_mesh(mi: MeshInstance3D) -> ArrayMesh:
+	var hand_bind := {}
+	for bi in mi.skin.get_bind_count():
+		var nm := str(mi.skin.get_bind_name(bi))
+		if nm == "":
+			var sk := mi.get_node_or_null(mi.skeleton) as Skeleton3D
+			if sk and mi.skin.get_bind_bone(bi) >= 0:
+				nm = sk.get_bone_name(mi.skin.get_bind_bone(bi))
+		for part in ["Wrist", "Thumb", "Index", "Middle", "Ring", "Pinky"]:
+			if nm.begins_with(part):
+				hand_bind[bi] = true
+	if hand_bind.is_empty():
+		return null
+	var out := ArrayMesh.new()
+	for si in mi.mesh.get_surface_count():
+		var m := mi.mesh.surface_get_material(si)
+		if not m or not str(m.resource_name).to_lower().contains("skin"):
+			continue
+		var arr := mi.mesh.surface_get_arrays(si)
+		var v: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+		var nrm: PackedVector3Array = arr[Mesh.ARRAY_NORMAL]
+		var bo: PackedInt32Array = arr[Mesh.ARRAY_BONES]
+		var we: PackedFloat32Array = arr[Mesh.ARRAY_WEIGHTS]
+		var idx: PackedInt32Array = arr[Mesh.ARRAY_INDEX] if arr[Mesh.ARRAY_INDEX] != null else PackedInt32Array()
+		if idx.is_empty():
+			idx.resize(v.size())
+			for i in v.size():
+				idx[i] = i
+		var per := bo.size() / maxi(v.size(), 1)
+		var gloved := PackedByteArray()
+		gloved.resize(v.size())
+		for i in v.size():
+			var w := 0.0
+			for j in per:
+				if hand_bind.has(bo[i * per + j]):
+					w += we[i * per + j]
+			gloved[i] = 1 if w >= GLOVE_HAND else 0
+		# one push direction per spot (flat-shaded faces split vertices; pushing each along its own face
+		# normal opened cracks between the faces)
+		var smooth := {}
+		for i in v.size():
+			if gloved[i] and not nrm.is_empty():
+				var k := v[i].snapped(Vector3.ONE * 0.0001)
+				smooth[k] = (smooth.get(k, Vector3.ZERO) as Vector3) + nrm[i]
+		var remap := {}
+		var nv := PackedVector3Array()
+		var nn := PackedVector3Array()
+		var nb := PackedInt32Array()
+		var nw := PackedFloat32Array()
+		var ni := PackedInt32Array()
+		for t in range(0, idx.size(), 3):
+			if not (gloved[idx[t]] and gloved[idx[t + 1]] and gloved[idx[t + 2]]):
+				continue
+			for k in 3:
+				var i := idx[t + k]
+				if not remap.has(i):
+					remap[i] = nv.size()
+					var n: Vector3 = nrm[i] if not nrm.is_empty() else Vector3.ZERO
+					var push: Vector3 = (smooth.get(v[i].snapped(Vector3.ONE * 0.0001), n) as Vector3).normalized()
+					nv.append(v[i] + push * GLOVE_THICK)
+					nn.append(n)
+					for j in per:
+						nb.append(bo[i * per + j])
+						nw.append(we[i * per + j])
+				ni.append(remap[i])
+		if ni.is_empty():
+			continue
+		var a := []
+		a.resize(Mesh.ARRAY_MAX)
+		a[Mesh.ARRAY_VERTEX] = nv
+		a[Mesh.ARRAY_NORMAL] = nn
+		a[Mesh.ARRAY_BONES] = nb
+		a[Mesh.ARRAY_WEIGHTS] = nw
+		a[Mesh.ARRAY_INDEX] = ni
+		out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a, [], {}, Mesh.ARRAY_FLAG_USE_8_BONE_WEIGHTS if per == 8 else 0)
+	return out if out.get_surface_count() > 0 else null
+
+
+## A phone like the stairs one (Models.give_phone): dark case, lit screen on its +z face, long side y; origin
+## in its middle. Real size.
+static func phone() -> Node3D:
+	var root := Node3D.new()
+	root.name = "Phone"
+	_box(root, Vector3(0.075, 0.15, 0.012), Vector3.ZERO, _mat(Color(0.06, 0.06, 0.08), 0.3))
+	var screen := MeshInstance3D.new()
+	var sm := QuadMesh.new()
+	sm.size = Vector2(0.065, 0.135)
+	var lit := StandardMaterial3D.new()
+	lit.albedo_color = Color(0.55, 0.85, 1.0)
+	lit.emission_enabled = true
+	lit.emission = Color(0.55, 0.85, 1.0)
+	lit.emission_energy_multiplier = 5.0
+	sm.material = lit
+	screen.mesh = sm
+	screen.position.z = 0.0065
+	root.add_child(screen)
+	return root
 
 
 ## A takeaway coffee cup with its lid at real size: origin in the middle of its bottom.

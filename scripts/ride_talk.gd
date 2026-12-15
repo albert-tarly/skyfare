@@ -28,6 +28,7 @@ var _player: AudioStreamPlayer
 static var now: Dictionary = {}
 static var now_t := 0.0
 static var now_len := 0.0
+var in_bar := false                     # the cab close-up: subtitles in the lower black bar, off the passenger
 var _panel: PanelContainer
 var _text: Label
 
@@ -166,4 +167,6 @@ func _process(delta: float) -> void:
 		var bottom := vs.y * 0.7 - 20.0 if mirror and int(mirror.get("mode")) == 1 else vs.y - 150.0
 		if cutscenes and cutscenes.has_method("subtitle_floor"):
 			bottom = minf(bottom, float(cutscenes.call("subtitle_floor")))
+		if in_bar:
+			bottom = vs.y - maxf(4.0, (vs.y * 0.1 - _panel.size.y) / 2.0)
 		_panel.position = Vector2((vs.x - _panel.size.x) / 2.0, bottom - _panel.size.y)

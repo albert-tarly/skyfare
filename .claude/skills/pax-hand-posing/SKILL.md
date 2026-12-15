@@ -94,6 +94,11 @@ Learned the hard way on the Worker (Dec 2026, ~2 days of owner rounds). Read thi
 - **Read bones after the IK.** In `pose()` (physics) `get_bone_global_pose` is the pose BEFORE the
   modifiers: the arm still hanging. Measure in the `skeleton_updated` callback (`_place_cup`) or use the
   BoneAttachments (`_arm_at`), one frame late but post-IK.
+- **Slider poses: don't fade the turns in over a moving IK hand** (the VIP's mask, Dec 2026). Half of a big
+  turn on a hand halfway there is a pose nobody chose (arm out to the side, palm flipping). Bake the end pose
+  as local joint rotations (print them after JointTurns, flutter off, per body), keep the IK at rest and move
+  joint by joint (`JointTurns.pose` / `pose_w`, `MASK_POSE_F/M`). A wrist roll near half a turn needs its
+  direction chosen (`_roll_to`: palm down -> thumb up and out -> palm to the face); slerp picks the wrong one.
 - Small strand/hair moves: only where the fingertips actually touch (`PaxProps.comb`), not a blend.
 - Cut-ins: no gap between two IK holds. Riding up, the rail grip ran past the rail's end into the air,
   then the arm let go before reaching for the door: grips are clamped to the rail (`_rail_clamp`) and
@@ -141,6 +146,11 @@ Learned the hard way on the Worker (Dec 2026, ~2 days of owner rounds). Read thi
 - **Planted feet**: after turning the thighs, each shin leans back under its knee and turns back
   (`SHIN_LEAN` x the thigh turn about z, then minus it about up) so the foot lands within ~2 cm of its rest
   spot (measured). Turning a near-upright shin about the vertical only swings the toes out.
+- **A pat is the HAND only, never the arm** (owner, said twice: the Shady's bag pat, then the Elder's knees).
+  Forearm and wrist stay still, the fingers lift and drop at the wrist. Don't animate the anchor's height: the
+  Elder's first `kneepat` did (`spot.y += ...` in `_place_hand`) and the whole arm pumped. Model: the Shady's
+  `"pat"` in `_aim_dirs` (`PAT_TIP`). The hand must land ON the surface: the Elder's sank into the knees, so
+  check the lowest point of the pat from the low side camera, on both bodies.
 - **Wrist-only gestures** (a pat, a tap): keep the wrist target still and move the hand through `_aim_dirs`
   (tip [fingers, palm] about the side axis, `PAT_TIP`). Bouncing the wrist target moves the whole elbow.
 - **Reaching across the body** (`brace`): the hand path swings out in front of the belly while far from its
@@ -157,6 +167,76 @@ Learned the hard way on the Worker (Dec 2026, ~2 days of owner rounds). Read thi
   pose were NOT fixed by moving arm weights to the chest or by refitting underarm points with the body only
   (both reverted / no visible effect); they show where the sleeve folds at the bent elbow. Compare with the
   original code (git show HEAD:...) on the same still before blaming a new change.
+
+## Bags on the lap and in the hand (the VIP, Dec 2026, ~5 rounds)
+
+- **Measure the cloth, don't eyeball it.** A dark bag under crossed hands is hard to judge in a still: I lifted
+  it 10 cm "out of the skirt" and the owner saw it float. The real gap came from skinning the body by hand
+  (`MeshInstance3D.bake_mesh_from_current_skeleton_pose()` returns null on these models): per vertex
+  sum(weight * bone_global_pose * skin bind_pose * v), into the lap frame, highest non-"Skin" surface within the
+  prop's footprint. Result per body in `PaxActing.LAP_LIFT` (F_Formal skirt +2.3 cm, F_Suit -1.5 cm; M_Suit sits
+  3 cm high but the owner approved it as is).
+- **To see where a prop is**, tint it a flat unshaded colour for one still (temporary material_override).
+- **Force the body model** in review renders: `--pax-model=<PEOPLE index>` (fares.gd), `acting_stills.ps1 -ModelM 2 -ModelF 7`;
+  otherwise a type with two models per sex shows whichever the dice picked.
+- **Anything computed from `bones` meta (lap_spot) is empty until Models.pose runs**: in the stairs cut-in
+  that is only from the stairs on. A degenerate parent transform made the carried bag vanish until then; lap_spot
+  now falls back to a plain frame.
+- **Lying bag (SwingBag)**: bottom towards the knees, the handle folded forward over its top (owner); the
+  handle is a hinge pendulum (gravity minus the hinge's acceleration, damped, limited to 2.2..2.9 rad so a bump
+  lifts it but it always falls forward). Carried in the crook of the arm: a spherical pendulum from a point on the
+  forearm, handle taut. The owner liked the swing on the walk.
+- **A clutch in the hand**: held by its top edge, long side level front to back; **glued** to the wrist (its spot
+  in the wrist frame taken once the hold is fully on, a few frames in), not placed by world-up each frame: that
+  shook against the fingers (owner: "no need for it to shake").
+- **Close review camera** for carries: `--cut-cam-close` (cutscenes.gd) follows the passenger on the carrying
+  hand's side; it ends up inside the car body once they sit (review only).
+
+- **A raise goes straight up** (the mask): the owner rejected a hand that swung out to the side or turned over on
+  its way. Check the frames between rest and end pose, not only the end pose, on both bodies: the male wrist
+  turned the unnatural way while the female one only swung out.
+- **Hands and what they rest on need different SHADES, not different colours.** Gloves exactly like the bag
+  blurred into one shape on the lap in the dim cab; banning same-colour pairs was too much (owner: "don't do
+  that"). Same colour is allowed, the bag clearly lighter (`Models.GLOVES` / `BAGS`, `vip_leather`). Judge
+  it in a zoomed cab frame: the neutral photo light of `tools/render_outfits.gd` looks far clearer than the game.
+- **Worn things belong to the look, not to the seat.** The gloves were put on in PaxActing, so they were missing
+  while waiting and on the stairs. Put wearables on in `Models.person` (by `style`), and pass colours to
+  props through the person's meta (`bag`), so every scene shows the same person.
+- **Acting nobody sees is wasted**: boarding lines play in the cab close-up (Fares `_cab_scene`), so check a
+  BOARD gesture there too (`--test-fare --pax=<TYPE> --hello=<n>`): knees and hands in frame, subtitle off them.
+
+## Fine details: model them separately (owner, Dec 2026)
+
+- Complex, thin details (a thumb-index pinch, a grip, a ring) are checked in their own scene first, not in
+  cab stills: at cab size the fingers are unreadable and each round costs minutes. `tools/render_pinch.gd`
+  poses one hand of a body (no PaxActing) per variant, photographs it from several sides and prints a
+  measured number (tip gap) -> export/acting/pinch.html. Tune there, then copy the numbers into PaxActing
+  and only then render cab stills or frames.
+- **Sliders beat photo rounds** (owner: "I really like the slider tool"): `tools/render_pinch.gd -- --pinch-tune` opens a
+  live window: the hand at full size with red nails painted on the skin (triangles weighted to the last bone,
+  nail side found by flexing the finger once), a slider per bend (index knuckle / all joints, other fingers,
+  thumb middle / tip joint, three thumb-base turns, thumb roll, camera), the measured tip gap (also x0.77 for
+  the cab) and the thumb's angle off the hand (38 deg at rest). "Copy values" -> a `pinch key=value ...` line
+  the owner pastes back; PaxActing `PINCH` holds it. For a new fine detail, give the owner sliders like these
+  early instead of guessing through stills. `-- --pinch-tune --pinch-shot` saves a screenshot to check the tool.
+- **Joint sliders on the real seated pose** (owner asked, Dec 2026): `powershell -NoProfile -File tools/acting_joints.ps1
+  -Type VIP -Idle glove [-At 0.5]` = the cab, the idle frozen at a moment (slider), per arm joint (shoulder blade,
+  upper arm, forearm, hand; both sides) raise / swing / turn / twist in degrees ON TOP of the game's pose
+  (`JointTurns`, a modifier after the IK and HandAim), camera presets + orbit, Copy -> `L UpperArm raise = 20`
+  lines. Reopen with values: `--joints=L UpperArm raise=20;R Wrist twist=-10`. To bake a picked set, apply the
+  same JointTurns values in the game for that stance (weighted in/out) rather than re-deriving anchors.
+- Measuring in a separate scene: Models' modifiers (HandScale 0.77) run after the pose, and
+  `get_bone_global_pose` doesn't include them: switch them off there (the scale is even, shapes don't change),
+  or the measured tips sit a quarter of a hand past the drawn ones.
+- The owner's pinch: thumb forward-ish (a thumb square to the hand looked tense), nail three-quarters in,
+  index straighter at the knuckle; set from the REST pose per bone (`_pinch_pose`), blended in by `_pinch_w`.
+- Rig: Finger*4 is the LAST JOINT, not the fingertip (tip = one more segment on); there is no Thumb4 (tip =
+  Thumb3 + 0.8 x the Thumb2->Thumb3 segment). Aiming at Index4 put the pinch on the middle of the finger.
+- The left index bent about local x (the curl axis) swings sideways, not down: extra index bend for a pinch
+  needs its own axis, found in the isolated scene.
+- Picking a glove fingertip (the VIP): the picking hand hovers over the other hand, back of the hand to the
+  front, tipped up 50 degrees from hanging; elbow down by the side and a little back (out to the side lifted it
+  to shoulder height); the wrist target = measured fingertip minus the hand's own measured pinch offset.
 
 ## Where the numbers live (pax_acting.gd)
 

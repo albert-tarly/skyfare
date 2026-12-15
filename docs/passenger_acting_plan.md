@@ -129,6 +129,12 @@ window looking down; turns round to look out of the rear window.
 **Idle:** hands crossed on the bag/lap, chin up; slow look out of the window (only above the smog; in the smog
 they look straight ahead, displeased); inspects a fingertip after touching the door (dust); adjusts a glove/ring.
 
+Progress (Dec 2026): gloves on both bodies (black men, ivory women; the ring was dropped). Phone idle approved.
+Glove idle approved in stills and frames: the top hand held up, the other picks each glove fingertip in turn
+(index to pinky). Pinch shape from the slider tool (`PINCH`, tools/render_pinch.gd `--pinch-tune`), arm pose
+from the joint slider window (`GLOVE_JOINTS`, tools/acting_joints.ps1), male picking hand 6 cm further to his
+left (`GLOVE_MALE_LEFT`). Next: line gestures, ROUGH, then the full acting render.
+
 | Line | Acting |
 |---|---|
 | BOARD_1 "I've just had my spine aligned" | lowers into the seat slowly, hand on the lower back |
@@ -364,8 +370,8 @@ CC-BY picks need their authors in the game's credits (LICENSES.md).
 | Demo flag + video tooling | built: `--pax-acting=<TYPE>` (scripts/acting_demo.gd), `tools/render_acting.ps1 -Type WORKER` -> export/acting/<type>_<lang>.mp4 |
 | Worker | approved 2026-12-13 (owner): toolbox on the bench with the hand on the lid, other hand on the knee (both bodies, longer upper arms), idles incl. the reworked neck rub (up past the ear, back the same way), boarding/alighting fixes (deeper sit, turn with the door, face 15 deg in getting out, hand on the rail top then to the door); lessons in .claude/skills/pax-hand-posing |
 | Exec | approved 2026-12-14 (owner): briefcase on the bench (left hand), coffee cup in the right (sip centred on the mouth), seat 12 cm towards the right door (Car.SEAT_SHIFT), watch check, phone call (half-circle reach to the earpiece, approved frame by frame), line gestures (point, stop palm, chop, offer, jab, cup kept away on bumps); boarding: case + cup in hand (gripped as in the cab), no handrail, powered door, case onto the seat; BAD/GOOD reactions not rendered (drop-off cut-in has no mirror) |
-| VIP | - |
-| Elder | - |
+| VIP | in progress: base pose + bags approved 2026-12-14 (owner): men suit only; him a slim clutch (held by its top edge, glued to the hand on the stairs, on the lap seated), her the handbag at half size (15 cm, SwingBag: carried in the crook of the arm swinging, on the lap bottom towards the knees with the handle folded forward and jumping on bumps, resting on the skirt: LAP_LIFT measured per body); hands crossed on the bag, chin up. Idles, line gestures, ROUGH built; full videos sent, waiting for the owner's check; outfits (VIP and Exec, export/outfits.html) too. Colourful suits and dresses, gloves from the pickup on, bag and gloves picked separately, same colour allowed, shoes in the gloves' colour (2026-12-15; Exec = sober suits) |
+| Elder | only BOARD_1 so far: leans forward, pats both knees (cab close-up after boarding). To fix when doing the Elder (owner, 2026-12-15): the pat must move only the hands, not the arms (`kneepat`), and the hands sink into the knees |
 | Android | - |
 | Tourist | - |
 | Shady | approved 2026-12-14: bag on the bench (forearm along it), hand in the pocket, idles rear look (body + hips + knees turn, feet planted, hand braced on the bag) / mirror / wrist-only pat / window, line gestures (lean-in on the bonus, jab down, arm over the bag), bag carried lengthwise. Open: slivers under the woman's arms (sleeve fold at the elbow) |

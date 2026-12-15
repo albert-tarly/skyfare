@@ -9,9 +9,9 @@ class_name Passengers
 ## Model looks (Models.PEOPLE): 0 M_Casual_2, 1 M_Casual_Hoodie, 2 M_Suit, 3 M_Beach, 4 M_Punk, 5 M_Worker,
 ## 6 F_Casual, 7 F_Formal, 8 F_Suit, 9 F_Punk, 10 F_Worker. Weight = share of offers (see pick()).
 const TYPES := {
-	"EXEC": {"m": [2], "f": [8], "weight": 12.0},
+	"EXEC": {"m": [2], "f": [8], "weight": 12.0, "style": Models.STYLE_EXEC},
 	"TOURIST": {"m": [0, 3], "f": [6], "weight": 11.0},
-	"VIP": {"m": [1, 2], "f": [7, 8], "weight": 0.0},     # only rides that start or end in the Crown (pick())
+	"VIP": {"m": [2], "f": [7, 8], "weight": 0.0, "style": Models.STYLE_VIP},        # only rides that start or end in the Crown (pick()); him in the suit only (owner)
 	"PARTIER": {"m": [1, 4], "f": [7, 9], "weight": 0.0}, # only at night (pick())
 	"SHADY": {"m": [1], "f": [6], "weight": 7.0, "style": Models.STYLE_HOOD},   # hoodie models, hood up, shades
 	"COUPLE": {"m": [0, 1, 4], "f": [6, 7, 9], "weight": 7.0},   # two of these (couple_kind)
@@ -26,6 +26,11 @@ const VIP_WEIGHT := 40.0          # a Crown ride: mostly Crown residents
 const PARTIER_WEIGHT := 14.0      # at night
 const NIGHT_FROM := 21.0          # hours: the partiers' night
 const NIGHT_TO := 5.0
+## Boarding lines said on the stairs, outside, because they make no sense once seated (owner, 2026-12-15); all
+## the others play in the cab close-up that follows (Fares._cab_scene). True = the line's seated gestures
+## still play in the close-up, silently (the VIP feels the seat and looks at their fingertips).
+const SAID_OUTSIDE := {"PAX_VIP_BOARD_2": true}   # (the only one: owner)
+
 const PARTS := ["BOARD", "TALK1", "TALK2", "ROUGH", "GOOD", "BAD"]
 
 static var _cache := {}

@@ -289,7 +289,7 @@ func _ready() -> void:
 		if a.begins_with("--pax-acting="):
 			_state.rules["police"] = false   # (a patrol spotting the Shady stopped the car and covered the cab)
 			var acting := ActingDemo.new()
-			acting.refs = {"car": car, "fares": fares, "talk": talk, "cutscenes": cutscenes, "cam": cam}
+			acting.refs = {"car": car, "fares": fares, "talk": talk, "cutscenes": cutscenes, "cam": cam, "needs": needs}
 			add_child(acting)
 
 	var car_audio: CarAudio = car.get("audio")

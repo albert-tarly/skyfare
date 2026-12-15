@@ -65,6 +65,8 @@ const OUTFIT_STRIDE := 100000
 ## up (Hoodie), dark sunglasses (PaxProps). 0 = as the model comes (every saved look).
 const STYLE_STRIDE := 1 << 32
 const STYLE_HOOD := 1
+const STYLE_EXEC := 2   # sober suits only (EXEC_SUITS)
+const STYLE_VIP := 3    # bright suits and dresses (VIP_SUITS/VIP_DRESSES), gloves and a bag (GLOVES, BAGS)
 const _HOODIES := ["242424", "2b2b2e", "1f2a44", "2d3a2d", "3a2230", "33302c"]
 
 
@@ -103,6 +105,38 @@ const _SHORTS := ["7d2734", "2a5aa0", "c0632a", "1f8a8a", "c9a82a", "3f7f3a", "b
 const _PUNK_TEES := ["b4b4b4", "8a1f24", "242424", "6e6e6e", "b08a2a", "4d3766"]
 const _PUNK_TOPS := ["681d65", "8a1f24", "1f6b6b", "2a5aa0", "3f7f3a", "b04a7a", "242424"]
 const _F_PANTS := ["9e6238", "333f47", "5b7088", "242424", "8a7d5a", "4b5232", "5a1e2a", "a89a80"]
+## The Exec's sober suits and quiet ties; the VIP's colourful clothes (owner, 2026-12-15: so the two are
+## told apart at a glance). VIP rows: [suit or dress, tie, leathers that go with it].
+const EXEC_SUITS := ["1c1c1e", "313235", "585a5d", "151e34", "38281d", "41141a"]
+const EXEC_TIES := ["494f5a", "1c2440", "5a1e2a"]
+const VIP_SUITS := [["f0eee8", "8a1f24", ["black", "brown", "red"]], ["e6d7b4", "6a2e55", ["brown", "black", "red"]],
+	["d98aa6", "5a1e3a", ["white", "black"]], ["dcb542", "3a3a3a", ["black", "brown", "white"]],
+	["5fa03c", "d8b84a", ["brown", "white", "black"]], ["9fd0b8", "1f6b6b", ["brown", "black"]],
+	["7fb2dc", "24406e", ["white", "brown"]], ["b39ad6", "5a2a7a", ["white", "black"]],
+	["e0785c", "1f4a5a", ["white", "brown"]]]
+const VIP_DRESSES := VIP_SUITS + [["a81e38", "", ["white", "black"]], ["1f8a5a", "", ["black", "white", "brown"]],
+	["c99a2e", "", ["black", "brown", "red"]]]
+## Leather colours of the VIP's gloves and of the handbag / clutch, picked apart from each other (the
+## same colour may come up: owner); the bags' shades are lighter, so hands lying on one still stand out. The shoes
+## take the gloves' colour.
+const GLOVES := {"black": Color(0.05, 0.05, 0.06), "brown": Color(0.22, 0.12, 0.06), "white": Color(0.93, 0.9, 0.84),
+	"red": Color(0.4, 0.04, 0.07)}
+const BAGS := {"black": Color(0.3, 0.3, 0.34), "brown": Color(0.55, 0.34, 0.17), "white": Color(0.72, 0.62, 0.48),
+	"red": Color(0.75, 0.1, 0.12)}
+
+
+## The VIP_SUITS / VIP_DRESSES row of outfit seed `outfit` on model `file`.
+static func vip_outfit(file: String, outfit: int) -> Array:
+	var rows: Array = VIP_DRESSES if file == "F_Formal" else VIP_SUITS
+	return rows[hash([outfit, 0]) % rows.size()]
+
+
+## [GLOVES name, BAGS name] of a VIP look.
+static func vip_leather(file: String, outfit: int) -> Array:
+	var fits: Array = vip_outfit(file, outfit)[2]
+	return [fits[hash([outfit, 7]) % fits.size()], fits[hash([outfit, 11]) % fits.size()]]
+
+
 ## Per model: which clothes get a colour. [material, mesh filter ("" = every mesh, "Body" = meshes whose
 ## name has it, "-Feet" = all but those), palette]. Left alone: workers (hi-vis uniform), shoes, the white
 ## shirts under suits, leather jackets, jewellery. A material shared with shoes or hair is filtered by mesh.
@@ -120,9 +154,11 @@ const OUTFIT_SLOTS := {
 
 
 ## The colour outfit seed `outfit` gives material `mat` on mesh `mesh` of model `file`; clear = keep it.
-static func _outfit_tint(file: String, outfit: int, mesh: String, mat: String) -> Color:
+static func _outfit_tint(file: String, outfit: int, mesh: String, mat: String, style := 0) -> Color:
 	if outfit <= 0:
 		return Color(0, 0, 0, 0)
+	if style == STYLE_VIP and mesh.contains("Feet"):   # shoes like the gloves (the skin on that mesh is done by _tint)
+		return GLOVES[vip_leather(file, outfit)[0]]
 	var slots: Array = OUTFIT_SLOTS.get(file, [])
 	for i in slots.size():
 		var slot: Array = slots[i]
@@ -133,8 +169,17 @@ static func _outfit_tint(file: String, outfit: int, mesh: String, mat: String) -
 			continue
 		if f != "" and not f.begins_with("-") and not mesh.contains(f):
 			continue
-		return _slot_color(outfit, i, slot[2])
+		return _piece_color(file, style, outfit, i, slot[2])
 	return Color(0, 0, 0, 0)
+
+
+## Slot `i`'s colour with the Exec's and the VIP's own palettes.
+static func _piece_color(file: String, style: int, outfit: int, i: int, pal: Array) -> Color:
+	if style == STYLE_VIP:
+		return Color(str(vip_outfit(file, outfit)[i]))
+	if style == STYLE_EXEC:
+		pal = EXEC_SUITS if i == 0 else EXEC_TIES
+	return _slot_color(outfit, i, pal)
 
 
 static func _slot_color(outfit: int, i: int, pal: Array) -> Color:
@@ -149,7 +194,7 @@ static func outfit_colors(look: int) -> Array:
 		return out
 	var slots: Array = OUTFIT_SLOTS.get(person_file(look), [])
 	for i in slots.size():
-		out.append(_slot_color(outfit, i, slots[i][2]))
+		out.append(_piece_color(person_file(look), int(look_parts(look).style), outfit, i, slots[i][2]))
 	return out
 
 
@@ -159,7 +204,7 @@ static func outfit_colors(look: int) -> Array:
 const HAIR_MATS := {"M_Punk": {"Red": 1.0, "Red_Dark": 0.7}, "F_Formal": {"Red": 1.0}, "F_Punk": {"Pink": 1.0}}
 
 
-static func _tint(model: Node3D, skin: int, hair: int, file := "", outfit := 0) -> void:
+static func _tint(model: Node3D, skin: int, hair: int, file := "", outfit := 0, style := 0) -> void:
 	if skin == 0 and hair == 0 and outfit == 0:
 		return
 	for mi: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
@@ -178,7 +223,7 @@ static func _tint(model: Node3D, skin: int, hair: int, file := "", outfit := 0) 
 				tint = HAIRS[hair] * float(HAIR_MATS.get(file, {}).get(nm, 1.0))
 				tint.a = 1.0
 			else:
-				tint = _outfit_tint(file, outfit, mi.name, nm)
+				tint = _outfit_tint(file, outfit, mi.name, nm, style)
 			if tint.a == 0.0:
 				continue
 			var key := "%s|%s" % [nm, tint.to_html()]
@@ -471,7 +516,7 @@ static func person(pick: int, anim := "Idle") -> Node3D:
 	var parts := look_parts(pick)
 	var model: Node3D = _scene(PEOPLE[int(parts.model)]).instantiate()
 	_long_arms(model)
-	_tint(model, int(parts.skin), int(parts.hair), person_file(pick), int(parts.outfit))
+	_tint(model, int(parts.skin), int(parts.hair), person_file(pick), int(parts.outfit), int(parts.style))
 	var holder := Node3D.new()
 	holder.name = "Person"
 	holder.set_meta("model", int(parts.model))   # PEOPLE index (per-body fixes, e.g. PaxActing's knee hand)
@@ -488,6 +533,10 @@ static func person(pick: int, anim := "Idle") -> Node3D:
 	if int(parts.style) == STYLE_HOOD:
 		Hoodie.wear(holder, Color(str(_HOODIES[posmod(int(parts.outfit), _HOODIES.size())])))
 		PaxProps.wear_sunglasses(holder)
+	if int(parts.style) == STYLE_VIP:   # gloves on everywhere: waiting, on the stairs, in the cab
+		var leather := vip_leather(person_file(pick), int(parts.outfit))
+		holder.set_meta("bag", BAGS[leather[1]])
+		PaxProps.wear_gloves(holder, GLOVES[leather[0]])
 	var ap := model.find_child("AnimationPlayer", true, false) as AnimationPlayer
 	if ap and anim != "":
 		ap.get_animation("Idle").loop_mode = Animation.LOOP_LINEAR
