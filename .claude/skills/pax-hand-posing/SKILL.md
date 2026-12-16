@@ -1,6 +1,6 @@
 ---
 name: pax-hand-posing
-description: Posing a seated passenger's or the driver's hands, arms and fingers in Skyfare (hand on a knee/thigh, on a prop like the toolbox lid, gestures, thumbs up, elbow placement), reshaping a body or its posture (the Old-Timers' stoop, stick and walk), fixing a passenger who pokes through the taxi getting in or out, or tuning PaxActing anchors, wrist turns and finger curls from owner feedback. Use before touching pax_acting.gd hand code or rendering acting stills.
+description: Posing a seated passenger's or the driver's hands, arms and fingers in Skyfare (hand on a knee/thigh, on a prop like the toolbox lid, gestures, thumbs up, elbow placement), reshaping a body or its posture (the Old-Timers' stoop, stick and walk), posing the driver in their room (grips on food, sitting on the bed), fixing a passenger who pokes through the taxi getting in or out, or tuning PaxActing anchors, wrist turns and finger curls from owner feedback. Use before touching pax_acting.gd or home_body.gd hand code or rendering acting stills.
 ---
 
 # Posing passenger hands (Skyfare)
@@ -283,6 +283,24 @@ Learned the hard way on the Worker (Dec 2026, ~2 days of owner rounds). Read thi
 - **Turns past 180 degrees:** `lerp_angle` takes the shorter way. A facing tuned a bit past straight out flipped the
   boarding turn to go round by the rear; `_turn_out` in cutscenes.gd always goes by the taxi's front.
 - Overlaps can be measured headless by skinning vertices by hand (mesh baking fails there): no render needed.
+
+## The driver in the room: standing, reaching, sitting (Dec 2026, scripts/home_body.gd)
+
+- **Work poses out from the body, don't tune them per model.** `bend_for` finds the bend with which the hand reaches,
+  `fit` closes each finger until it touches the thing (`FoodShape` = its outline), `_tired_fit` searches bend and nod
+  until the elbow lands on the knee AND the chin on the fist. All 11 bodies then come out right at once.
+- **Finger poses must be absolute while an animation plays** (`HandAim.curls` as [rotation, weight]): the Walk
+  animation's own fingers broke the grip.
+- **Jerks:** a hard reach limit drops the body in one frame (use a soft minimum, `_height`); a look target that
+  switches turns the head in one frame (ease it); an arm stretched past its length flicks the elbow. Film at 60 fps:
+  a 20 fps clip looks shaky by itself.
+- **Moving a hand or prop for a better view moves it into something else.** After each such change measure hand,
+  forearm and prop against the walls around them, every item, both sexes. In a narrow space point the elbow down.
+- **Relaxed sitting:** elbows down by the sides; pointing outwards looked tense. Tired = straight forward, no lean to
+  the side (owner). Arms left hanging beside someone on a bed go into the mattress.
+- Thin things on a surface (a lamp, a display) need to stand several mm clear of it and of the dirt sheet over it, or
+  they flicker.
+- Quick check of a pose: all 11 bodies in a row, front and side, orthographic, in a throwaway scene (a few seconds).
 
 ## Hair, beards and bald heads (the Elder, Dec 2026, ~8 rounds)
 

@@ -29,6 +29,15 @@ const DOOR_Z0 := 9.3                    # the door to the garage stairs, in the 
 const DOOR_Z1 := 10.2
 const DOOR_H := 2.05
 const MATTRESS_TOP := 0.51
+const POT := Vector3(-8.7, 0.94, 9.26)  # the teapot's base on the counter, and the cup it fills
+const CUP := Vector3(-8.96, 0.94, 9.22)
+const POT_YAW := -0.5                   # the handle turned towards the driver
+const POT_TIP := Vector3(-0.165, 0.175, 0.0)   # the spout's mouth and the handle's grip, from the pot's base
+const FRIDGE_HANDLE := Vector3(0.68, 1.1, 0.1)   # the bar, from the door's hinge
+const FRIDGE_OPEN := 1.06
+const FRIDGE_RIGHT := -6.84            # its inner right wall
+const SNACK_YAW := 0.3                  # as the hand comes to them: a flat side to the palm
+const POT_GRIP := Vector3(0.165, 0.12, 0.0)
 
 ## The things you can pick: [id, name key, camera position, camera looks at].
 const ITEMS := [
@@ -77,18 +86,17 @@ var _tv_voice: AudioStreamPlayer
 
 var _me: Node3D                         # the driver in the scenes (a Models.person)
 var _me_root: Node3D
-var _ik: SkeletonModifier3D
-var _ik_target: Node3D
-var _ik_pole: Node3D
+var _body: HomeBody                      # ... on their feet: stand, step, bend, hold things
 var _lamp: OmniLight3D
 var _tea_glow: StandardMaterial3D
 var _tea_steam: CPUParticles3D
+var _pot: Node3D                        # the teapot without its base
+var _tea_stream: Node3D
 var _cup_tea: Node3D
 var _fridge_door: Node3D
 var _fridge_inner: StandardMaterial3D
 var _fridge_light: OmniLight3D
-var _snack: Node3D
-var _snack_home := Vector3.ZERO
+var _snacks: Array = []                 # per fridge line: [thing, its place, its radius (0 = taken from above), grip height]
 var _tv_mat: ShaderMaterial
 var _tv_light: OmniLight3D
 var _door: Node3D
@@ -458,7 +466,7 @@ func _play_sleep() -> void:
 	_show_me(Vector3(-10.1, MATTRESS_TOP + 0.05, 11.62), PI)
 	_scene(5.4, func(t: float) -> void:
 		if t < 3.9:
-			_lie_me(Vector3(-10.1, MATTRESS_TOP + 0.05, 11.62))
+			_lie_me(Vector3(-10.1, MATTRESS_TOP + 0.03, 11.48))
 			var k := _ease(clampf(t / 3.0, 0.0, 1.0))
 			_cam_at(Vector3(-8.3, 1.5, 11.9).lerp(Vector3(-8.95, 1.15, 11.35), k), Vector3(-10.1, 0.6, 10.5))
 			cutscenes.call("set_fade", clampf((t - 2.3) / 0.7, 0.0, 1.0))
@@ -471,47 +479,247 @@ func _play_sleep() -> void:
 		3.0, func() -> void: needs.call("sleep_full"))
 
 
-## Tea: the teapot's ring warms from blue to orange, it steams, the cup fills.
+## Tea: the pot's ring warms from blue to orange, it steams; then the driver takes it by the handle, lifts it
+## off its base, pours the cup full and puts it back.
 func _play_tea() -> void:
 	var n := _pick("tea")
 	_say_later(2.0, "tea", n)
-	_show_me(Vector3(-9.15, 0.0, 9.95), 0.2)
-	_play_anim("Idle")
-	_scene(maxf(5.0, 2.0 + _line_length("tea", n) + 0.5), func(t: float) -> void:
-		var k := _ease(clampf(t / 5.0, 0.0, 1.0))
-		_cam_at(Vector3(-7.75, 1.6, 10.45).lerp(Vector3(-8.0, 1.45, 10.1), k), Vector3(-8.75, 1.0, 9.25))
+	var near := (1.0 - Models.size_of(_me)) if _me else 0.0   # (shorter arms: closer)
+	var spot := Vector3(-8.84, 0.0, 9.88 - near)
+	_show_me(spot, 0.0)
+	# The fist round the handle, in the pot's own space: fingers through it, the palm towards the pot.
+	var fist := _body.grip("R", HomeBody.FIST, true) if _body else Vector2.ZERO
+	var wrist := _body.wrist_for(POT_GRIP, Vector3.FORWARD, Vector3.LEFT, fist) if _body else Vector3.ZERO
+	var bend := 0.0
+	if _body:
+		for tip_at: Vector3 in [POT + Basis(Vector3.UP, POT_YAW) * POT_TIP, CUP + Vector3(0.008, 0.2, 0.0)]:
+			bend = maxf(bend, _body.bend_for(spot, 0.0, tip_at + Basis(Vector3.UP, POT_YAW) * (wrist - POT_TIP), 0.08))
+	_scene(maxf(7.4, 2.0 + _line_length("tea", n) + 0.5), func(t: float) -> void:
+		var k := _ease(clampf((t - 4.9) / 1.7, 0.0, 1.0))   # past the arm while it pours, then round to the full cup
+		_cam_at(Vector3(-7.5, 1.5, 10.2).lerp(Vector3(-8.0, 1.62, 10.15), k), Vector3(-8.8, 1.04, 9.3))
 		var heat := clampf((t - 0.3) / 1.9, 0.0, 1.0)
 		_tea_glow.emission = Color(0.2, 0.8, 1.0).lerp(Color(1.0, 0.45, 0.1), heat)
 		_tea_glow.emission_energy_multiplier = 2.0 + 2.0 * heat
-		_tea_steam.emitting = t > 1.6 and t < 4.6
-		_cup_tea.scale.y = maxf(0.02, clampf((t - 2.8) / 1.0, 0.0, 1.0)),
-		4.0, func() -> void: needs.call("home_tea"))
+		_tea_steam.emitting = t > 1.4 and t < 3.2
+		# Hand to the handle 2.2-2.9, over to the cup 3.0-3.7, tilt 3.6-4.1, pour 4.0-5.2, back 5.5-6.2, let go 6.2-6.8.
+		var over := _ease(clampf((t - 3.0) / 0.7, 0.0, 1.0)) * (1.0 - _ease(clampf((t - 5.5) / 0.7, 0.0, 1.0)))
+		var tilt := 0.8 * _ease(clampf((t - 3.6) / 0.5, 0.0, 1.0)) * (1.0 - _ease(clampf((t - 5.15) / 0.4, 0.0, 1.0)))
+		var turn := Basis(Vector3.UP, POT_YAW) * Basis(Vector3.BACK, tilt)
+		var tip := (POT + Basis(Vector3.UP, POT_YAW) * POT_TIP).lerp(CUP + Vector3(0.008, 0.2, 0.0), over) + Vector3(0, 0.05 * sin(over * PI), 0)
+		_pot.transform = Transform3D(turn, tip - turn * POT_TIP)
+		var fill := clampf((t - 4.0) / 1.2, 0.0, 1.0)
+		_cup_tea.scale.y = maxf(0.02, fill)
+		_tea_stream.visible = t > 3.95 and t < 5.25
+		var level := CUP.y + 0.006 + 0.07 * fill
+		_tea_stream.position = Vector3(tip.x - 0.004, (tip.y + level) / 2.0, tip.z)
+		_tea_stream.scale.y = maxf(tip.y - level, 0.01)
+		if not _body:
+			return
+		var lean := _part(t, 1.8, 2.8) * (1.0 - _part(t, 6.2, 7.1))
+		_body.stand(spot, 0.0, [spot, 0.0], [spot, 0.0], bend * lean, 0.5 + 0.5 * sin(t * 1.7), Vector2(0.12 * over, 0.12 + 0.2 * lean))
+		var hold := _part(t, 2.1, 2.9) * (1.0 - _part(t, 6.25, 7.0))
+		var closed := smoothstep(2.75, 3.0, t) * (1.0 - smoothstep(6.15, 6.35, t))
+		var away := Vector3(0.1, 0.0, 0.12) * (1.0 - smoothstep(0.5, 1.0, hold))   # it comes in from the side, not through the pot
+		_body.target["R"].position = _pot.transform * wrist + away
+		_body.pole["R"].position = Vector3(-8.4, 0.7, 10.3).lerp(Vector3(-8.1, 1.0, 10.2), over)   # the elbow lifts to pour
+		_body.ik["R"].influence = hold
+		_body.aim("R", turn * Vector3.FORWARD, turn * Vector3.LEFT, hold, HomeBody.FIST, closed),
+		5.2, func() -> void: needs.call("home_tea"))
 
 
-## Fridge: the door swings open, cold light, the driver reaches in for a snack, shuts it.
+## Fridge (staged by the owner): the driver stands to its right, the left hand pulls the door open and keeps hold
+## of the handle; a quarter turn to the left, leaning in, the right hand takes what the line is about (_snacks, by
+## the line's number) and holds it up to look at; then out, the left hand shuts the door, and off to the bed with it.
+## Three cameras: from the side, from inside the fridge, from the window.
 func _play_fridge() -> void:
-	var stand := Vector3(-7.15, 0.0, 10.3)
-	_show_me(stand, 0.0)
-	_play_anim("Idle")
-	_ik_pole.position = Vector3(-6.7, 0.8, 10.5)
 	var n := _pick("fridge")
-	_say_later(2.4, "fridge", n)
-	_scene(maxf(4.8, 2.4 + _line_length("fridge", n) + 0.5), func(t: float) -> void:
-		_cam_at(Vector3(-6.1, 1.5, 11.0), Vector3(-7.15, 1.0, 9.45))
-		var open := _ease(clampf((t - 0.3) / 0.8, 0.0, 1.0)) * (1.0 - _ease(clampf((t - 3.1) / 0.7, 0.0, 1.0)))
-		_fridge_door.rotation.y = -1.75 * open
-		_fridge_light.light_energy = 0.9 * open
-		_fridge_inner.emission_energy_multiplier = 0.35 * open
-		# Reach in (1.1-1.8), grab it, bring it out to the chest (2.0-2.8), arm down (3.2-3.8).
-		var chest := Vector3(-6.95, 1.15, 10.0)
-		var reach := _ease(clampf((t - 1.1) / 0.7, 0.0, 1.0))
-		var back := _ease(clampf((t - 2.0) / 0.8, 0.0, 1.0))
-		_ik_target.position = Vector3(-6.85, 0.95, 10.1).lerp(_snack_home + Vector3(0, 0.02, 0.05), reach).lerp(chest, back)
-		if _ik:
-			_ik.influence = reach * (1.0 - _ease(clampf((t - 3.2) / 0.6, 0.0, 1.0)))
-		_snack.position = _snack_home if t < 1.85 else _ik_target.position - Vector3(0, 0.02, 0.05)
-		_snack.visible = t < 3.3,
-		3.0, func() -> void: needs.call("home_snack"))
+	if _test:
+		for a in OS.get_cmdline_user_args():
+			if a.begins_with("--fridge-line="):
+				n = int(a.get_slice("=", 1))
+	var say_at := 3.9
+	_say_later(say_at, "fridge", n)
+	var snack: Array = _snacks[n - 1]
+	var thing: Node3D = snack[0]
+	var home: Vector3 = snack[1]
+	var low: bool = snack[2] <= 0.0        # a low thing: taken slantwise from above; else round its side
+	var mark := home + Vector3(0, float(snack[3]), 0)   # where the hand takes it
+	var near := (1.0 - Models.size_of(_me)) if _me else 0.0   # (shorter arms: closer)
+	# Where they stand: by the handle; leaning in; shutting the door. [spot, yaw]
+	var by := [Vector3(-6.5, 0.0, 10.2 - 0.5 * near), 0.2]
+	var lean_in := [Vector3(-6.9, 0.0, 10.17 - near), 0.44]
+	var off := [Vector3(-6.56, 0.0, 10.21 - 0.5 * near), 0.3]
+	var leave := say_at + clampf(_line_length("fridge", n) * 0.75, 1.3, 2.8)   # seen enough: out with it
+	var walk_at := leave + 2.5
+	_show_me(by[0], by[1])
+	# The camera in the fridge, where nothing else stands before the face: pickles, milk, bun, noodles, vegetable.
+	var inner: Vector3 = [Vector3(-7.3, 1.47, 9.09), Vector3(-7.42, 1.02, 9.09), Vector3(-7.2, 1.03, 9.09),
+		Vector3(-7.1, 1.04, 9.09), Vector3(-7.02, 1.46, 9.09)][n - 1]
+	var fist := Vector2.ZERO
+	var grip := {}                         # the fingers on this very thing (HomeBody.fit)
+	var held := Transform3D()              # it in the hand
+	var take := Vector3.ZERO               # the right wrist at the thing on its shelf
+	var show := Vector3.ZERO               # ... holding it up to look at
+	var lean_bar := 0.0
+	var lean_take := 0.0
+	var ahead := Basis(Vector3.UP, 0.3)    # the right hand goes in a little less turned than the body
+	# Which way the palm faces: 0 down, PI / 2 to the left (what stands upright stays upright).
+	var roll_take := 0.85 if low else PI / 2.0
+	var roll_show := (1.75 if n == 3 else 2.5) if low else PI / 2.0
+	var food := FoodShape.new(thing)
+	var seen := Vector3.ZERO               # where the thing is looked at
+	if _body:
+		fist = _body.grip("L", HomeBody.FIST, true)
+		var turn := ahead * _palm(roll_take)
+		var fitted := _body.fit("R", turn, thing.basis, thing.basis.inverse() * (mark - home), food)
+		held = fitted[0]
+		grip = fitted[1]
+		take = home - turn * held.origin
+		lean_bar = _body.bend_for(by[0], by[1], _left_on_bar(0.0, fist), 0.04, "L")
+		lean_take = _body.bend_for(lean_in[0], lean_in[1], take, 0.16 if home.y > 1.2 else 0.42)
+		seen = _body.spot_of("Head", lean_in[0], lean_in[1], lean_take) + Basis(Vector3.UP, lean_in[1]) * ([Vector3(0.1, -0.2, -0.26), Vector3(0.04, -0.31, -0.3), Vector3(0.02, -0.22, -0.3),
+			Vector3(0.02, -0.24, -0.3), Vector3(0.1, -0.2, -0.32)][n - 1] as Vector3)
+		if home.y > 1.2:
+			seen.y = maxf(seen.y, 1.43)     # over the shelf's edge, where the camera sees it
+		seen.x = minf(seen.x, FRIDGE_RIGHT - 0.1)   # clear of the side wall, with the hand round it
+		show = seen - Basis(Vector3.UP, 0.75) * _palm(roll_show) * held.origin
+		if _test:
+			_body.bend_for(lean_in[0], lean_in[1], _left_on_bar(FRIDGE_OPEN, fist), lean_take, "L")   # (prints if the left hand can't hold on)
+	var slip := [null]                     # how the thing lay in the hand when taken: eased to `held`, never a jump
+	var now := [0.0]
+	if _body:
+		_body.carry = func() -> void:
+			var t: float = now[0]
+			if t < 3.3:
+				return
+			var hand := _body.frame_now("R", self)
+			if slip[0] == null:
+				slip[0] = hand.affine_inverse() * thing.transform
+				if _test:
+					print("[home] fridge %d: the hand was %.3f m off the thing" % [n, (slip[0] as Transform3D).origin.distance_to(held.origin)])
+			thing.transform = hand * (slip[0] as Transform3D).interpolate_with(held, _part(t, 3.3, 4.0))
+	var walking := [false]
+	var stood := [0.0]
+	_scene(walk_at + 2.2, func(t: float) -> void:
+		now[0] = t
+		var angle := FRIDGE_OPEN * _part(t, 1.05, 2.4) * (1.0 - _part(t, leave + 0.6, leave + 1.8))
+		_fridge_door.rotation.y = -angle
+		var within := t >= 2.4 and t < leave + 0.35   # the camera in the fridge: its light would burn everything out
+		_fridge_light.light_energy = (0.17 if within else 0.42) * clampf(angle / 0.5, 0.0, 1.0)
+		_fridge_inner.emission_energy_multiplier = (0.1 if within else 0.18) * clampf(angle / 0.5, 0.0, 1.0)
+		if t < 2.4:
+			_cam_at(Vector3(-8.0, 1.45, 11.75).lerp(Vector3(-7.85, 1.42, 11.5), t / 2.4), Vector3(-6.9, 1.08, 9.85))
+		elif within:   # from the back of the shelf it is on, up at the face
+			_cam_at(inner, Vector3(-6.98, inner.y + (0.24 if home.y < 1.2 else 0.04), 9.75))
+		else:
+			_cam_at(Vector3(-6.5, 1.5, 12.35), Vector3(-7.0, 1.05, 9.8))
+		if not _body:
+			return
+
+		# The body: by the handle; over to the shelves as the door comes round (left foot first, 1.5-2.5);
+		# back out of the door's way (right foot first); then round to the left and away.
+		var go_in := _part(t, 1.5, 2.5)
+		var go_out := _part(t, leave + 0.35, leave + 1.5)
+		var pos := (by[0] as Vector3).lerp(lean_in[0], go_in).lerp(off[0], go_out)
+		var round := _part(t, walk_at - 0.55, walk_at)
+		var yaw := lerpf(lerpf(lerpf(by[1], lean_in[1], _part(t, 1.6, 2.6)), off[1], go_out), 1.15, round)
+		var left := _foot(_foot(by, lean_in, _part(t, 1.5, 1.95)), off, _part(t, leave + 0.95, leave + 1.45))
+		left = _foot(left, [(off[0] as Vector3) + Vector3(-0.05, 0, 0.1), 1.35], _part(t, walk_at - 0.5, walk_at - 0.1))
+		var right := _foot(_foot(by, lean_in, _part(t, 2.05, 2.5)), off, _part(t, leave + 0.35, leave + 0.85))
+		var bend := lerpf(lean_bar * _part(t, 0.3, 1.0), lean_take, _part(t, 1.9, 3.15))
+		bend = lerpf(bend, lean_bar, _part(t, leave, leave + 1.5)) * (1.0 - _part(t, leave + 1.95, leave + 2.5))
+		var chest := Vector3(0.15, 1.1, -0.33)   # the thing carried at the waist (body space)
+		if t < walk_at:
+			var eyes := _body.look_to(mark.lerp(seen, _part(t, 3.3, 4.0)), pos, yaw, bend)
+			var look := Vector2(0.1, 0.12).lerp(eyes, _part(t, 1.7, 2.7) * (1.0 - _part(t, leave, leave + 0.6)))
+			_body.stand(pos, yaw, right, left, bend, 0.1 + 0.1 * sin(t * 1.7), look + Vector2(0.35 * round, 0))
+		else:
+			if not walking[0]:
+				walking[0] = true
+				stood[0] = _me_root.position.y   # (standing, the knees give a little: up from there)
+				_body.walk(0.6)
+			# Round to the left in a short bow, then straight for the bed.
+			var since := t - walk_at
+			var go := clampf(since / 0.6, 0.0, 1.0)   # (getting up to speed)
+			var gone := (0.6 * (pow(go, 3.0) - pow(go, 4.0) / 2.0) + maxf(since - 0.6, 0.0)) * 1.15
+			var way := PackedVector3Array()
+			for i in 2:
+				way.append(_bow(off[0], clampf((gone + 0.02 * i) / 2.75, 0.0, 1.0)))
+			pos = way[0]
+			yaw = lerp_angle(1.15, _yaw_towards(way[1] - way[0]), _part(t, walk_at, walk_at + 0.5))
+			_body.yaw = yaw
+			_me_root.position = pos + Vector3(0, stood[0] * (1.0 - _part(t, walk_at, walk_at + 0.6)), 0)
+			_me_root.rotation = Vector3(0, yaw, 0)
+		var body := Transform3D(Basis(Vector3.UP, yaw), pos)
+
+		# The left hand: to the handle (0.35-0.95) and on it until the door is shut again.
+		var on := _part(t, 0.35, 0.95) * (1.0 - _part(t, leave + 1.75, leave + 2.2))
+		var bar := _left_on_bar(angle, fist)
+		_body.target["L"].position = bar + Vector3(0.06, -0.08, 0.14) * (1.0 - _part(t, 0.4, 0.95))
+		_body.pole["L"].position = body * Vector3(-0.45, 0.75, 0.45)
+		_body.ik["L"].influence = on
+		var face := _left_turn(angle)
+		_body.aim("L", face * Vector3.FORWARD, face * Vector3.RIGHT, on, HomeBody.FIST,
+			smoothstep(0.85, 1.05, t) * (1.0 - smoothstep(leave + 1.7, leave + 1.85, t)))
+
+		# The right hand: in (2.3-3.15), the fingers close, up before the eyes (3.35-4.0), out with it at the waist.
+		var reach := _part(t, 2.3, 3.15)
+		var up := _part(t, 3.35, 4.0)
+		var away := _part(t, leave, leave + 0.95)
+		var start := body * Vector3(0.24, 0.98, -0.22)
+		# Yaw and roll of the hand, one swing each: on the shelf, before the eyes, at the waist.
+		var turn := Basis(Vector3.UP, lerpf(lerpf(0.3, 0.75, up), yaw + 0.3, away)) * _palm(lerpf(roll_take, roll_show, up))
+		var before := take - turn.y * 0.16 - turn.z * 0.05   # in along the fingers, the palm beside the thing
+		var wrist := start.lerp(before, reach).lerp(before.lerp(take, reach), reach)
+		var lift := take + Vector3(0, 0.05, 0.08)
+		wrist = wrist.lerp(lift, up).lerp(lift.lerp(show, up), up)
+		wrist = wrist.lerp(body * chest, away)
+		_body.target["R"].position = wrist
+		# (the elbow down by the side while in there, clear of the fridge's wall)
+		_body.pole["R"].position = body * Vector3(0.45, 0.7, 0.3).lerp(Vector3(0.05, 0.35, 0.25), reach * (1.0 - away))
+		var w := _part(t, 1.9, 2.7)
+		_body.ik["R"].influence = w
+		_body.aim("R", turn.y, turn.z, w, grip, smoothstep(3.0, 3.3, t)),
+		leave, func() -> void: needs.call("home_snack"))
+
+
+## The right hand's frame (HomeBody.frame), fingers ahead, the palm rolled from down (0) to the left (PI / 2).
+static func _palm(roll: float) -> Basis:
+	return HomeBody.frame(Vector3.FORWARD, Vector3(-sin(roll), -cos(roll), 0.0))
+
+
+## The left hand on the fridge's handle with the door open by `angle`: the hand keeps its place in the room while
+## the bar turns in the fist. Its turn; the wrist.
+static func _left_turn(angle: float) -> Basis:
+	return Basis(Vector3.UP, lerpf(0.6, 0.3, clampf(angle / FRIDGE_OPEN, 0.0, 1.0)))
+
+
+func _left_on_bar(angle: float, fist: Vector2) -> Vector3:
+	var bar := _fridge_door.position + Basis(Vector3.UP, -angle) * FRIDGE_HANDLE
+	var face := _left_turn(angle)
+	return _body.wrist_for(bar, face * Vector3.FORWARD, face * Vector3.RIGHT, fist)
+
+
+## From the fridge to the bed, 0..1.
+static func _bow(from: Vector3, u: float) -> Vector3:
+	var a := from + Vector3(-0.5, 0, 0.25)
+	var to := Vector3(-9.3, 0.0, 10.85)
+	return from.lerp(a, u).lerp(a.lerp(to, u), u)
+
+
+## A foot ([spot, yaw]) on its way from `a` to `b`, lifted.
+static func _foot(a: Array, b: Array, u: float) -> Array:
+	return [_step(a[0], b[0], u), lerpf(a[1], b[1], u)]
+
+
+## A foot's way from `a` to `b` at `u` 0..1: lifted on the way.
+static func _step(a: Vector3, b: Vector3, u: float) -> Vector3:
+	return a.lerp(b, u) + Vector3(0, 0.06 * sin(PI * clampf(u, 0.0, 1.0)), 0)
+
+
+## 0..1, eased, between two moments.
+static func _part(t: float, from: float, to: float) -> float:
+	return _ease(clampf((t - from) / (to - from), 0.0, 1.0))
 
 
 ## TV: sitting on the edge of the bed, the screen's light flickering on the face.
@@ -528,7 +736,7 @@ func _play_tv() -> void:
 	_say_later(0.5, "tv_news", n)
 	_say_later(reply_at, "tv", n)
 	_scene(length, func(t: float) -> void:
-		_sit_me(Vector3(-9.95, 0.0, 11.1), -PI / 2.0)
+		_sit_me(Vector3(-9.95, 0.0, 11.1), -PI / 2.0, true)
 		var on := clampf(t / 0.3, 0.0, 1.0)
 		_tv_mat.set_shader_parameter("on", on)
 		if fmod(t, 0.12) < 0.02:
@@ -590,19 +798,27 @@ func _play_anim(anim: String) -> void:
 func _lie_me(pos: Vector3) -> void:
 	if not _me:
 		return
-	_me_root.position = pos
+	# `pos` = a man's feet; a woman is shorter: further up the bed, her head on the same spot of the pillow (owner)
+	_me_root.position = pos - Vector3(0, 0, (1.0 - Models.size_of(_me)) * 1.7)
 	_me_root.rotation = Vector3(0, PI, 0)   # head to the north end (the pillow)
 	_me.rotation = Vector3(PI / 2.0, 0, 0)  # on the back, face up
-	Models.pose(_me, 0.12, 0.0, 0.6)
+	# The legs on the duvet at the foot, not in it (a woman's lie lower).
+	var up := Basis(Vector3.RIGHT, -0.02 if Models.size_of(_me) < 1.0 else 0.0)
+	Models.pose(_me, 0.12, 0.0, 0.6, "Idle_Neutral", 0.0, Vector2.ZERO, 0.0, {"UpperLeg.L": up, "UpperLeg.R": up})
 
 
-func _sit_me(pos: Vector3, yaw: float) -> void:
+## On the bed's edge, the hands on the thighs, the head down; `tired` = chin on the hand (TV only, owner).
+func _sit_me(pos: Vector3, yaw: float, tired := false) -> void:
 	if not _me:
 		return
 	_me_root.position = pos + Vector3(0, -0.4, 0)   # hips down onto the mattress
 	_me_root.rotation = Vector3(0, yaw, 0)
 	_me.rotation = Vector3.ZERO
 	Models.pose(_me, 1.0, 0.15, 0.3)
+	if _body and tired:
+		_body.tired(yaw, self, MATTRESS_TOP)
+	elif _body:
+		_body.hands_on_thighs(yaw, self)
 
 
 static func _yaw_towards(dir: Vector3) -> float:
@@ -617,8 +833,8 @@ static func _ease(x: float) -> float:
 func _reset_props() -> void:
 	if _me_root:
 		_me_root.visible = false
-	if _ik:
-		_ik.influence = 0.0
+	if _body:
+		_body.reset()
 	_tea_glow.emission = Color(0.2, 0.8, 1.0)
 	_tea_glow.emission_energy_multiplier = 2.0
 	_tea_steam.emitting = false
@@ -626,8 +842,10 @@ func _reset_props() -> void:
 	_fridge_door.rotation.y = 0.0
 	_fridge_light.light_energy = 0.0
 	_fridge_inner.emission_energy_multiplier = 0.0
-	_snack.position = _snack_home
-	_snack.visible = true
+	for snack: Array in _snacks:
+		(snack[0] as Node3D).transform = Transform3D(Basis(Vector3.UP, SNACK_YAW), snack[1])
+	_pot.transform = Transform3D(Basis(Vector3.UP, POT_YAW), POT)
+	_tea_stream.visible = false
 	_tv_mat.set_shader_parameter("on", 0.0)
 	_tv_light.light_energy = 0.0
 	_door.position.z = 0.0
@@ -840,19 +1058,30 @@ func _build_window() -> void:
 	_span(Vector3(WIN_X0 - 0.1, WIN_Y0 - 0.05, Z1 - 0.2), Vector3(WIN_X1 + 0.1, WIN_Y0, Z1), _mat(Color(0.3, 0.3, 0.31), 0.5))   # sill
 
 
+func _put(thing: Node3D, pos: Vector3, parent: Node3D = self) -> Node3D:
+	thing.position = pos
+	parent.add_child(thing)
+	return thing
+
+
 func _build_furniture() -> void:
 	# Bench bed along the west wall: a metal bench with a thin mattress, cyan glow underneath.
 	var metal := _mat(Color(0.2, 0.21, 0.23), 0.4, 0.6)
 	_span(Vector3(-10.5, 0.05, 9.6), Vector3(-9.7, 0.38, 11.75), metal)
 	_span(Vector3(-10.48, 0.02, 9.62), Vector3(-9.72, 0.05, 11.73), _glow(Color(0.2, 0.85, 1.0), 1.5))
-	_span(Vector3(-10.49, 0.38, 9.61), Vector3(-9.71, MATTRESS_TOP, 11.74), _mat(Color(0.22, 0.26, 0.31), 0.95))
-	_span(Vector3(-10.4, MATTRESS_TOP, 9.66), Vector3(-9.8, MATTRESS_TOP + 0.1, 10.0), _mat(Color(0.62, 0.62, 0.6), 0.95))   # pillow
-	_span(Vector3(-10.47, MATTRESS_TOP, 11.15), Vector3(-9.73, MATTRESS_TOP + 0.07, 11.7), _mat(Color(0.45, 0.17, 0.14), 0.95))   # blanket
+	_put(HomeProps.rounded(Vector3(0.79, MATTRESS_TOP - 0.375, 2.14), 0.035, _mat(Color(0.22, 0.26, 0.31), 0.95)),
+		Vector3(-10.1, (MATTRESS_TOP + 0.375) / 2.0, 10.675))
+	# The pillow (a hollow where the head goes) and the duvet kicked down to the foot.
+	_put(HomeProps.cushion(Vector3(0.64, 0.13, 0.42), _mat(Color(0.58, 0.55, 0.47), 0.95), 0.009, Vector2.ZERO, Vector4(0.0, 0.0, 0.16, 0.045), 3),
+		Vector3(-10.1, MATTRESS_TOP - 0.004, 9.85))
+	var red := _mat(Color(0.45, 0.17, 0.14), 0.95)
+	_put(HomeProps.cushion(Vector3(0.74, 0.06, 0.62), red, 0.014, Vector2(4, 3), Vector4.ZERO, 5, 0.25), Vector3(-10.11, MATTRESS_TOP - 0.002, 11.39)).rotation.y = 0.07
+	_put(HomeProps.cushion(Vector3(0.68, 0.06, 0.5), red, 0.018, Vector2(4, 3), Vector4.ZERO, 9, 0.25), Vector3(-10.13, MATTRESS_TOP + 0.036, 11.45)).rotation.y = -0.16
 	# A shelf above it with a few things.
 	_span(Vector3(-10.6, 1.5, 10.1), Vector3(-10.38, 1.53, 11.1), metal)
 	_span(Vector3(-10.55, 1.53, 10.2), Vector3(-10.42, 1.75, 10.35), _mat(Color(0.5, 0.2, 0.25)))
 	_span(Vector3(-10.55, 1.53, 10.38), Vector3(-10.42, 1.7, 10.5), _mat(Color(0.25, 0.35, 0.5)))
-	_cyl(0.05, 0.05, 0.12, Vector3(-10.48, 1.59, 10.85), _mat(Color(0.7, 0.68, 0.6), 0.4))
+	_put(HomeProps.cup(Color(0.7, 0.68, 0.6), 1.35), Vector3(-10.48, 1.53, 10.85)).rotation.y = 0.9
 
 	# The lamp that never goes off, at the head of the bed.
 	var lamp_metal := _mat(Color(0.15, 0.15, 0.16), 0.35, 0.8)
@@ -871,17 +1100,20 @@ func _build_furniture() -> void:
 	# Kitchen counter on the north wall with the teapot, a cup, noodle cups.
 	_span(Vector3(-9.3, 0, 9.0), Vector3(-8.1, 0.9, 9.5), _mat(Color(0.24, 0.24, 0.26), 0.6))
 	_span(Vector3(-9.32, 0.9, 9.0), Vector3(-8.08, 0.94, 9.54), _mat(Color(0.55, 0.55, 0.57), 0.25))
-	_build_teapot(Vector3(-8.85, 0.94, 9.25))
-	var cup := _mat(Color(0.9, 0.9, 0.88), 0.2)
-	_cyl(0.035, 0.03, 0.08, Vector3(-8.55, 0.98, 9.32), cup)
+	_build_teapot(POT)
+	_put(HomeProps.cup(Color(0.9, 0.9, 0.88)), CUP).rotation.y = -0.7
 	_cup_tea = Node3D.new()
-	_cup_tea.position = Vector3(-8.55, 0.945, 9.32)
+	_cup_tea.position = CUP + Vector3(0, 0.005, 0)
 	add_child(_cup_tea)
-	_cyl(0.029, 0.027, 0.07, Vector3(0, 0.035, 0), _mat(Color(0.45, 0.22, 0.08), 0.1), _cup_tea)
+	var tea := _mat(Color(0.45, 0.22, 0.08), 0.1)
+	_cyl(0.029, 0.027, 0.07, Vector3(0, 0.035, 0), tea, _cup_tea)
+	_tea_stream = _cyl(0.0045, 0.003, 1.0, CUP, tea)   # a metre long, scaled to the drop
+	_tea_stream.visible = false
 	for i in 3:
-		_cyl(0.05, 0.04, 0.1, Vector3(-9.15, 0.99 + i * 0.1, 9.2), _mat(Color(0.85, 0.3 + i * 0.15, 0.2), 0.6))
+		_put(HomeProps.noodles(Color(0.85, 0.3 + i * 0.15, 0.2)), Vector3(-9.2 + i * 0.004, 0.94 + i * 0.0995, 9.1))
 
 	_build_fridge()
+	HomeMess.build(self)
 
 	# TV on the east wall, on a low console.
 	_span(Vector3(-5.05, 0, 10.7), Vector3(-4.7, 0.35, 11.7), _mat(Color(0.18, 0.17, 0.17), 0.6))
@@ -923,6 +1155,10 @@ func _build_furniture() -> void:
 func _build_teapot(at: Vector3) -> void:
 	var base := _mat(Color(0.08, 0.08, 0.09), 0.3, 0.6)
 	_cyl(0.1, 0.11, 0.03, at + Vector3(0, 0.015, 0), base)
+	_pot = Node3D.new()   # lifted off the base when pouring; the spout towards the cup, the handle to the right hand
+	_pot.position = at
+	_pot.rotation.y = POT_YAW
+	add_child(_pot)
 	var white := _mat(Color(0.92, 0.92, 0.9), 0.15)
 	var body_mesh := SphereMesh.new()
 	body_mesh.radius = 0.1
@@ -930,8 +1166,8 @@ func _build_teapot(at: Vector3) -> void:
 	body_mesh.material = white
 	var body := MeshInstance3D.new()
 	body.mesh = body_mesh
-	body.position = at + Vector3(0, 0.115, 0)
-	add_child(body)
+	body.position = Vector3(0, 0.115, 0)
+	_pot.add_child(body)
 	_tea_glow = _glow(Color(0.2, 0.8, 1.0), 2.0)
 	var ring := TorusMesh.new()
 	ring.inner_radius = 0.097
@@ -939,25 +1175,25 @@ func _build_teapot(at: Vector3) -> void:
 	ring.material = _tea_glow
 	var ring_mi := MeshInstance3D.new()
 	ring_mi.mesh = ring
-	ring_mi.position = at + Vector3(0, 0.1, 0)
-	add_child(ring_mi)
-	_cyl(0.015, 0.02, 0.03, at + Vector3(0, 0.205, 0), base)   # lid knob
-	var spout := _cyl(0.01, 0.016, 0.12, at + Vector3(0.11, 0.13, 0), white)
-	spout.rotation.z = -0.9
+	ring_mi.position = Vector3(0, 0.1, 0)
+	_pot.add_child(ring_mi)
+	_cyl(0.015, 0.02, 0.03, Vector3(0, 0.205, 0), base, _pot)   # lid knob
+	var spout := _cyl(0.01, 0.016, 0.12, Vector3(-0.11, 0.13, 0), white, _pot)
+	spout.rotation.z = 0.9
 	var handle := TorusMesh.new()
-	handle.inner_radius = 0.035
-	handle.outer_radius = 0.05
+	handle.inner_radius = 0.043
+	handle.outer_radius = 0.056
 	handle.material = base
 	var handle_mi := MeshInstance3D.new()
 	handle_mi.mesh = handle
-	handle_mi.position = at + Vector3(-0.11, 0.12, 0)
+	handle_mi.position = Vector3(0.116, 0.12, 0)
 	handle_mi.rotation.x = PI / 2.0
-	add_child(handle_mi)
+	_pot.add_child(handle_mi)
 	# Steam from the spout.
 	_tea_steam = CPUParticles3D.new()
 	_tea_steam.amount = 24
 	_tea_steam.lifetime = 1.6
-	_tea_steam.direction = Vector3(0.4, 1, 0)
+	_tea_steam.direction = Vector3(-0.4, 1, 0)
 	_tea_steam.spread = 12.0
 	_tea_steam.initial_velocity_min = 0.12
 	_tea_steam.initial_velocity_max = 0.22
@@ -975,14 +1211,15 @@ func _build_teapot(at: Vector3) -> void:
 	puff.vertex_color_use_as_albedo = true
 	puff.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	puff.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	puff.billboard_keep_scale = true   # (else puffs not let out yet show as a black blob at the spout)
 	puff.albedo_texture = _soft_dot()
 	var q := QuadMesh.new()
 	q.size = Vector2(0.09, 0.09)
 	q.material = puff
 	_tea_steam.mesh = q
-	_tea_steam.position = at + Vector3(0.165, 0.175, 0)
+	_tea_steam.position = POT_TIP
 	_tea_steam.emitting = false
-	add_child(_tea_steam)
+	_pot.add_child(_tea_steam)
 
 
 ## Fridge on the north wall: hollow, so the open door shows lit shelves with snacks.
@@ -992,26 +1229,37 @@ func _build_fridge() -> void:
 	var zb := 9.0
 	var zf := 9.62
 	var fh := 1.75
-	var shell := _mat(Color(0.78, 0.78, 0.74), 0.35)
+	var mid := (xa + xb) / 2.0
+	var w := xb - xa
+	var foot := 0.05
+	var shell := _mat(Color(0.78, 0.78, 0.74), 0.3)
+	var chrome := _mat(Color(0.7, 0.7, 0.72), 0.2, 1.0)
 	_fridge_inner = _glow(Color(0.85, 0.92, 1.0), 0.0)
-	_span(Vector3(xa, 0, zb), Vector3(xb, fh, zb + 0.04), _fridge_inner)          # back
-	_span(Vector3(xa, 0, zb), Vector3(xa + 0.04, fh, zf), shell)                 # sides
-	_span(Vector3(xb - 0.04, 0, zb), Vector3(xb, fh, zf), shell)
-	_span(Vector3(xa, fh - 0.04, zb), Vector3(xb, fh, zf), shell)                # top
-	_span(Vector3(xa, 0, zb), Vector3(xb, 0.08, zf), shell)                      # bottom
+	_put(HomeProps.frame(Vector3(w, fh - foot, zf - zb), 0.06, 0.04, shell), Vector3(mid, (fh + foot) / 2.0, zb))
+	_span(Vector3(xa + 0.02, foot + 0.02, zb + 0.005), Vector3(xb - 0.02, fh - 0.02, zb + 0.04), _fridge_inner)   # back
+	_span(Vector3(xa + 0.03, foot + 0.03, zb + 0.03), Vector3(xb - 0.03, 0.1, zf - 0.04), shell)                  # floor
+	for x: float in [xa + 0.08, xb - 0.08]:
+		for z: float in [zb + 0.1, zf - 0.08]:
+			_cyl(0.022, 0.018, 0.06, Vector3(x, 0.03, z), _mat(Color(0.1, 0.1, 0.11), 0.6))
 	var shelf := _mat(Color(0.8, 0.9, 0.95, 0.5), 0.1)
 	shelf.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	var front := zf - 0.14   # (the door's racks reach in this far)
 	for y: float in [0.5, 0.95, 1.35]:
-		_span(Vector3(xa + 0.04, y, zb + 0.04), Vector3(xb - 0.04, y + 0.015, zf - 0.03), shelf)
-	# Snacks and bottles.
-	var colors := [Color(0.9, 0.3, 0.2), Color(0.2, 0.6, 0.9), Color(0.95, 0.8, 0.2), Color(0.4, 0.8, 0.3)]
-	for i in 4:
-		_span(Vector3(xa + 0.08 + i * 0.15, 0.515, 9.15), Vector3(xa + 0.2 + i * 0.15, 0.6, 9.4), _mat(colors[i], 0.6))
-	for i in 3:
-		_cyl(0.035, 0.035, 0.28, Vector3(xa + 0.15 + i * 0.12, 1.505, 9.25), _mat(Color(0.3, 0.7, 0.5, 1.0), 0.15))
-	_snack = _box(Vector3(0.13, 0.05, 0.08), Vector3.ZERO, _mat(Color(1.0, 0.55, 0.1), 0.5))
-	_snack_home = Vector3(-7.0, 0.99, 9.4)
-	_snack.position = _snack_home
+		_span(Vector3(xa + 0.04, y, zb + 0.04), Vector3(xb - 0.04, y + 0.012, front), shelf)
+		_put(HomeProps.rounded(Vector3(w - 0.08, 0.02, 0.012), 0.005, chrome), Vector3(mid, y + 0.006, front))
+	# Hardly anything in it (HOME_SAY_FRIDGE_1: "One noodle cup and a lonely pickle").
+	_put(HomeProps.bottle(Color(0.5, 0.28, 0.1), Color(0.95, 0.75, 0.25), 0.26), Vector3(-7.42, 1.362, 9.16))
+	# One for each line the driver says (HOME_SAY_FRIDGE_n): what it is about is what the hand takes.
+	_snacks = [
+		[HomeProps.jar(Color(0.45, 0.6, 0.2), Color(0.85, 0.7, 0.2)), Vector3(-7.1, 1.362, 9.43), 0.043, 0.06],       # the lonely pickle
+		[HomeProps.carton(Color(0.25, 0.5, 0.85)), Vector3(-7.24, 0.962, 9.43), 0.038, 0.09],                        # best before last Tuesday
+		[HomeProps.bun(), Vector3(-6.98, 0.988, 9.42), 0.0, 0.0],                                                    # next to nothing
+		[HomeProps.noodles(Color(0.85, 0.45, 0.2)), Vector3(-7.1, 0.962, 9.4), 0.046, 0.05],                       # dinner of champions
+		[HomeProps.green_thing(), Vector3(-6.97, 1.392, 9.42), 0.0, 0.0],                                            # a vegetable, probably
+	]
+	for snack: Array in _snacks:
+		_put(snack[0], snack[1])
+		(snack[0] as Node3D).rotation.y = SNACK_YAW
 	_fridge_light = OmniLight3D.new()
 	_fridge_light.light_color = Color(0.85, 0.95, 1.0)
 	_fridge_light.omni_range = 2.6
@@ -1022,9 +1270,21 @@ func _build_fridge() -> void:
 	_fridge_door = Node3D.new()
 	_fridge_door.position = Vector3(xa, 0, zf)
 	add_child(_fridge_door)
-	_span(Vector3(0, 0.0, 0.0), Vector3(xb - xa, fh, 0.05), shell, _fridge_door)
-	_span(Vector3(xb - xa - 0.08, 0.8, 0.05), Vector3(xb - xa - 0.05, 1.4, 0.08), _mat(Color(0.6, 0.6, 0.62), 0.25, 1.0), _fridge_door)
-	_span(Vector3(0.12, 1.42, 0.05), Vector3(0.3, 1.5, 0.055), _glow(Color(0.3, 1.0, 0.5), 2.0), _fridge_door)
+	_put(HomeProps.slab(Vector3(w, fh - foot, 0.055), 0.06, 0.02, shell, 0.012), Vector3(w / 2.0, (fh + foot) / 2.0, 0.004), _fridge_door)
+	# Handle: a chrome bar on two posts; the display; racks with bottles on the inside.
+	_put(HomeProps.rounded(Vector3(0.022, 0.6, 0.02), 0.0095, chrome), Vector3(w - 0.07, 1.1, 0.1), _fridge_door)
+	for y: float in [0.86, 1.34]:
+		_put(HomeProps.rounded(Vector3(0.016, 0.02, 0.05), 0.006, chrome), Vector3(w - 0.07, y, 0.077), _fridge_door)
+	_put(HomeProps.slab(Vector3(0.18, 0.08, 0.018), 0.02, 0.004, _glow(Color(0.3, 1.0, 0.5), 2.0)), Vector3(0.21, 1.46, 0.066), _fridge_door)
+	for y: float in [0.45, 0.95]:
+		_put(HomeProps.rounded(Vector3(w - 0.16, 0.014, 0.1), 0.006, shell), Vector3(w / 2.0, y, -0.048), _fridge_door)
+		_put(HomeProps.rounded(Vector3(w - 0.16, 0.07, 0.01), 0.0045, shelf), Vector3(w / 2.0, y + 0.04, -0.095), _fridge_door)
+	_put(HomeProps.bottle(Color(0.75, 0.15, 0.1), Color(0.95, 0.9, 0.7), 0.22), Vector3(0.32, 0.457, -0.048), _fridge_door)   # ketchup
+	# Fingermarks round the handle, grime on the rest.
+	HomeMess._sheet(_fridge_door, Vector2(w - 0.1, fh - foot - 0.1), Vector3(w / 2.0, (fh + foot) / 2.0, 0.073), Vector3.ZERO,
+		{"amount": 0.1, "rim": 0.25, "rim_width": 0.25, "stains": 0.3, "stretch": Vector2(1.0, 0.5), "stain": Color(0.2, 0.15, 0.1)})
+	HomeMess._sheet(self, Vector2(w - 0.1, 0.5), Vector3(mid, 0.1025, 9.3), Vector3(-PI / 2.0, 0, 0),
+		{"amount": 0.15, "rim": 0.4, "rim_width": 0.1, "stains": 0.7, "stain": Color(0.3, 0.16, 0.05)})
 
 
 func _build_driver() -> void:
@@ -1035,11 +1295,7 @@ func _build_driver() -> void:
 	add_child(_me_root)
 	_me = Models.person(state.look if state else Career.look, "Idle")
 	_me_root.add_child(_me)
-	_ik_target = Node3D.new()
-	add_child(_ik_target)
-	_ik_pole = Node3D.new()
-	add_child(_ik_pole)
-	_ik = Models.arm_ik(_me, "R", _ik_target, _ik_pole)
+	_body = HomeBody.new(_me, _me_root, self)
 
 
 func _build_ui() -> void:
