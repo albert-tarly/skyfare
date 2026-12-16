@@ -91,9 +91,11 @@ const PASSENGER_SCALE := 0.72                         # people are small next to
 const PASSENGER_SEAT := Vector3(0.37, -0.75, 0.92)
 ## Per passenger type, how far along the bench (towards the right door, +x) they sit instead (owner:
 ## the Exec in the middle left the briefcase jammed against the middle armrest).
-const SEAT_SHIFT := {"EXEC": 0.12, "SHADY": 0.15}
+const SEAT_SHIFT := {"EXEC": 0.12, "SHADY": 0.15, "ELDER": -0.1}   # (the Elder: 10 cm in from
+										# the door, the stooped head went through its window)
+const ELDER_FORWARD := 0.05   # m nearer the edge: with their short legs (ElderBody.LEGS) the knees stay over it
 static func seat_for(pax_type: String) -> Vector3:
-	return PASSENGER_SEAT + Vector3(float(SEAT_SHIFT.get(pax_type, 0.0)), 0.0, 0.0)
+	return PASSENGER_SEAT + Vector3(float(SEAT_SHIFT.get(pax_type, 0.0)), 0.0, -ELDER_FORWARD if pax_type == "ELDER" else 0.0)
 
 
 func _ready() -> void:
@@ -473,7 +475,7 @@ func set_passenger(on: bool, shirt := Color.WHITE, skin := Color(0.85, 0.65, 0.5
 		if on:
 			# Same character as the one who waited at the pickup (picked from the fare's shirt colour).
 			var p := Models.person(Models.pick_for(shirt), "Idle")
-			p.scale = Vector3.ONE * PASSENGER_SCALE
+			p.scale = Vector3.ONE * PASSENGER_SCALE * Models.size_of(p)
 			p.position = seat_for(passenger_type)   # seated: hips on the cushion, feet on the floor, facing forward
 			for mi in p.find_children("*", "MeshInstance3D", true, false):
 				(mi as MeshInstance3D).layers = 1 | CarFx.LAYER_PASSENGER   # blood decals hit only them
@@ -486,7 +488,7 @@ func set_passenger(on: bool, shirt := Color.WHITE, skin := Color(0.85, 0.65, 0.5
 				bench_prop(kind)
 			if passenger2_look >= 0:   # the couple: the other one behind the driver
 				var q := Models.person(passenger2_look, "Idle")
-				q.scale = Vector3.ONE * PASSENGER_SCALE
+				q.scale = Vector3.ONE * PASSENGER_SCALE * Models.size_of(q)
 				q.position = PASSENGER_SEAT * Vector3(-1, 1, 1)
 				for mi in q.find_children("*", "MeshInstance3D", true, false):
 					(mi as MeshInstance3D).layers = 1 | CarFx.LAYER_PASSENGER

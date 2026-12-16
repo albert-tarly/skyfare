@@ -56,9 +56,10 @@ func _frame(cam: Camera3D, person: Node3D) -> void:
 	var head := Vector3(0.0, 1.55, 0.0)
 	if person.has_meta("head"):
 		head = person.global_transform * (person.get_meta("head") as Transform3D).origin
-	var face := head + Vector3(0.0, 0.1, 0.0)
-	cam.position = face + Vector3(0.0, 0.05, 1.6)
-	cam.look_at(face - Vector3(0.0, 0.1, 0.0), Vector3.UP)
+	var k := person.scale.y
+	var face := head + Vector3(0.0, 0.1, 0.0) * k
+	cam.position = face + Vector3(0.0, 0.05, 1.6) * k
+	cam.look_at(face - Vector3(0.0, 0.1, 0.0) * k, Vector3.UP)
 
 
 func _finish(vp: SubViewport, look: int, done: Callable) -> void:

@@ -1,0 +1,63 @@
+class_name HandAim
+extends SkeletonModifier3D
+## Hands resting on something (owner, 2026-12-12: palm down, fingers forward): after the arm IK this
+## turns each listed wrist to a set direction in skeleton space, blended by its weight. The fingers keep
+## their own curl (they hang off the wrist).
+
+var aims := {}   # bone index -> [Basis (skeleton space, unscaled), weight 0..1]
+var curls := {}  # finger bone index -> radians of extra curl (+ closes the hand), or [its pose rotation, weight]
+var debug := "--acting-debug" in OS.get_cmdline_user_args()
+var targets := {}   # bone index -> the arm's IK target (debug: how far the wrist misses it)
+
+func _process_modification() -> void:
+	var sk := get_skeleton()
+	if not sk:
+		return
+	for b: int in curls:
+		var q := sk.get_bone_pose_rotation(b)
+		if curls[b] is Array:   # (whatever the animation does with the fingers)
+			sk.set_bone_pose_rotation(b, q.slerp(curls[b][0], float(curls[b][1])))
+		else:
+			sk.set_bone_pose_rotation(b, q * Quaternion(Vector3.RIGHT, -float(curls[b])))
+	for b: int in aims:
+		var a: Array = aims[b]
+		var w := float(a[1])
+		if w <= 0.001:
+			continue
+		var g := sk.get_bone_global_pose(b)
+		var want := Basis((a[0] as Basis).get_rotation_quaternion()).scaled(g.basis.get_scale())
+		var q := g.basis.get_rotation_quaternion().slerp(want.get_rotation_quaternion(), w)
+		sk.set_bone_global_pose(b, Transform3D(Basis(q).scaled(g.basis.get_scale()), g.origin))
+		if debug and Engine.get_physics_frames() % 30 == 0:
+			var after := sk.get_bone_global_pose(b)
+			if targets.has(b):
+				print("[aim] ", sk.get_bone_name(b), " misses its target by ", snappedf(((sk.global_transform * g).origin
+					- (targets[b] as Node3D).global_position).length(), 0.001), " m")
+			print("[aim] ", sk.get_bone_name(b), " scale before ", g.basis.get_scale().snapped(Vector3.ONE * 0.001),
+				" after ", sk.get_bone_global_pose(b).basis.get_scale().snapped(Vector3.ONE * 0.001),
+				" arm ", sk.get_bone_global_pose(sk.get_bone_parent(b)).basis.get_scale().snapped(Vector3.ONE * 0.001))
+			print("[aim] ", sk.get_bone_name(b), " before y ", g.basis.y.normalized().snapped(Vector3.ONE * 0.01),
+				" want y ", want.y.normalized().snapped(Vector3.ONE * 0.01), " after y ", after.basis.y.normalized().snapped(Vector3.ONE * 0.01),
+				" fingers ", (sk.get_bone_global_pose(sk.find_bone("Middle1." + sk.get_bone_name(b).get_slice(".", 1))).origin - after.origin).normalized().snapped(Vector3.ONE * 0.01))
+
+
+## The wrist basis (skeleton space) that points the fingers along `f` with the palm facing `palm`. `n` = the
+## wrist's neutral basis (meta "neutral_globals").
+static func hand_basis(p: Node3D, n: Basis, h: String, f: Vector3, palm: Vector3) -> Basis:
+	# The palm is the side the fingers curl towards (_shape_hand turns them about their local x by -curl,
+	# which swings the tips to the finger bone's -z), read from this model's own middle finger in the
+	# neutral pose. (An older rule guessed it from the wrist's axes: the body models differ, and on some
+	# the hands ended up palm up, fingers in the air.)
+	n = n.orthonormalized()
+	var neutral: Array = p.get_meta("neutral_globals", [])
+	var sk := Models._skeleton(p)
+	var mid := sk.find_bone("Middle1." + h) if sk else -1
+	var palm_g := -(neutral[mid] as Transform3D).basis.z.normalized() if mid >= 0 and mid < neutral.size() else -n.x
+	var y_l := Vector3.UP                                  # the wrist bone runs along the hand
+	var p_l := n.inverse() * palm_g
+	p_l = (p_l - y_l * y_l.dot(p_l)).normalized()
+	var from := Basis(y_l.cross(p_l), y_l, p_l)            # columns: side, along, palm (wrist's own axes)
+	f = f.normalized()
+	var to_p := (palm - f * f.dot(palm)).normalized()
+	var to := Basis(f.cross(to_p), f, to_p)
+	return to * from.inverse()

@@ -66,6 +66,7 @@ const OUTFIT_STRIDE := 100000
 const STYLE_STRIDE := 1 << 32
 const STYLE_HOOD := 1
 const STYLE_EXEC := 2   # sober suits only (EXEC_SUITS)
+const STYLE_ELDER := 4  # an old body, posture and walk (ElderBody), quiet clothes
 const STYLE_VIP := 3    # bright suits and dresses (VIP_SUITS/VIP_DRESSES), gloves and a bag (GLOVES, BAGS)
 const _HOODIES := ["242424", "2b2b2e", "1f2a44", "2d3a2d", "3a2230", "33302c"]
 
@@ -512,14 +513,27 @@ static func _stretched_mesh(mesh: ArrayMesh, skin: Skin, sk: Skeleton3D) -> Arra
 	return out
 
 
+## Women are this much smaller all over (owner, 2026-12-16: the pack's men and women are equally tall). It is the
+## returned node's own scale: whoever sets a person's scale multiplies by size_of().
+const FEMALE_SIZE := 0.92
+static func size_of(person_node: Node3D) -> float:
+	return float(person_node.get_meta("size", 1.0))
+
+
 static func person(pick: int, anim := "Idle") -> Node3D:
 	var parts := look_parts(pick)
 	var model: Node3D = _scene(PEOPLE[int(parts.model)]).instantiate()
 	_long_arms(model)
+	if int(parts.style) == STYLE_ELDER:
+		ElderBody.wear(model, int(parts.model) >= 6, int(parts.skin) in ElderBody.CURLY_SKINS, int(parts.outfit))
 	_tint(model, int(parts.skin), int(parts.hair), person_file(pick), int(parts.outfit), int(parts.style))
 	var holder := Node3D.new()
 	holder.name = "Person"
+	if int(parts.style) == STYLE_ELDER:
+		holder.set_meta("elder", true)
 	holder.set_meta("model", int(parts.model))   # PEOPLE index (per-body fixes, e.g. PaxActing's knee hand)
+	holder.set_meta("size", FEMALE_SIZE if is_female(pick) else 1.0)
+	holder.scale = Vector3.ONE * size_of(holder)
 	holder.add_child(model)
 	model.rotation.y = PI
 	var hands_sk := _skeleton(holder)
@@ -533,6 +547,8 @@ static func person(pick: int, anim := "Idle") -> Node3D:
 	if int(parts.style) == STYLE_HOOD:
 		Hoodie.wear(holder, Color(str(_HOODIES[posmod(int(parts.outfit), _HOODIES.size())])))
 		PaxProps.wear_sunglasses(holder)
+	if int(parts.style) == STYLE_ELDER:
+		PaxProps.wear_specs(holder, int(parts.model) >= 6)
 	if int(parts.style) == STYLE_VIP:   # gloves on everywhere: waiting, on the stairs, in the cab
 		var leather := vip_leather(person_file(pick), int(parts.outfit))
 		holder.set_meta("bag", BAGS[leather[1]])
@@ -589,6 +605,15 @@ static func pose(person_node: Node3D, sit: float, duck := 0.0, together := 0.0, 
 	var base_pose := neutral(person_node)
 	if ap and ap.is_playing():
 		ap.pause()
+	var elder := person_node.has_meta("elder")
+	if elder:
+		if not person_node.has_meta("neutral_globals"):
+			person_node.set_meta("neutral_globals", _globals(sk, base_pose, {}))
+		extra = ElderBody.posture(extra, sit, float(person_node.get_meta("walk_lean", 0.0)))
+		base_pose = base_pose.duplicate()
+		var bb := sk.find_bone("Body")
+		base_pose[bb].origin += (Vector3.DOWN * ElderBody.KNEES + (person_node.get_meta("sway", Vector3.ZERO) as Vector3)) * (1.0 - sit)
+		base_pose[bb].origin += Vector3.UP * float((person_node.get_meta("leg_cut") as Array)[0]) * sit   # seated the hips are where everyone's are: on the seat
 	var x := Vector3.RIGHT
 	var z := Vector3.BACK
 	var spread := 0.07 * together
@@ -614,6 +639,9 @@ static func pose(person_node: Node3D, sit: float, duck := 0.0, together := 0.0, 
 		turns[bone_name] = (extra[bone_name] as Basis) * (turns.get(bone_name, Basis()) as Basis)
 	var globals := _globals(sk, base_pose, turns)
 	var feet := _feet_follow(person_node, sk, base_pose, globals)
+	if elder:
+		ElderBody.legs(person_node, sk, globals, sit)
+		feet.append(ElderBody.hang_head(sk, globals))
 	for b in sk.get_bone_count():
 		var parent := sk.get_bone_parent(b)
 		var local := globals[b] if parent < 0 else globals[parent].affine_inverse() * globals[b]
@@ -679,6 +707,8 @@ static func neutral(person_node: Node3D) -> Array[Transform3D]:
 		var base: Array[Transform3D] = []
 		for b in sk.get_bone_count():
 			base.append(sk.get_bone_pose(b))
+		if person_node.has_meta("elder"):
+			ElderBody.shorten(person_node, sk, base)
 		person_node.set_meta("neutral", base)
 	return person_node.get_meta("neutral")
 

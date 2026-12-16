@@ -1782,6 +1782,7 @@ func _cab_interior(parent: Node3D) -> Node3D:
 	for i in 2:
 		var cop := Models.person(2 if i == 0 else 8, "")
 		cop.name = "Driver" if i == 0 else "Partner"
+		cop.scale = Vector3.ONE   # (caps, seats and the camera are set up for one size)
 		cop.position = Vector3(-0.42 if i == 0 else 0.42, -0.55 - Models.SIT_DROP, 0.05)
 		root.add_child(cop)
 		Models.pose(cop, 1.0)

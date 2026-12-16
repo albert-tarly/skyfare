@@ -22,8 +22,13 @@ var _still := ""
 var _still_t := 0.0
 var _frames := ""        # --acting-frames=<idle>: one camera (--acting-shots), the idle played once in real time
 var _frames_len := 7.0   # (--acting-frames-len=<s>), frames for tools/acting_frames.ps1 (frame-by-frame review)
+var _tour: Array = []    # --acting-tour (tools/acting_tour.py): every gesture of the type's lines and idles held
+var _tour_t := 0.0       # in turn and photographed from TOUR_SHOTS: [name, "pose" | "idle", stance | idle name]
+const TOUR_HOLD := 2.4   # s per pose: settling, then the photos
+const TOUR_SHOTS := [12, 1]
 var _labels := false     # --acting-cam: print what is on screen when it changes ([frames] label <frame> <what>)
 var _last_label := ""
+var _beat := BEAT        # --acting-beat=<s>: longer silences between the lines
 var _first_shot := 0                             # --acting-shots=<first>: skip the earlier shots
 ## `--acting-sweep`: both resting palms turned through SWEEP degrees, each pose shot from the knee camera
 ## and the toolbox camera for a second each (tools: export/hand_roll pages for the owner to pick).
@@ -48,7 +53,9 @@ const STILL_SHOTS := [[Vector3(-0.32, 0.36, -0.42), Vector3(0.22, -0.02, 0.92)],
 	[Vector3(0.78, 0.42, 0.4), Vector3(0.36, 0.28, 1.0)],                            # 10 his right, three-quarter
 	[Vector3(0.88, 0.35, 0.95), Vector3(0.3, 0.3, 1.0)],                             # 11 his right side, profile
 	[Vector3(0.37, 0.36, 0.3), Vector3(0.37, 0.33, 1.0)],                            # 12 straight on, from the front
-	[Vector3(0.05, 0.55, 1.35), Vector3(0.37, 0.3, 0.9)]]                            # 13 from behind (rear window), over the head
+	[Vector3(0.05, 0.55, 1.35), Vector3(0.37, 0.3, 0.9)],                            # 13 from behind (rear window), over the head
+	[Vector3(-0.2, 0.5, 0.0), Vector3(0.24, 0.0, 0.8)],                            # 14 face, hands and the Elder's stick down to the knees
+	[Vector3(0.27, 0.62, 0.0), Vector3(0.27, 0.0, 0.8)]]                           # 15 ... straight from the front: both arms
 var _cam: Camera3D
 var _rng := RandomNumberGenerator.new()
 
@@ -59,6 +66,20 @@ func _ready() -> void:
 			type = a.get_slice("=", 1).to_upper()
 		if a.begins_with("--acting-still="):
 			_still = a.get_slice("=", 1)
+		if a.begins_with("--acting-tour"):   # ("--acting-tour=BOARD_1,nod": only these)
+			_still = "still"
+			var only := a.get_slice("=", 1).split(",", false) if a.contains("=") else PackedStringArray()
+			for key: String in PaxActing.ACTS.get(type, {}):
+				for kv: Array in (PaxActing.ACTS[type][key] as Dictionary).at:
+					_tour.append(["%s at %d%%" % [key, roundi(float(kv[0]) * 100.0)], "pose", kv[1]])
+			for it: Array in PaxActing.IDLES.get(type, PaxActing.IDLES[""]):
+				_tour.append(["idle %s" % it[0], "idle", it[0]])
+			if not only.is_empty():
+				_tour = _tour.filter(func(e: Array) -> bool:
+					for o in only:
+						if str(e[0]).contains(o):
+							return true
+					return false)
 		if a == "--acting-tune":
 			_still = "window"
 			for shot in [6, 1]:   # both arms from the front; the profile across the bench (back/forward shows)
@@ -88,6 +109,8 @@ func _ready() -> void:
 			_frames_len = a.get_slice("=", 1).to_float()
 		if a.begins_with("--acting-cam="):
 			_labels = true
+		if a.begins_with("--acting-beat="):
+			_beat = a.get_slice("=", 1).to_float()
 		if a.begins_with("--acting-shots="):
 			_first_shot = a.get_slice("=", 1).to_int()
 	_rng.seed = 7
@@ -152,6 +175,28 @@ func _physics_process(delta: float) -> void:
 				for arg in OS.get_cmdline_user_args():
 					if arg.begins_with("--acting-at="):   # hold the idle at that share of its length
 						_acting().idle_at = float(arg.get_slice("=", 1))
+		return
+	if not _tour.is_empty():
+		var k := int(_tour_t / TOUR_HOLD)
+		var first := fmod(_tour_t, TOUR_HOLD) < delta
+		_tour_t += delta
+		if k >= _tour.size():
+			get_tree().quit()
+			return
+		var left := TOUR_HOLD - fmod(_tour_t - delta, TOUR_HOLD)
+		var e: Array = _tour[k]
+		var act := _acting()
+		if first:
+			act.pinned = (e[2] as Dictionary).duplicate() if e[1] == "pose" else {}
+			act.idle_at = -1.0 if e[1] == "pose" else 0.5
+			act.force_idle("still" if e[1] == "pose" else str(e[2]), 999.0 if e[1] == "pose" else 6.0)
+		for i in TOUR_SHOTS.size():
+			var at := 0.2 * (TOUR_SHOTS.size() - i)   # the last photo 0.2 s before the next pose
+			if left > at - 0.2 and left <= at or (i == 0 and left > at):
+				var ts: Array = STILL_SHOTS[TOUR_SHOTS[i]]
+				_cam.transform = Transform3D(Basis.looking_at(ts[1] - ts[0]), ts[0])
+			if left <= at - 0.1 and left + delta > at - 0.1:
+				print("[tour] ", Engine.get_frames_drawn(), " ", TOUR_SHOTS[i], " ", e[0])
 		return
 	if not _tune.is_empty():
 		_still_t += delta
@@ -257,7 +302,7 @@ func _physics_process(delta: float) -> void:
 			print("[acting] ", part, " ", keys)
 			talk.play(Passengers.lines(keys, bool(fare.get("female", false)), Models.is_female(Career.look), "mf",
 				bool(fare.get("partner_same", false))), "talk", true)
-			_wait = BEAT + (14.0 if keys == Passengers.beats(type, "BOARD")[0] and type == "WORKER" else 0.0)
+			_wait = _beat + (14.0 if keys == Passengers.beats(type, "BOARD")[0] and type == "WORKER" else 0.0)
 		"wait":
 			print("[acting] wait ", step[1])
 			_wait = float(step[1])

@@ -25,6 +25,8 @@ const BRIEFCASE_BODY := 0.32    # m, the case without the handle
 const BRIEFCASE_THICK := 0.125  # m
 const HANDBAG_LONG := 0.15      # m, the VIP woman's handbag's long side (SwingBag; owner: half of 0.3)
 const CLUTCH_SIZE := Vector3(0.27, 0.035, 0.15)   # m: the man's slim clutch, across, thick, deep
+const STICK := "res://assets/models/props/walking_stick.glb"   # Poly by Google, CC-BY (LICENSES.md)
+const STICK_LONG := 0.8        # m, tip to the top of its crook (the model: 1.753 units along x)
 const CUP := "res://assets/models/props/coffee_cup.glb"   # Poly by Google, CC-BY (LICENSES.md)
 const CUP_H := 0.14             # m, a takeaway cup with its lid (the model: 0.962 units tall)
 const CUP_R := 0.045            # m, its radius
@@ -47,6 +49,8 @@ static func make(kind: String, leather := BAG_PLAIN) -> Node3D:
 			return SwingBag.new(HANDBAG_LONG, leather)
 		"clutch":
 			return lap_clutch(leather)
+		"stick":    # the Elder's (carried by the cut-ins, then between the knees)
+			return walking_stick()
 	return null
 
 
@@ -77,6 +81,17 @@ static func briefcase() -> Node3D:
 	box.scale = Vector3.ONE * k
 	box.position = Vector3(0.0075 * k, 0.2675 * k, 0.0)
 	holder.add_child(box)
+	return holder
+
+
+## The Elder's walking stick: origin at its tip, standing along +y, the crook's end pointing forward (-z).
+static func walking_stick() -> Node3D:
+	var holder := Node3D.new()
+	holder.name = "WalkingStick"
+	var m: Node3D = (load(STICK) as PackedScene).instantiate()
+	var k := STICK_LONG / 1.7534
+	m.transform = Transform3D(Basis(Vector3.UP, Vector3.RIGHT, Vector3.FORWARD).scaled(Vector3.ONE * k), Vector3.UP * 0.8444 * k)
+	holder.add_child(m)
 	return holder
 
 
@@ -382,14 +397,46 @@ static func head_mesh(sk: Skeleton3D) -> MeshInstance3D:
 ## Dark sunglasses on a Models.person: on the Head bone, sized to the face, lenses just in front of the
 ## eyes, frame and lenses black (owner).
 static func wear_sunglasses(person: Node3D) -> void:
+	var fit := _face_fit(person)
+	if fit.is_empty():
+		return
+	var sk: Skeleton3D = fit.sk
+	var hb: int = fit.bone
+	var head: MeshInstance3D = fit.head
+	var c: Vector3 = fit.mid
+	var half: float = fit.half
+	var k := (half * 2.0 + 0.012) / SUNGLASSES_W
+	var glasses: Node3D = (load(SUNGLASSES) as PackedScene).instantiate()
+	if not _shades_mat:
+		_shades_mat = StandardMaterial3D.new()
+		_shades_mat.albedo_color = Color(0.03, 0.03, 0.035)
+		_shades_mat.roughness = 0.15
+		_shades_mat.metallic = 0.4
+	for mi: MeshInstance3D in glasses.find_children("*", "MeshInstance3D", true, false):
+		for s in mi.mesh.get_surface_count():
+			mi.set_surface_override_material(s, _shades_mat)
+		mi.layers = head.layers
+	var at := BoneAttachment3D.new()
+	at.name = "Sunglasses"
+	at.bone_name = "Head"
+	sk.add_child(at)
+	# Where it sits at the rest pose (model space), then made relative to the head bone.
+	var place := Transform3D(Basis(Vector3.UP, PI).scaled(Vector3.ONE * k), Vector3(c.x, c.y, float(fit.front) + SUNGLASSES_ROOM))
+	glasses.transform = sk.get_bone_global_rest(hb).affine_inverse() * place
+	at.add_child(glasses)
+
+
+## Where glasses go on a Models.person (model space, rest pose): the middle between the eyes, how far forward they
+## are, half the face's width at their height. Empty = no eyes found.
+static func _face_fit(person: Node3D) -> Dictionary:
 	var sks := person.find_children("*", "Skeleton3D", true, false)
 	if sks.is_empty():
-		return
+		return {}
 	var sk := sks[0] as Skeleton3D
 	var head := head_mesh(sk)
 	var hb := sk.find_bone("Head")
 	if not head or hb < 0:
-		return
+		return {}
 	var hx := Hoodie._head_xf(sk, head)
 	var eyes := AABB()
 	var face := AABB()
@@ -408,7 +455,7 @@ static func wear_sunglasses(person: Node3D) -> void:
 				face = AABB(hx * v, Vector3.ZERO) if first_face else face.expand(hx * v)
 				first_face = false
 	if first:
-		return
+		return {}
 	var c := eyes.get_center()
 	# As wide as the face at the eyes, a touch more.
 	var half := 0.0
@@ -420,25 +467,73 @@ static func wear_sunglasses(person: Node3D) -> void:
 			var q := hx * v
 			if absf(q.y - c.y) < 0.012:
 				half = maxf(half, absf(q.x - c.x))
-	var k := (half * 2.0 + 0.012) / SUNGLASSES_W
-	var glasses: Node3D = (load(SUNGLASSES) as PackedScene).instantiate()
-	if not _shades_mat:
-		_shades_mat = StandardMaterial3D.new()
-		_shades_mat.albedo_color = Color(0.03, 0.03, 0.035)
-		_shades_mat.roughness = 0.15
-		_shades_mat.metallic = 0.4
-	for mi: MeshInstance3D in glasses.find_children("*", "MeshInstance3D", true, false):
-		for s in mi.mesh.get_surface_count():
-			mi.set_surface_override_material(s, _shades_mat)
+	return {"sk": sk, "bone": hb, "head": head, "mid": c, "front": eyes.end.z, "half": half, "eyes": eyes}
+
+
+## An Old-Timer's reading glasses: big round lenses in a thin frame (his dark, hers gold), a little down the nose.
+const SPECS_R := 0.029        # m, a lens
+const SPECS_WIRE := 0.0022    # m, half the frame's thickness
+const SPECS_LOW := 0.005      # m below the eyes' middle
+const SPECS_ROOM := 0.010     # m in front of the eyes
+const SPECS_EAR := 0.085      # m the arms run back
+static func wear_specs(person: Node3D, female: bool) -> void:
+	var fit := _face_fit(person)
+	if fit.is_empty():
+		return
+	var eyes: AABB = fit.eyes
+	var head: MeshInstance3D = fit.head
+	var rim := StandardMaterial3D.new()
+	rim.albedo_color = Color(0.72, 0.55, 0.25) if female else Color(0.1, 0.07, 0.05)
+	rim.metallic = 0.6 if female else 0.1
+	rim.roughness = 0.35
+	var glass := StandardMaterial3D.new()
+	glass.albedo_color = Color(0.85, 0.93, 1.0, 0.06)
+	glass.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	glass.roughness = 0.05
+	var specs := Node3D.new()
+	var add := func(mesh: Mesh, mat: Material, at: Transform3D) -> void:
+		var mi := MeshInstance3D.new()
+		mi.mesh = mesh
+		mi.material_override = mat
+		mi.transform = at
 		mi.layers = head.layers
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		specs.add_child(mi)
+	var bar := func(from: Vector3, to: Vector3) -> void:
+		var box := BoxMesh.new()
+		box.size = Vector3(SPECS_WIRE * 2.0, SPECS_WIRE * 2.0, from.distance_to(to))
+		var up := Vector3.UP
+		add.call(box, rim, Transform3D(Basis.looking_at(to - from, up), (from + to) * 0.5))
+	var ring := TorusMesh.new()
+	ring.inner_radius = SPECS_R - SPECS_WIRE
+	ring.outer_radius = SPECS_R + SPECS_WIRE
+	ring.rings = 14
+	ring.ring_segments = 5
+	var disc := CylinderMesh.new()
+	disc.top_radius = SPECS_R
+	disc.bottom_radius = SPECS_R
+	disc.height = 0.001
+	disc.radial_segments = 14
+	disc.rings = 0
+	var lens_x := maxf(eyes.size.x * 0.5 - 0.011, SPECS_R + 0.006)   # (the eyes are ~2 cm wide)
+	var edge := lens_x + SPECS_R + 0.003   # the frame no wider than its lenses, the arms from there to the ears
+	var facing := Basis(Vector3.RIGHT, PI / 2)   # the ring's axis forward
+	for side: float in [-1.0, 1.0]:
+		add.call(ring, rim, Transform3D(facing, Vector3(side * lens_x, 0.0, 0.0)))
+		add.call(disc, glass, Transform3D(facing, Vector3(side * lens_x, 0.0, 0.0)))
+		var hinge := Vector3(side * edge, 0.007, -0.004)
+		bar.call(Vector3(side * (lens_x + SPECS_R), 0.006, 0.0), hinge)
+		bar.call(hinge, Vector3(side * maxf(float(fit.half) - 0.004, edge), 0.012, -SPECS_EAR))
+	bar.call(Vector3(-(lens_x - SPECS_R), 0.006, 0.0), Vector3(0.0, 0.01, 0.004))
+	bar.call(Vector3(0.0, 0.01, 0.004), Vector3(lens_x - SPECS_R, 0.006, 0.0))
+	var sk: Skeleton3D = fit.sk
 	var at := BoneAttachment3D.new()
-	at.name = "Sunglasses"
+	at.name = "Specs"
 	at.bone_name = "Head"
 	sk.add_child(at)
-	# Where it sits at the rest pose (model space), then made relative to the head bone.
-	var place := Transform3D(Basis(Vector3.UP, PI).scaled(Vector3.ONE * k), Vector3(c.x, c.y, eyes.end.z + SUNGLASSES_ROOM))
-	glasses.transform = sk.get_bone_global_rest(hb).affine_inverse() * place
-	at.add_child(glasses)
+	var c: Vector3 = fit.mid
+	specs.transform = sk.get_bone_global_rest(int(fit.bone)).affine_inverse() * Transform3D(Basis(), Vector3(c.x, c.y - SPECS_LOW, float(fit.front) + SPECS_ROOM))
+	at.add_child(specs)
 
 
 ## The Shady Client's sports bag: a bulky, squarish soft holdall, black with grey end panels and piping,

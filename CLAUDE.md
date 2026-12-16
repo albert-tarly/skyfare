@@ -131,6 +131,10 @@ Read this file first; open only the scripts the task needs (see the map below) t
 - Passenger hand/arm posing: project skill `.claude/skills/pax-hand-posing` (rig facts, reach and elbow pitfalls,
   owner workflow); stills of both bodies: `powershell -NoProfile -File tools/acting_stills.ps1 -Type WORKER`.
   Motion, frame by frame (owner's preferred review): `tools/acting_frames.ps1 -Type EXEC -Idle call` -> export/acting/frames_<type>_<idle>.html.
+  Every line gesture and idle as photos, both bodies: `python tools/acting_tour.py ELDER` -> export/acting/poses_<type>.html.
+  More review flags: `--cut-cam-door` (in front of the open car door), `--acting-cam=14|15`, `--acting-beat=<s>`.
+  Sizes: women `Models.FEMALE_SIZE` 0.92 (multiply by `Models.size_of(p)` when you set a person's scale), handrail
+  `RAIL_H` 0.83, building doors `Fares.DOOR_HIGH` 2 m.
   One body model: `--pax-model=<PEOPLE index>` (stills: `-ModelM 2 -ModelF 7`); carry close-up on the stairs: `--cut-cam-close`.
   Short check clip: `tools/render_acting.ps1 -Type WORKER -Suffix _check -Parts IDLE -Sex m|f`; pose options as photos: `tools/acting_photos.ps1 -Mode neck|tune`.
 - Other flags: `--spawn-y=<m>` (smog <1050, Lanes 1050-1925, Crown above), `--lang=en|uk|ru`
@@ -186,6 +190,9 @@ Read this file first; open only the scripts the task needs (see the map below) t
 | ambience.gd | Layer beds (smog / Lanes / Crown, crossfading `Bed`s that loop any file), random 3D events (sirens, falling metal, groans, horns), smog muffle; also in the menu |
 | sound_demo.gd | `SoundDemo`: `--sound-demo=<case>` scripted scenes with captions for the review clips |
 | plates.gd | `Plates`: punny/random number plates; new car = new plate (saved) |
+| elder_body.gd | `ElderBody` (style `Models.STYLE_ELDER`): the Old-Timers, made from the young models: reshaped meshes, stoop, legs at `LEGS` 0.85, hair cuts / bald / beard (picked by the outfit seed), glasses (PaxProps.wear_specs), the stick walk (`Stick`, `SPEED`), `Waiting` at the pickup. Photos: tools/render_elder.gd -> export/elder |
+| hand_aim.gd | `HandAim`: modifier after the arm IK: turns a wrist to [fingers, palm] (`hand_basis`), `curls` per finger bone = extra radians, or [pose rotation, weight] = absolute |
+| soles.gd | `Soles.keep(person)`: lifts a standing / walking person each frame so the shoes never sink into the floor (used by the stairs cut-ins and people waiting on pads) |
 | models.gd | `Models` (vice-look experiment, switch `Models.ENABLED`): a look int = model + 11 * (skin + 7 * hair) + OUTFIT_STRIDE * outfit (`make_look`/`look_parts`, SKINS/HAIRS recolour the "Skin"/"Hair" materials, HAIR_MATS = hair with a plain colour name, head mesh only; outfit = seed for clothes colours per OUTFIT_SLOTS (`outfit_colors`), random for passengers, picked in the menu for the driver; `style` STYLE_EXEC/STYLE_VIP have their own palettes EXEC_SUITS, VIP_SUITS, VIP_DRESSES, and a VIP's gloves (put on in `person()`) and bag are picked apart (GLOVES / BAGS, may be the same colour), shoes = gloves, photos of all: tools/render_outfits.gd + `python tools/make_outfit_page.py` -> export/outfits.html); Quaternius cars/buses/trucks on hover pads, animated people, paints; `pose()` = procedural bone pose (sit/duck/recline/lean, call every frame OK), `hold()` = arm/head holds over any animation (bone_tweak.gd, a SkeletonModifier3D), `mirrored()` = same turns for the other side, `arm_ik()` = TwoBoneIK3D hand-to-target (handrail, door edge), `give_phone()` |
 | taxi_interior.gd + shaders/cab_inner.gdshader | `TaxiInterior`: mirror-view back cabin; walls = shrunk inside-out copy of the taxi body (measured cab: roof 0.66, sills 0.23), smoked tinted glass in the windows |
 | taxi_doors.gd | `TaxiDoors`: `build_outline()` cuts doors out of any car model (box outline + optional raked-pillar slope; "glass": the whole side window goes with the door, two-sided; used for the cruiser front doors); rear doors clipped out of the taxi mesh + cab lining + glass (outline z 0.22..0.8, y -0.42..0.6, side x 0.95), hinged at the front; `car.doors`, `TaxiDoors.open(pivot, 0..1)` |

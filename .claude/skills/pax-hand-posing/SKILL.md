@@ -1,6 +1,6 @@
 ---
 name: pax-hand-posing
-description: Posing a seated passenger's or the driver's hands, arms and fingers in Skyfare (hand on a knee/thigh, on a prop like the toolbox lid, gestures, thumbs up, elbow placement), or tuning PaxActing anchors, wrist turns and finger curls from owner feedback. Use before touching pax_acting.gd hand code or rendering acting stills.
+description: Posing a seated passenger's or the driver's hands, arms and fingers in Skyfare (hand on a knee/thigh, on a prop like the toolbox lid, gestures, thumbs up, elbow placement), reshaping a body or its posture (the Old-Timers' stoop, stick and walk), fixing a passenger who pokes through the taxi getting in or out, or tuning PaxActing anchors, wrist turns and finger curls from owner feedback. Use before touching pax_acting.gd hand code or rendering acting stills.
 ---
 
 # Posing passenger hands (Skyfare)
@@ -237,6 +237,94 @@ Learned the hard way on the Worker (Dec 2026, ~2 days of owner rounds). Read thi
 - Picking a glove fingertip (the VIP): the picking hand hovers over the other hand, back of the hand to the
   front, tipped up 50 degrees from hanging; elbow down by the side and a little back (out to the side lifted it
   to shoulder height); the wrist target = measured fingertip minus the hand's own measured pinch offset.
+
+## Bodies, posture and the stick (the Elder, Dec 2026, ~12 rounds)
+
+- `scripts/elder_body.gd` (`ElderBody`): `wear()` reshapes the meshes once per model (hump, neckline, bust, belly,
+  straight trousers, bun, beard, loose neck); `posture()` is the stoop, on top of any pose; `Stick` = stick, planted
+  feet, arm IK and walk; `Waiting` = standing at the pickup. Glasses: `PaxProps.wear_specs`.
+- **A stoop is spread up the spine**, most of it in the chest and neck (`STOOP`), little at the waist: bent at the waist
+  it read as "bent", not old. Spine turns ADD UP along the chain, so the head needs a big turn back to look ahead.
+  The head also moves down and forward (`HEAD_AT`), shoulders roll in (`SLUMP`), arms hang forward.
+- A hump is low, wide and gentle. Small and high = "a bag or a ball".
+- **`Models.hold` sets absolute rotations from the upright pose**, so a hold cancels the stoop: the "look at the
+  phone" hold put their faces to the floor on the stairs. No holds on head or spine for a stooped body.
+- Hair that hangs goes through a bent neck. Physics made it flick up; a bun (or a short cut) solved it.
+- Stick grip: finger joint 1 is inside the palm, so curling it folds the hand itself. Curl per joint
+  (`ElderBody.CURL`, 4 values) and measure where the palm is (`GRIP`, `GRIP_PALM`).
+- Walk: stick first, then one foot, then the other; deeper lean (`WALK_LEAN`), stick well ahead (`STICK_AHEAD`).
+- A slow walker breaks fixed timings: the building door shut on them. Scale by `_walk_speed` (cutscenes.gd).
+- `HandAim` lives in its own file because `Models` uses it: nothing `Models` depends on may pull in PaxActing or
+  RideTalk (studio scripts then fail with "Identifier not found: Sfx").
+- Tools: `tools/render_elder.gd` (studio photos: `--heads`, `--walk`, `--front`, `--close`, `--young`);
+  `python tools/acting_tour.py ELDER --models 0,6` -> export/acting/poses_elder.html (every act and idle, both bodies).
+
+## Feet, grips and turns (Dec 2026)
+
+- **Feet on the floor:** the models' soles lie up to 0.9 cm under their origin and the Walk animation puts the heels
+  1.4-2.1 cm under. `Soles.keep(person)` (scripts/soles.gd) lifts the body per frame; add it to anyone standing or walking.
+- **Two hands on one stick:** palm lands first, then the fingers close (`_gripped`, `STICK_LANDED`). The top hand needs
+  2 cm forward and half the curl (`STICK_TOP_ON`, `STICK_TOP_CURL`) or its fingers go into the lower hand.
+- **The seated stick** (`_stick_step`, `stick_spot`): upright while a hand holds it, the crook's MIDDLE on the line
+  between the knees (off centre, one arm stretches and looks tense). Both off = it falls into the corner between
+  the left thigh's inner side and the seat's front edge, the crook turning to the belly (pointing left it looped
+  over the hand on the knee). The left hand comes down on it from above, stands it up, then the right one joins. A
+  line that starts during a pickup loses its hand gesture: straight from the knee it looked like tapping the air.
+  Review cameras: `--acting-cam=14` (from the side) / `15` (straight on, both arms), `--acting-beat=4.5`.
+- **Shorter legs** (`ElderBody.LEGS` 0.85): bones in the neutral pose (`shorten`, meta "leg_cut") + the same squeeze in the
+  skin's bind poses (`_short_legs`), so knees and trousers bend cleanly; shoes keep their size. Seated the hips stay on
+  the seat, so the knees move back: `Car.ELDER_FORWARD` brings them over the edge again. Recheck after a change of
+  height: stick, knees against the seat, head against the car door, handrail (`RAIL_H`).
+- **Women are 8 % smaller** (`Models.FEMALE_SIZE` 0.92, as the person's own scale): whoever sets a person's scale
+  multiplies by `Models.size_of(p)`. Spots tuned for a man need a second look for her (reach, head height).
+- **Palm and finger bones:** `Index1/Middle1/Ring1/Pinky1` lie inside the palm; the fingers bend at joints 2, 3, 4
+  (the thumb at 1, 2, 3). Counting the "1" bones as fingers put them 13-35 mm into whatever was held.
+- **Anything held is placed in `skeleton_updated`** (after the arm IK), or it trails one frame behind the hand.
+- **Turns past 180 degrees:** `lerp_angle` takes the shorter way. A facing tuned a bit past straight out flipped the
+  boarding turn to go round by the rear; `_turn_out` in cutscenes.gd always goes by the taxi's front.
+- Overlaps can be measured headless by skinning vertices by hand (mesh baking fails there): no render needed.
+
+## Hair, beards and bald heads (the Elder, Dec 2026, ~8 rounds)
+
+All in `scripts/elder_body.gd`, built once per head and cut, then cached. `wear()` picks the cut from the outfit's
+seed, so the same person always has the same head (ride and phone photo).
+
+- **Who gets what:** men `HAIR_FULL` (bun) / `HAIR_FRINGE` (half bald) / `HAIR_NONE`, the two darkest skins
+  (`CURLY_SKINS`) only the last two; women bun / `HAIR_SHORT` / short curls (a perm), the darkest skins curly bun or short curls.
+- **The models' own hair is a thick helmet.** Curls on top of it read as "a hat". Adding or shrinking curls didn't help:
+  the mass under them had to go. `_on_skull(p, keep, square)` draws each hair point in to the skull; `keep` = share of what
+  stood off it that stays (0.1 under curls, `SLIM` 0.35 straight, `SHORT` 0.5). Judge hair mass from the SIDE.
+- **The man's model (0) has a whole scalp, the woman's (6) has none:** bald works on him at once; on her the hair must
+  always cover the hole. Check the skin under the hair before promising a cut on another model.
+- **Skin coming through the hair:** her forehead has square corners, so a round skull shape let it through at the temples;
+  `square` 3.2 fixed it. Scaling the whole hair towards a middle also pushed it under the skin at the forehead and nape.
+- **Hairline:** cut the hair's own triangles (`HAIRLINE`), not the curls: leaving curls out showed bare hair under them.
+- **Curls** (`_curls`): small uneven balls spread evenly over every hair surface (`CURL_GAP`, `CURL_SIZE`, finer on the beard
+  with `CURL_BEARD`). Smooth normals: flat facets looked like gravel. Match the hair material by exact name ("Hair",
+  "Hair_Blond"): her eyebrows are "Hair_Brown" and grew curls too. Build the arrays directly, SurfaceTool was slower.
+- **A beard needs volume:** a sheet lifted off the jaw looked flat. Now closed rings round the chin to a tip
+  (`BEARD_RINGS`), cheeks with walls down to the skin (`_shell`), a moustache with an underside. `_shell` also makes the
+  half-bald ring out of the scalp: use it for any layer of hair on skin.
+- **Workflow:** stills of the separate model in the studio (seconds), never a game render, for looks. Show all variants as
+  rows of one picture (front, three-quarter, both sides, back, above), old against new when they choose. Look at every
+  row yourself first: stray curls and skin patches show from one side only.
+- Once the look is roughly right, go to the full acting video and collect notes there: the owner found still-by-still
+  rounds on small details too granular.
+- Don't edit scripts while a render that starts several Godot runs is going: the later runs load the half-made file and hang.
+
+## Getting in and out without poking through the taxi
+
+- Between the roof and the open door there's only a narrow gap. Each fix by eye moved the problem: upright = through the
+  roof, ducked = through the door window. The usual cameras hide the spot: film with `--cut-cam-door`.
+- **Measure, don't guess.** What settled it: temporary code in cutscenes.gd that, each frame, draws a segment from the
+  head's centre to each head vertex (posed), intersects it with the taxi's and the door's triangles, and prints the
+  depth in cm per phase. Headless with `--fixed-fps 30` it takes ~40 s, so sweep the constants (16 runs, 4 at a time),
+  then film the winner once. It covers only the vertices you give it: check hands, knees and props on film.
+- Levers (`_door_pose`, `_step_back`, `_diag`): `STEP_BACK_BY` (step to the rear while turning), `SILL_ELDER` /
+  `SILL_DEEPER` (where they sit on the edge), `ELDER_AHEAD` (how far they face forward; out and slightly back keeps the
+  head off the door), `ELDER_DUCK` (only while sliding in), `Car.SEAT_SHIFT` (final seat; + is towards the RIGHT side,
+  which is the near door when seated on the right, so "deeper" for that seat is negative).
+- Getting out is the same poses in reverse: check both directions and both bodies.
 
 ## Where the numbers live (pax_acting.gd)
 

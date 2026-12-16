@@ -24,6 +24,8 @@ const BASE := {
 	# Upright, chin up: the handbag (her) or a slim clutch (him) on the lap, hands crossed over it
 	# (plan: VIP).
 	"VIP": {"L": "purse", "R": "purse", "look": Vector2(0.0, -0.12), "slump": -0.08},
+	# Upright, the walking stick standing between the knees, both hands on its crook (plan: Elder).
+	"ELDER": {"L": "stick", "R": "stick", "look": Vector2(0.0, 0.1), "slump": -0.04},
 }
 
 ## Per type and line (the key after PAX_<TYPE>_): [[share of the line's length, stance changes], ...];
@@ -33,6 +35,29 @@ const ACTS := {
 		# "these old knees": a little lean forward, both hands patting the knees (owner)
 		"BOARD_1": {"at": [[0.0, {"look": "driver"}], [0.3, {"L": "kneepat", "R": "kneepat", "fwd": 0.3, "look": Vector2(0.0, 0.4)}],
 			[0.62, {"L": "kneepat", "R": "kneepat", "fwd": 0.3, "look": "driver"}], [0.85, {"L": "kneepat", "R": "kneepat", "look": "driver"}]]},
+		# "Don't rush, dear.": a hand patting the air down, gently
+		"BOARD_2": {"at": [[0.0, {"R": "hush", "look": "driver"}], [0.5, {"look": "driver", "nod": 0.6}]]},
+		# "Floor one-twelve. Yes, in the smog. I was born there": down out of the window
+		"BOARD_3": {"at": [[0.0, {"look": "driver"}], [0.3, {"look": BELOW}], [0.8, {"look": "driver", "nod": 0.6}]]},
+		# "There used to be sky down there. Real sky. I flew kites from the roof.": the hand follows a kite up
+		"TALK1_1": {"at": [[0.0, {"look": BELOW}], [0.5, {"R": "kite", "look": "kite"}], [0.94, {"look": "driver"}]]},
+		# "Progress happened. Then more progress. Then nobody could see the kites.": a shrug, then down again
+		"TALK1_3": {"at": [[0.0, {"look": "driver", "shrug": 1.0}], [0.3, {"look": "driver"}], [0.6, {"look": BELOW}]]},
+		# "Then fly slower, dear.": taps the glass behind the driver
+		"TALK1_5": {"at": [[0.0, {"L": "headtap", "look": "driver", "fwd": 0.22}], [0.5, {"look": "driver"}]]},
+		"TALK2_1": {"at": [[0.0, {"look": "driver", "nod": 1.0}]]},
+		"TALK2_3": {"at": [[0.0, {"look": "driver"}]]},
+		# "I told him: at least taxi drivers meet people. Cargo never says thank you.": a short wag of the finger
+		# on "Cargo" (owner; the word comes at 0.61-0.71 of the line, by language and voice)
+		"TALK2_5": {"at": [[0.0, {"look": "driver"}], [0.65, {"R": "wag", "look": "driver"}], [0.9, {"look": "driver"}]]},
+		# "Fifty-two years with my wife. Every one of them by taxi. We never could park."
+		"TALK2_6": {"at": [[0.0, {"R": "heart", "look": "window"}], [0.6, {"R": "heart", "look": "driver"}], [0.8, {"look": "driver", "nod": 0.6}]]},
+		# "Oh! My heart." / "I'm holding on."
+		"ROUGH_1": {"at": [[0.0, {"R": "heart", "look": Vector2(0.0, 0.3)}], [0.4, {"R": "heart", "look": "driver"}], [0.9, {"look": "driver"}]]},
+		"ROUGH_2": {"at": [[0.0, {"look": Vector2(0.1, -0.14)}], [0.45, {"look": "driver"}]]},
+		"GOOD_1": {"at": [[0.0, {"look": "driver"}], [0.1, {"R": "offer", "look": "driver"}]]},
+		"GOOD_2": {"at": [[0.0, {"R": "heart", "look": "driver", "nod": 0.6}]]},
+		"BAD": {"at": [[0.0, {"look": Vector2(0.3, 0.2), "shake": 1.0}]]},
 	},
 	"WORKER": {
 		"BOARD_1": {"at": [[0.0, {"look": "driver"}], [0.55, DOZE_BACK]],
@@ -155,6 +180,7 @@ const ACTS := {
 
 ## Dozing off against the seat (owner 2026-12-12): leaning back only a little, the head tipped back
 ## over the top of the headrest (TaxiInterior HEADREST_SIDE), face up, eyes shut.
+const BELOW := "below"   # down out of their window, into the smog
 const DOZE_BACK := {"slump": 0.04, "look": Vector2(0.0, -0.95), "eyes": 1.0}
 
 ## Idle actions between lines: [name, seconds (min, max), weight].
@@ -171,12 +197,23 @@ const IDLES := {
 	# ring turned; the phone held up now and then, never put down)
 	"VIP": [["gaze", Vector2(4.0, 7.0), 2.0], ["tip", Vector2(3.0, 3.8), 1.0], ["glove", Vector2(6.0, 7.0), 1.0],
 		["phone", Vector2(5.0, 8.0), 1.5]],
+	# (plan: a slow look down into the smog, a nod to themselves, dozes off and wakes with a start, the collar)
+	"ELDER": [["below", Vector2(5.0, 8.0), 2.0], ["nod", Vector2(2.2, 3.0), 1.0], ["doze", Vector2(6.0, 9.0), 1.0],
+		["collar", Vector2(2.6, 3.2), 1.0]],
 	"": [["window", Vector2(4.0, 7.0), 2.0], ["down", Vector2(2.5, 4.0), 1.0], ["shift", Vector2(1.2, 1.6), 1.0]],
 }
+const STICK_GRIP := Vector3(0.02, 0.034, 0.09)   # a wrist from the crook's middle: out to its side, up, back
+const STICK_TOP_ON := 0.02     # the top hand that much further forward ...
+const STICK_TOP_CURL := 0.5    # ... and its fingers curled less: full, they went 1.6 cm into the lower hand (measured)
+const STICK_LANDED := 0.02     # m from its place: the palm is on the crook
+const STICK_OPEN := 0.12      # of the curl until then
+var _gripped := {}
+const STICK_OVER := 0.028   # the right hand that much higher: it lies on the left one
+var _stick_xf := Transform3D.IDENTITY
 const IDLE_GAP := Vector2(6.0, 15.0)   # seconds between idle actions
 
 ## How much the hands move while they talk (plan: Exec sharp, Partier big, Elder slow, Android none).
-const TALK_HANDS := {"WORKER": 0.45, "EXEC": 1.0, "PARTIER": 1.5, "ELDER": 0.5, "ANDROID": 0.0, "VIP": 0.6}
+const TALK_HANDS := {"WORKER": 0.45, "EXEC": 1.0, "PARTIER": 1.5, "ELDER": 0.5, "ANDROID": 0.0, "VIP": 0.6}   # (the Elder: never off the stick for this, only for a line's own gesture)
 ## Who doesn't grab anything on a bump (plan: they don't care / are used to it).
 const NO_GRAB := ["ANDROID", "WORKER"]
 
@@ -208,6 +245,9 @@ const LAUGH_TILT := 0.45     # rad the head goes back at most (with the neck's s
 const LAUGH_SHAKE := 0.09    # shoulders up and down while held back
 
 
+var _up := 0.0   # a shrug (both shoulders)
+
+
 func _laugh_curve(t: float) -> float:
 	if t < 0.0:
 		return 0.0
@@ -222,6 +262,17 @@ func _laugh_curve(t: float) -> float:
 ## units: measured after the IK (_place_cup) whatever the hand's place, so no correction loop.
 var _ear_reach := Vector2(0.14, 0.0)
 var _ear_lift := 0.0   # the left shoulder up with the arm on the call
+var _stick: Node3D          # the Elder's walking stick, its tip on the floor between the feet
+var _stick_lean := 0.0      # 0 upright .. 1 let go of: fallen against the left knee
+var _stick_v := 0.0         # how fast it falls
+var _stick_from := 0.0      # picked up: the lean it was raised from ...
+var _stick_raise := 0.0     # ... and how far along that is (0..1)
+var _stick_pick := ""       # the hand that picks it up
+var _stick_skip := ""       # the line whose hand gesture is left out
+var _stick_off := {}        # "L"/"R" -> what that hand did last off the stick
+var _grip_t := {}           # "L"/"R" -> s since the palm landed on it
+var _nod := 0.0             # nods / shakes of the head (how strong now)
+var _shake := 0.0
 var _shrug := Vector2.ZERO  # shoulders up (left, right)
 var _jerk := 0.0            # 1 -> 0 after a start (bump, waking up)
 var _bone := {}             # name -> index
@@ -378,40 +429,6 @@ func _place_phone() -> void:
 	_phone.global_transform = Transform3D(b, m + (along * 0.075 + palm * PHONE_OFF) * ps + over)
 
 
-## Hands resting on something (owner, 2026-12-12: palm down, fingers forward): after the arm IK this
-## turns each listed wrist to a set direction in skeleton space, blended by its weight. The fingers keep
-## their own curl (they hang off the wrist).
-class HandAim extends SkeletonModifier3D:
-	var aims := {}   # bone index -> [Basis (skeleton space, unscaled), weight 0..1]
-	var debug := "--acting-debug" in OS.get_cmdline_user_args()
-	var targets := {}   # bone index -> the arm's IK target (debug: how far the wrist misses it)
-
-	func _process_modification() -> void:
-		var sk := get_skeleton()
-		if not sk:
-			return
-		for b: int in aims:
-			var a: Array = aims[b]
-			var w := float(a[1])
-			if w <= 0.001:
-				continue
-			var g := sk.get_bone_global_pose(b)
-			var want := Basis((a[0] as Basis).get_rotation_quaternion()).scaled(g.basis.get_scale())
-			var q := g.basis.get_rotation_quaternion().slerp(want.get_rotation_quaternion(), w)
-			sk.set_bone_global_pose(b, Transform3D(Basis(q).scaled(g.basis.get_scale()), g.origin))
-			if debug and Engine.get_physics_frames() % 30 == 0:
-				var after := sk.get_bone_global_pose(b)
-				if targets.has(b):
-					print("[aim] ", sk.get_bone_name(b), " misses its target by ", snappedf(((sk.global_transform * g).origin
-						- (targets[b] as Node3D).global_position).length(), 0.001), " m")
-				print("[aim] ", sk.get_bone_name(b), " scale before ", g.basis.get_scale().snapped(Vector3.ONE * 0.001),
-					" after ", sk.get_bone_global_pose(b).basis.get_scale().snapped(Vector3.ONE * 0.001),
-					" arm ", sk.get_bone_global_pose(sk.get_bone_parent(b)).basis.get_scale().snapped(Vector3.ONE * 0.001))
-				print("[aim] ", sk.get_bone_name(b), " before y ", g.basis.y.normalized().snapped(Vector3.ONE * 0.01),
-					" want y ", want.y.normalized().snapped(Vector3.ONE * 0.01), " after y ", after.basis.y.normalized().snapped(Vector3.ONE * 0.01),
-					" fingers ", (sk.get_bone_global_pose(sk.find_bone("Middle1." + sk.get_bone_name(b).get_slice(".", 1))).origin - after.origin).normalized().snapped(Vector3.ONE * 0.01))
-
-
 func _init(p: Node3D, pax_type: String, seat_side: float, the_car: Node3D, whose := "pax") -> void:
 	name = "Acting"
 	person = p
@@ -473,6 +490,11 @@ func _ready() -> void:
 		for mi: MeshInstance3D in _phone.find_children("*", "MeshInstance3D", true, false):
 			mi.layers = 1 | CarFx.LAYER_PASSENGER
 		person.add_child(_phone)
+	if type == "ELDER":
+		_stick = PaxProps.walking_stick()
+		for mi: MeshInstance3D in _stick.find_children("*", "MeshInstance3D", true, false):
+			mi.layers = 1 | CarFx.LAYER_PASSENGER
+		person.add_child(_stick)
 	if car and car.has_signal("crashed"):
 		car.connect("crashed", _on_bump)
 
@@ -484,6 +506,9 @@ func pose(lean: Vector2, delta: float) -> void:
 	var want := _stance(delta)
 	var k := 1.0 - exp(-delta * (22.0 if _jerk > 0.5 else 5.0))
 	var look: Vector2 = _look_at(want.look)
+	_nod = lerpf(_nod, float(want.get("nod", 0.0)), 1.0 - exp(-delta * 4.0))
+	_shake = lerpf(_shake, float(want.get("shake", 0.0)), 1.0 - exp(-delta * 4.0))
+	look += Vector2(0.14 * _shake * sin(_t * 4.0), 0.13 * _nod * maxf(0.0, sin(_t * 4.2)))
 	_look = _look.lerp(look, k)
 	_slump = lerpf(_slump, float(want.slump), k)
 	_fwd = lerpf(_fwd, float(want.fwd), 1.0 - exp(-delta * 3.0))
@@ -510,10 +535,11 @@ func pose(lean: Vector2, delta: float) -> void:
 	var lift_to := 0.1 * smoothstep(0.0, 0.5, ear_arc) if str(want.L) == "ear" else 0.0
 	_ear_lift = lerpf(_ear_lift, lift_to, 1.0 - exp(-delta * 6.0))
 	var roll := float(want.get("roll", 0.0))
+	_up = lerpf(_up, 0.2 * float(want.get("shrug", 0.0)), 1.0 - exp(-delta * 7.0))
 	var held := 1.0 if _laugh_t >= LAUGH_BACK * 0.5 and _laugh_t < LAUGH_BACK + LAUGH_HOLD else 0.0
 	var bounce := _laugh * 0.05 * absf(sin(_t * 13.0)) + _laugh_head * held * LAUGH_SHAKE * absf(sin(_laugh_t * 11.0))
 	_shrug = Vector2(roll * 0.18 * (0.5 + 0.5 * sin(_t * 4.4)), roll * 0.18 * (0.5 + 0.5 * sin(_t * 4.4 + 1.6))) \
-		+ Vector2.ONE * (bounce + _jerk * 0.12) + Vector2(_ear_lift, 0.0)
+		+ Vector2.ONE * (bounce + _jerk * 0.12 + _up) + Vector2(_ear_lift, 0.0)
 	var x := Vector3.RIGHT
 	var up := Vector3.UP
 	var z := Vector3.BACK
@@ -546,6 +572,10 @@ func pose(lean: Vector2, delta: float) -> void:
 			(_lap as SwingBag).step(delta)
 	if _local.is_empty():
 		_measure()
+	if _stick:
+		_stick_step(want, delta)
+		_stick_xf = stick_spot(person, _stick_lean)
+		_stick.transform = _stick_xf
 	_set_eyes(_eyes > 0.5)
 	if _idle != "sip":
 		_cup_tilt_to = float(want.get("tilt", 0.0)) if str(want.R) == "sip" else 0.0
@@ -569,6 +599,54 @@ func pose(lean: Vector2, delta: float) -> void:
 		var arm := str((BASE.get(type, {}) as Dictionary).get(h, "thigh")) if what == "mask" else what   # (the mask: see MASK_POSE_F)
 		_place_hand(h, arm, delta)
 		_shape_hand(h, arm, delta, what)
+
+
+## The stick stands upright while a hand is on it. With both off it falls sideways against the left knee; then one
+## hand goes down to it, takes hold and stands it up again, and the other joins it there (owner, 2026-12-16).
+const STICK_RAISE := 0.75     # s to stand it up
+const STICK_CLOSE := 0.2      # s for the fingers to close round it first
+func _stick_step(want: Dictionary, delta: float) -> void:
+	# A line that began in the middle of a pickup goes without its hand gesture: played straight from the knee it
+	# looked like tapping the air for no reason (owner).
+	if _act_key == "" or _act_key != _stick_skip:
+		_stick_skip = ""
+	else:
+		for h: String in ["L", "R"]:
+			want[h] = "stick"
+	var wants := {"L": str(want.L) == "stick", "R": str(want.R) == "stick"}
+	var held := ""
+	for h: String in ["L", "R"]:
+		if not wants[h] and _stick_pick == "":   # (while it is being picked up: where the hand waits)
+			_stick_off[h] = str(want[h])
+		elif bool(_gripped.get(h, false)):
+			_grip_t[h] = float(_grip_t.get(h, 0.0)) + delta
+			held = h if held == "" else held
+		if not wants[h] or not bool(_gripped.get(h, false)):
+			_grip_t[h] = 0.0
+	if held == "":   # falling, faster and faster, with a small bounce off the leg
+		_stick_raise = 0.0
+		_stick_v += (4.0 + 20.0 * _stick_lean) * delta
+		_stick_lean += _stick_v * delta
+		if _stick_lean >= 1.0:
+			_stick_lean = 1.0
+			_stick_v = -0.22 * _stick_v if _stick_v > 1.0 else 0.0
+		_stick_from = _stick_lean
+	else:
+		_stick_v = 0.0
+		if float(_grip_t[held]) > STICK_CLOSE or _stick_from < 0.1:
+			_stick_raise = minf(1.0, _stick_raise + delta / STICK_RAISE)
+		_stick_lean = _stick_from * (1.0 - smoothstep(0.0, 1.0, _stick_raise))
+	if _stick_lean < 0.2 or not (wants.L or wants.R):   # (nobody reaching for it yet: no choice yet either)
+		_stick_pick = ""
+		return
+	if _stick_pick == "" or not wants[_stick_pick]:   # (the left one: its place is under the right one)
+		_stick_pick = "L" if wants.L else "R"
+	var other := "R" if _stick_pick == "L" else "L"
+	# The other one waits where it was till the stick is nearly up, also when a new line wants it for a gesture
+	# (owner: it patted the air in the middle of the pickup).
+	if not wants[other]:
+		_stick_skip = _act_key
+	want[other] = _stick_off.get(other, "thigh")
 
 
 ## What the body should do now: the type's rest, the line being said (or the last one's stance while
@@ -636,6 +714,9 @@ func _stance(delta: float) -> Dictionary:
 		s.R = "cupaway"
 	elif _bump < 1.0 and type == "SHADY":   # an arm thrown over the bag
 		s.L = "over"
+	elif _bump < 1.0 and type == "ELDER":   # both hands back on the stick
+		s.L = "stick"
+		s.R = "stick" if str(s.R) != "heart" else "heart"
 	elif _bump < 1.0 and not type in NO_GRAB:
 		s.R = "grab"
 	return s
@@ -751,6 +832,15 @@ func _idle_step(delta: float, s: Dictionary) -> void:
 		"phone":  # the lower hand comes off the bag with the phone, held up below the chin, a look down at it
 			s.L = "phone" if u > 0.06 and u < 0.92 else s.L
 			s.look = Vector2(0.06, 0.38) if u > 0.15 and u < 0.9 else s.look
+		"below":   # the Elder: a slow look down out of the window, a small nod at the end
+			s.look = BELOW
+			s.nod = 0.6 if u > 0.7 else 0.0
+		"nod":     # a nod to themselves at some memory
+			s.look = Vector2(0.12, 0.12)
+			s.nod = 1.0 if u > 0.15 and u < 0.85 else 0.0
+		"collar":  # straightens the collar with two fingers, chin up
+			s.R = "collar" if u > 0.08 and u < 0.82 else s.R
+			s.look = Vector2(0.08 * sin(_idle_t * 4.0), -0.12) if u > 0.2 and u < 0.8 else s.look
 		"window":
 			s.look = "window"
 		"down":
@@ -802,6 +892,10 @@ func _look_at(look: Variant) -> Vector2:
 			return Vector2(0.62 if side > 0.0 else -0.3, -0.04)
 		"window":
 			return Vector2(-1.0 * side, 0.05)
+		BELOW:
+			return Vector2(-0.9 * side, 0.34)
+		"kite":   # following the hand up and out
+			return Vector2(-0.35 * side, 0.1).lerp(Vector2(-0.6 * side, -0.32), _kite())
 	return Vector2.ZERO
 
 
@@ -818,12 +912,11 @@ func _place_hand(h: String, what: String, delta: float) -> void:
 		spot = spot.lerp(_anchor(h, "talk") + Vector3(0.0, 0.035 * beat, -0.02 * beat) * amp, talking)
 	if what == "tap":
 		spot.y += 0.04 * maxf(0.0, sin(_t * 9.0))
-	elif what == "kneepat":
-		if RideTalk.now_t < RideTalk.now_len * 0.8 and not RideTalk.now.is_empty():   # (then they rest there)
-			spot.y += 0.08 * maxf(0.0, sin(_t * 8.0))
 	elif what == "brace" and _hand.has(h):   # out round in front of the belly on the way, then onto the bag
 		var far := smoothstep(0.06, 0.3, (_hand[h] as Vector3).distance_to(spot))
 		spot += Vector3(0.0, 0.05, -0.2) * far
+	elif what == "stick" and _hand.has(h) and not bool(_gripped.get(h, false)):   # down onto the crook from above
+		spot.y += 0.09 * smoothstep(0.03, 0.16, (_hand[h] as Vector3).distance_to(spot))
 	elif what == "wave":
 		spot.x += 0.07 * sin(_t * 7.0)
 	# Within this body's reach (models differ: a spot out of reach left the hand hanging in the air short
@@ -835,7 +928,13 @@ func _place_hand(h: String, what: String, delta: float) -> void:
 		spot = arm_from + off.normalized() * reach * 0.97
 	if not _hand.has(h):
 		_hand[h] = spot
-	var rate := 20.0 if what == "grab" or (what == "kneepat" and (_hand[h] as Vector3).distance_to(spot) < 0.12) else 7.0
+	if what != "stick":
+		_gripped[h] = false
+	elif (_hand[h] as Vector3).distance_to(spot) < STICK_LANDED:
+		_gripped[h] = true
+	var rate := 20.0 if what == "grab" else 5.0 if type == "ELDER" else 7.0   # (the Elder: unhurried)
+	if what == "stick":   # holding it, the hand goes where the stick goes
+		rate = lerpf(rate, 60.0, smoothstep(0.0, STICK_CLOSE, float(_grip_t.get(h, 0.0))))
 	_hand[h] = (_hand[h] as Vector3).lerp(spot, 1.0 - exp(-delta * rate))
 	(_target[h] as Node3D).position = _hand[h]
 	var s := -1.0 if h == "L" else 1.0
@@ -845,7 +944,7 @@ func _place_hand(h: String, what: String, delta: float) -> void:
 	# The neck rub too, like the yawn (owner: a raised, outward elbow twisted the shoulder; the forearm
 	# should go up, not back).
 	var high := what in ["raise", "self", "eyes", "mouth", "brow", "salute", "wave", "thumb", "neck", "cheek", "sip", "ear", "watch",
-		"point", "pointleft", "gun", "finger", "stop", "lapel", "cupaway", "smooth", "jabdown", "tip", "phone", "show", "glove"]
+		"point", "pointleft", "gun", "finger", "stop", "lapel", "cupaway", "smooth", "jabdown", "tip", "phone", "show", "glove", "heart", "hush", "kite", "wag", "collar"]
 	var pole := Vector3(s * 0.3, -0.5, -0.05) if high else Vector3(s * 0.45, -0.2, 0.35)
 	if what == "glove":   # the picking hand's elbow raised out to the side, well above the other one (owner)
 		pole = Vector3(s * 0.05, -0.65, 0.3)   # a little out, down and back (owner: out to the side lifted it to
@@ -869,7 +968,7 @@ func _place_hand(h: String, what: String, delta: float) -> void:
 		pole = ((_bag_elbow[h] as Vector3) - shoulder) * 2.0
 	elif what == "over":
 		pole = Vector3(s * 0.55, -0.1, 0.1)
-	elif what == "purse":   # elbows by the sides, a little out
+	elif what in ["purse", "stick"]:   # elbows by the sides, a little out
 		pole = Vector3(s * 0.35, -0.5, 0.2)
 	elif what == "brace":   # the elbow out to the side and forward: the arm swings round to the bag
 		pole = Vector3(s * 0.5, -0.25, -0.35)
@@ -901,6 +1000,12 @@ func _place_hand(h: String, what: String, delta: float) -> void:
 ## The Shady's arm lying along the sports bag (_bag_arm).
 const PELVIS_TURN := 0.375   # share of the body turn (twist) in the pelvis and thighs: 0.7 twist = ~15 degrees
 const SHIN_LEAN := 2.0       # how far the shins lean back under the turned knees (x the thigh turn): feet stay put
+const GLASS_Z := 0.35   # the cab partition (TaxiInterior), car space
+const STICK_FLOOR := -0.08   # m from the foot bones down to the soles (the stick's tip)
+const STICK_CORNER := Vector3(0.0, 0.648, -0.292)   # where the fallen stick touches the seat's front roll: cab metres from the Elder's seat_for()
+const STICK_TWIST := 1.3      # rad the crook turns while falling, from their left to their belly
+const STICK_THIGH_M := -0.034   # ... and x there, against the left thigh's inner side (measured on both bodies)
+const STICK_THIGH_F := -0.008
 const LAP_ALONG := 0.5     # share of the way from the hip to the knee where the lap prop stands
 const LAP_THIGH := 0.075   # m from the thigh bone up to the top of the thigh
 # m more per body model (PEOPLE index), measured on the seated skinned mesh (Dec 2026): the cloth's top under
@@ -908,6 +1013,10 @@ const LAP_THIGH := 0.075   # m from the thigh bone up to the top of the thigh
 const LAP_LIFT := {7: 0.025, 8: -0.012}
 const PURSE_HANDS := Vector3(0.06, 0.03, 0.02)   # crossed hands on the lap prop: wrist out to the side, the
                                                  # right hand that much higher, forward
+const KNEEPAT_AT := 0.66     # a knee pat: the wrist that far along the thigh (hip 0 .. knee 1), the fingers over the knee
+const KNEEPAT_UP := 0.105    # m from the bone line up to the wrist (the leg's top is +0.07..0.08 there on both Elders,
+                             # measured on the seated skinned mesh): the palm lies on the cloth
+const PAT_SLOPE := 18.0      # deg: the hand tipped down along the thigh's slope towards the knee
 const PAT_TIP := 0.5   # rad: how far a pat lifts the fingers at the wrist
 const BAG_ARM := 0.045   # the forearm's middle this far above the bag's top
 const BRACE_AT := Vector2(0.0, 0.16)   # the other hand bracing on the bag (bag space: x forward, z towards them)
@@ -932,6 +1041,8 @@ const HAND_SHAPES := {
 	"pocket": Vector3(0.0, 0.0, 0.6), "brace": Vector3(0.0, 0.0, 0.3), "smooth": Vector3(0.0, 0.0, 0.1),
 	"jabdown": Vector3(0.0, 0.0, 1.3), "purse": Vector3(0.0, 0.0, 0.3),
 	"tip": Vector3(0.0, 0.0, 0.9), "glove": Vector3(0.0, 0.0, 0.45), "show": Vector3(0.0, 0.0, 0.08), "phone": Vector3(0.0, 0.0, -0.12),   # fingers flat along the phone (owner; 0.03 still poked through it)
+	"stick": Vector3(0.0, 0.0, 0.95), "kneepat": Vector3(0.0, 0.0, 0.2), "heart": Vector3(0.0, 0.0, 0.15), "hush": Vector3(0.0, 0.0, 0.12),
+	"kite": Vector3(0.0, 0.0, 0.3), "wag": Vector3(0.0, 0.0, 1.3), "collar": Vector3(0.0, 0.0, 0.7), "headtap": Vector3(0.0, 0.0, 0.25),
 	"lapel": Vector3(0.0, 0.0, 0.45), "clutch": Vector3(0.0, 0.0, 0.9), "watchtap": Vector3(0.0, 0.0, 0.5),
 	"cupout": Vector3(0.0, 0.0, 1.15), "cupaway": Vector3(0.0, 0.0, 1.15), "jab": Vector3(0.0, 0.0, 1.15),
 }
@@ -941,6 +1052,7 @@ const FINGER_CURL := {
 	"jabdown": {"Index": 0.0, "Middle": 1.0, "Ring": 1.0, "Pinky": 1.0},
 	"pointleft": {"Index": 0.0, "Middle": 1.0, "Ring": 1.0, "Pinky": 1.0},
 	"finger": {"Index": 0.0, "Middle": 1.0, "Ring": 1.0, "Pinky": 1.0},
+	"wag": {"Index": 0.0, "Middle": 1.0, "Ring": 1.0, "Pinky": 1.0},
 	"gun": {"Index": 0.0, "Middle": 0.1, "Ring": 1.0, "Pinky": 1.0},
 	"tip": {"Index": 0.3, "Middle": 0.8, "Ring": 1.0, "Pinky": 1.1},   # the index half out: the fingertip looked at
 	"glove": {"Index": 1.15, "Middle": 0.7, "Ring": 0.6, "Pinky": 0.5},   # thumb and index pinch (a grain of salt), the rest loose
@@ -952,7 +1064,8 @@ const THUMB_OUT := ["thumb", "gun"]
 ## Anchors where HandAim sets the hand's direction (_aim_dirs); the rest keep the arm's own.
 const AIMED := ["knee", "kneepat", "thigh", "toolbox", "lid", "thumb", "case", "cup", "sip", "chop", "drum", "ear", "watch",
 	"point", "pointleft", "gun", "finger", "stop", "offer", "spread", "lapel", "clutch", "watchtap", "cupout", "cupaway", "jab",
-	"bag", "pat", "over", "pocket", "brace", "smooth", "jabdown", "purse", "tip", "glove", "phone", "show"]
+	"bag", "pat", "over", "pocket", "brace", "smooth", "jabdown", "purse", "tip", "glove", "phone", "show",
+	"stick", "heart", "hush", "kite", "wag", "collar", "headtap"]
 const FINGERS := ["Index", "Middle", "Ring", "Pinky"]
 ## On the toolbox lid the fingers drape unevenly, index straightest (owner: all alike looked like
 ## they were struggling to hook on)
@@ -967,9 +1080,29 @@ func _aim_dirs(h: String, what: String, final := false) -> Array:
 		"knee", "kneepat":    # palm level, a touch raised, then tipped up 40 degrees about the car's side-to-side
 			# axis (owner's pick, 2026-12-13): the heel of the hand on the thigh, fingers over the kneecap
 			var tip := 0.0 if raw_aim else -deg_to_rad(20.0)   # (40, then 20 down: owner)
+			if what == "kneepat":   # the hand only: flat on the knee, the fingers lift at the wrist and drop
+				# back, left and right in turn (owner: not the arm)
+				tip = deg_to_rad(PAT_SLOPE) - PAT_TIP * maxf(0.0, sin(_t * 7.5 + (0.0 if h == "R" else 0.9))) * _patting()
 			return [Vector3(0.0, 0.12, 1.0).normalized().rotated(Vector3.RIGHT, tip), Vector3.DOWN.rotated(Vector3.RIGHT, tip)]
 		"thigh":
 			return [Vector3(0.0, -0.1, 1.0).normalized(), Vector3.DOWN]
+		"stick":    # palm down over the crook, the fingers forward and round it, crossing a little
+			return [Vector3(inward.x * 0.2, -0.3, 1.0).normalized(), Vector3(0.0, -1.0, -0.3).normalized()]
+		"heart", "collar":    # flat on the chest, the fingers across it and up
+			var up_k := 0.45 if what == "heart" else 0.9
+			return [Vector3(inward.x, up_k, 0.1).normalized(), Vector3(0.0, 0.1, -1.0).normalized()]
+		"hush":     # palm down in front; patting the air with the hand only
+			var tip := 0.45 * maxf(0.0, sin(_t * 5.0))
+			return [Vector3(inward.x * 0.2, 0.05, 1.0).normalized().rotated(Vector3.RIGHT, -tip), Vector3.DOWN.rotated(Vector3.RIGHT, -tip)]
+		"headtap":  # fingertips up against the glass partition behind the driver, tapping from the wrist
+			var tap := 0.4 * maxf(0.0, sin(_t * 8.0))
+			return [Vector3(0.0, 0.8, 0.6).normalized().rotated(Vector3.RIGHT, -tap), Vector3(0.0, -0.6, 0.8).normalized().rotated(Vector3.RIGHT, -tap)]
+		"kite":     # an open hand, palm to the sky it follows
+			var wave := 0.25 * sin(_t * 4.0)
+			return [Vector3(-inward.x * 0.25, 0.75, 0.6).normalized().rotated(Vector3.BACK, wave), Vector3(0.0, -0.6, 0.8).normalized().rotated(Vector3.BACK, wave)]
+		"wag":      # a raised finger, rocking side to side at the wrist, palm forward
+			var rock := 0.32 * sin(_t * 9.0)
+			return [Vector3(0.0, 1.0, 0.25).normalized().rotated(Vector3.BACK, rock), Vector3(inward.x * 0.4, -0.2, 1.0).normalized().rotated(Vector3.BACK, rock)]
 		"toolbox":
 			return [Vector3(0.0, -0.2, 1.0).normalized(), Vector3.DOWN]
 		"lid" when not bool(_lid_ok.get(h, true)):
@@ -1144,23 +1277,8 @@ func _bench_dir(local: Vector3) -> Vector3:
 ## A wrist's direction (skeleton space): the bone (fingers) along `f`, the palm facing `palm`. Which of
 ## the bone's side axes is the palm comes from the neutral frame, where the hand hangs palm to the thigh.
 func _aim_basis(n: Basis, h: String, f: Vector3, palm: Vector3) -> Basis:
-	# The palm is the side the fingers curl towards (_shape_hand turns them about their local x by -curl,
-	# which swings the tips to the finger bone's -z), read from this model's own middle finger in the
-	# neutral pose. (An older rule guessed it from the wrist's axes: the body models differ, and on some
-	# the hands ended up palm up, fingers in the air.)
-	n = n.orthonormalized()
-	var neutral: Array = person.get_meta("neutral_globals", [])
-	var sk := Models._skeleton(person)
-	var mid := sk.find_bone("Middle1." + h) if sk else -1
-	var palm_g := -(neutral[mid] as Transform3D).basis.z.normalized() if mid >= 0 and mid < neutral.size() else -n.x
-	var y_l := Vector3.UP                                  # the wrist bone runs along the hand
-	var p_l := n.inverse() * palm_g
-	p_l = (p_l - y_l * y_l.dot(p_l)).normalized()
-	var from := Basis(y_l.cross(p_l), y_l, p_l)            # columns: side, along, palm (wrist's own axes)
-	f = f.normalized()
-	var to_p := (palm - f * f.dot(palm)).normalized()
-	var to := Basis(f.cross(to_p), f, to_p)
-	return to * from.inverse()
+	return HandAim.hand_basis(person, n, h, f, palm)
+
 
 
 ## Turns the wrist and curls the fingers for what the hand is doing (after the pose; IK keeps them).
@@ -1169,6 +1287,10 @@ func _shape_hand(h: String, what: String, delta: float, fingers := "") -> void:
 	if not sk:
 		return
 	var want: Vector3 = HAND_SHAPES.get(fingers if fingers else what, Vector3(0.0, 0.0, 0.2))
+	if what == "stick" and not _gripped.get(h, false):
+		want.z *= STICK_OPEN   # the palm lands on the crook first, then the fingers close (owner)
+	elif what == "stick" and h == "R":
+		want.z *= STICK_TOP_CURL
 	var key := "shape_" + h
 	var now: Vector3 = _hand.get(key, want)
 	now = now.lerp(want, 1.0 - exp(-delta * 8.0))
@@ -1212,6 +1334,8 @@ func _shape_hand(h: String, what: String, delta: float, fingers := "") -> void:
 				var k := (0.8 if i == 1 else 1.0) * (float(LID_FINGERS[f]) if what == "lid" else 1.0) \
 					* float((FINGER_CURL.get(fingers if fingers else what, {}) as Dictionary).get(f, 1.0))
 				var c := curl * k
+				if what == "stick":   # closed round the crook, the palm flat (joint 1 is inside the palm)
+					c = -float(ElderBody.CURL[f][i - 1]) * (now.z / float((HAND_SHAPES["stick"] as Vector3).z))
 				if h == "R" and _mask_w > 0.0 and i == 1:   # spread: a gap between the index and the middle finger
 					var spread := deg_to_rad(mask_spread) * smoothstep(0.0, 1.0, _mask_w) * (1.0 if f == "Index" else -1.0)
 					sk.set_bone_pose_rotation(b, sk.get_bone_pose_rotation(b) * Quaternion(Vector3.BACK, spread))
@@ -1352,7 +1476,14 @@ func _anchor(h: String, what: String) -> Vector3:
 	var knee := _bone_at("LowerLeg." + h)
 	var hip := _bone_at("UpperLeg." + h)
 	match what:
-		"knee", "kneepat":
+		"kneepat":   # on top of the leg: back along it as far as the arm needs
+			var kp := Vector3.ZERO
+			for i in 12:
+				kp = hip.lerp(knee, KNEEPAT_AT - 0.03 * i) + Vector3(s * 0.005, KNEEPAT_UP, 0.0)
+				if kp.distance_to(_bone_at("UpperArm." + h)) <= _reach(h) * 0.96:
+					break
+			return kp
+		"knee":
 			# Palm on the end of the thigh, fingers over the kneecap (owner: 10 cm lower than the first try,
 			# which floated above the leg).
 			# (and then 3 cm up again: it sank into the leg). A short arm: slides back along the thigh.
@@ -1377,6 +1508,24 @@ func _anchor(h: String, what: String) -> Vector3:
 			return back + fix + tune_knee
 		"thigh":
 			return hip.lerp(knee, 0.55) + Vector3(s * 0.02, 0.08, 0.0)
+		# The Elder's
+		"stick":
+			var top := _stick_xf * Vector3(0.0, PaxProps.STICK_LONG, -ElderBody.HANDLE)
+			return top + Vector3(s * STICK_GRIP.x, STICK_GRIP.y + (STICK_OVER if h == "R" else 0.0), STICK_GRIP.z - (STICK_TOP_ON if h == "R" else 0.0))
+		"heart":
+			return _from("Chest", "self_" + h) + Vector3(s * 0.05, 0.04, 0.03)
+		"collar":
+			return _from("Head", "collar_" + h) + Vector3(0.0, 0.008 * sin(_t * 8.0), 0.0)
+		"hush":
+			return _from("Chest", "raise_" + h) + Vector3(-s * 0.06, -0.12, 0.0)
+		"wag":
+			return _from("Chest", "raise_" + h) + Vector3(-s * 0.02, 0.1, 0.02)
+		"headtap":   # the partition behind the driver's seat, ahead and towards the car's middle
+			# (the glass partition stands between: the fingertips stop at it. GLASS_Z turned into person space)
+			return Vector3(-0.22 * side, hip.y + 0.42, (GLASS_Z - person.position.z) / person.scale.x + 0.14)
+		"kite":   # from the chest up and out towards their window
+			return _from("Chest", "raise_" + h) + Vector3(0.0, -0.08, -0.04).lerp(Vector3(-s * 0.02, 0.32, -0.02), _kite()) \
+				+ Vector3(0.03 * sin(_t * 4.0), 0.0, 0.0)
 		"knees":   # forearms on the knees, hands hanging between them
 			return Vector3(-s * 0.02, knee.y - 0.02, knee.z - 0.08)
 		"lap":
@@ -1588,6 +1737,7 @@ func _bench_spot(local: Vector3, fallback: Vector3) -> Vector3:
 ## bag's middle line one upper arm from the shoulder (in front of the nearest spot), the wrist one forearm
 ## further forward along it, the hand hanging over the bag's rounded front end (owner: "this looks nice";
 ## the elbow further back with the hand flat on the top was not it).
+const BAG_REACH_F := 0.05   # m
 func _bag_arm(h: String, fallback: Vector3) -> Array:
 	var shoulder := _bone_at("UpperArm." + h)
 	var upper := (_bone_at("LowerArm." + h) - shoulder).length()
@@ -1605,7 +1755,9 @@ func _bag_arm(h: String, fallback: Vector3) -> Array:
 	x = minf(x, PaxProps.BAG_SIZE.x * 0.5 - 0.06 - fore)
 	var elbow := o + fwd * x
 	_bag_elbow[h] = elbow
-	return [elbow, elbow + fwd * fore]
+	# (a woman's arm, 8 % shorter, left the fingers in the bag's top: the hand further on, owner)
+	var on := BAG_REACH_F / Models.size_of(person) if int(person.get_meta("model", 0)) >= 6 else 0.0
+	return [elbow, elbow + fwd * (fore + on)]
 
 
 ## Spots that move with the head or chest: measured once in the bone's space from the rest pose.
@@ -1630,6 +1782,7 @@ func _measure() -> void:
 		_local["neckfront_" + h] = hx * (head + Vector3(s * 0.16, -0.25, -0.34))
 		_local["neckup_" + h] = hx * (head + Vector3(s * 0.2, -0.02, -0.3))
 		_local["neckside_" + h] = hx * (head + Vector3(s * 0.15, 0.22, -0.05))
+		_local["collar_" + h] = hx * (head + Vector3(s * 0.1, -0.19, -0.17))
 		_local["cheek_" + h] = hx * (head + Vector3(s * 0.1, -0.06, -0.08))   # beside the jaw, in front
 		# (the ear is about level with the head joint; at -0.06 the hand stopped at the jaw)
 		# (then owner: 5 cm higher, the fingertips on top of the earpiece)
@@ -1681,6 +1834,43 @@ static func lap_spot(p: Node3D) -> Transform3D:
 	var bx := by.cross(bz).normalized()
 	var mid := (hl.lerp(kl, LAP_ALONG) + hr.lerp(kr, LAP_ALONG)) * 0.5
 	return Transform3D(Basis(bx, by, bz), mid + by * (LAP_THIGH + float(LAP_LIFT.get(int(p.get_meta("model", 0)), 0.0))))
+
+
+## Where the Elder's stick stands on a seated Models.person (person space): its tip on the floor between and
+## a little ahead of the feet, upright, tipped back towards them; `lean` 1 = let go, against the left thigh.
+static func stick_spot(p: Node3D, lean := 0.0) -> Transform3D:
+	var bones: Array = p.get_meta("bones", [])
+	var sk := Models._skeleton(p)
+	if bones.is_empty() or not sk:
+		return Transform3D(Basis.IDENTITY, Vector3(0.0, 0.0, -0.3))
+	var at := func(bone: String) -> Vector3:
+		return (bones[sk.find_bone(bone)] as Transform3D).origin
+	var feet: Vector3 = ((at.call("Foot.L") as Vector3) + (at.call("Foot.R") as Vector3)) * 0.5
+	# The crook lies sideways, its middle over the line between the knees (owner), the shaft that much to the right.
+	var cut: Array = p.get_meta("leg_cut", [0.0, 0.0])   # (their short legs don't reach the cab floor, the stick does)
+	var tip := Vector3(ElderBody.HANDLE, feet.y + STICK_FLOOR - float(cut[1]), feet.z - 0.145)   # (clear of the knees' fronts, measured)
+	# Let go of, it comes to rest in the corner between the left thigh's inner side and the front edge of the seat
+	# (owner): sideways first, then back in between the thighs.
+	var thigh := STICK_THIGH_F if int(p.get_meta("model", 0)) >= 6 else STICK_THIGH_M
+	var to := STICK_CORNER / (0.72 * Models.size_of(p)) - tip   # (Car.PASSENGER_SCALE)
+	var side_k := smoothstep(0.0, 0.65, lean)
+	var back_k := smoothstep(0.35, 1.0, lean)
+	var up := Vector3((thigh - tip.x) * side_k, to.y, to.z * back_k).normalized()
+	var bx := up.cross(Vector3.RIGHT).normalized()
+	# (the crook swings round towards the belly as it goes: pointing left it looped over the hand on the knee)
+	return Transform3D(Basis(bx, up, bx.cross(up)).rotated(up, STICK_TWIST * back_k), tip)
+
+
+## 0..1: how far the kite is up (over the rest of the line after its gesture starts).
+func _kite() -> float:
+	return smoothstep(0.5, 0.92, RideTalk.now_t / maxf(RideTalk.now_len, 0.1)) if not RideTalk.now.is_empty() else 1.0
+
+
+## 1 while the line about the knees goes on (then the hands rest there).
+func _patting() -> float:
+	if pinned.has("patting"):
+		return float(pinned.patting)
+	return 1.0 if not RideTalk.now.is_empty() and RideTalk.now_t < RideTalk.now_len * 0.85 else 0.0
 
 
 func _bone_at(bone: String) -> Vector3:

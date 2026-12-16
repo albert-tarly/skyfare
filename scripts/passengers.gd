@@ -15,7 +15,7 @@ const TYPES := {
 	"PARTIER": {"m": [1, 4], "f": [7, 9], "weight": 0.0}, # only at night (pick())
 	"SHADY": {"m": [1], "f": [6], "weight": 7.0, "style": Models.STYLE_HOOD},   # hoodie models, hood up, shades
 	"COUPLE": {"m": [0, 1, 4], "f": [6, 7, 9], "weight": 7.0},   # two of these (couple_kind)
-	"ELDER": {"m": [0], "f": [6], "weight": 9.0, "hair": [3]},
+	"ELDER": {"m": [0], "f": [6], "weight": 9.0, "hair": [3], "style": Models.STYLE_ELDER},
 	"ANDROID": {"m": [0, 4], "f": [6, 9], "weight": 6.0},
 	"STREAMER": {"m": [1, 3], "f": [6, 7], "weight": 9.0},
 	"WORKER": {"m": [5], "f": [10], "weight": 11.0, "hair": [0]},

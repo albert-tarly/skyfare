@@ -967,10 +967,13 @@ func _show_marker(stop: Dictionary, color: Color, with_person: bool) -> void:
 		var p := Models.person(Models.pick_for(fare.shirt), "Wave")
 		p.position = person_spot
 		_marker.add_child(p)
+		Soles.keep(p)
 		_marker_extras.append(p)
 		var to_ring := Vector3(-person_spot.x, 0, -person_spot.z)
 		if to_ring.length() > 0.5:
 			p.rotation.y = atan2(-to_ring.x, -to_ring.z)   # -Z towards the ring
+		if p.has_meta("elder"):   # no young waving: stooped over the stick
+			p.add_child(ElderBody.Waiting.new())
 	elif with_person:
 		var body_mesh := CapsuleMesh.new()
 		body_mesh.radius = 0.35
@@ -1020,13 +1023,19 @@ func _build_gate(base: Vector3, out: Vector3, color: Color, hut: bool) -> Dictio
 		var hut_body := StaticBody3D.new()
 		hut_body.collision_layer = World.LAYER_WORLD
 		var shape := BoxShape3D.new()
-		shape.size = Vector3(2.8, 3.3, 2.4)
+		shape.size = Vector3(2.8 * DOOR_K, 3.3 * DOOR_K, 2.4)
 		var col := CollisionShape3D.new()
 		col.shape = shape
-		col.position = Vector3(0, 1.65, -1.2)
+		col.position = Vector3(0, 1.65 * DOOR_K, -1.2)
 		hut_body.add_child(col)
 		gate.add_child(hut_body)
-		_gate_box(gate, shape.size, col.position, metal)
+	# Everything seen is built 2.6 m high and 1.8 m wide and shrunk to DOOR_HIGH (not the depth: people walk it).
+	var frame := Node3D.new()
+	frame.scale = Vector3(DOOR_K, DOOR_K, 1.0)
+	gate.add_child(frame)
+	gate = frame
+	if hut:
+		_gate_box(gate, Vector3(2.8, 3.3, 2.4), Vector3(0, 1.65, -1.2), metal)
 		_gate_box(gate, Vector3(2.9, 0.08, 2.5), Vector3(0, 3.32, -1.2), _unshaded(color))
 	var d := GATE_DEPTH
 	_gate_box(gate, Vector3(1.8, 2.6, 0.05), Vector3(0, 1.3, 0.03), lit)            # lit corridor end
@@ -1048,6 +1057,8 @@ func _build_gate(base: Vector3, out: Vector3, color: Color, hut: bool) -> Dictio
 
 
 const DOOR_HAZE := preload("res://shaders/door_haze.gdshader")
+const DOOR_HIGH := 2.0         # m, the opening (owner: no higher than 2 m, the width in proportion: 1.4 m)
+const DOOR_K := DOOR_HIGH / 2.6
 const GATE_DEPTH := 1.3       # metres of glowing corridor behind a building's door (people walk into the haze)
 const HAZE_SLICES := 14       # thin haze layers in it: the deeper someone walks, the more of them hide them
 ## The doorway's corridor full of glowing yellow smog (slices a passenger walks in behind and vanishes
