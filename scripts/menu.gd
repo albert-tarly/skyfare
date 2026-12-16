@@ -1,7 +1,8 @@
 extends CanvasLayer
 ## The game's menus (mouse, keyboard and gamepad):
 ## - Title screen (main.gd's menu mode, over the live city): Continue, Careers (3 slots: play /
-##   delete / new), New career, How to play, Controls, Settings, Quit.
+##   delete / new), New career, How to play, Controls, Settings,
+##   Credits (data: credits.gd), Quit.
 ## - New career, 4 steps: mode (career / creative), driver (name + look with a 3D preview), strength + flaw,
 ##   contract or creative rules -> starts the game.
 ## - In the game (`state` set): Esc / Start opens the pause menu (game paused): Resume, How to play,
@@ -397,6 +398,7 @@ func _screen_title() -> void:
 		_focus_pref = how
 	_button(tr("MENU_CONTROLS"), _show.bind(_screen_controls))
 	_button(tr("MENU_SETTINGS"), _show.bind(_screen_settings))
+	_button(tr("MENU_CREDITS"), _show.bind(_screen_credits))
 	_button(tr("MENU_QUIT"), get_tree().quit)
 
 
@@ -1065,6 +1067,74 @@ func _screen_settings() -> void:
 		slider.value_changed.connect(_set_volume.bind(key, pct))
 	_gap()
 	_back_button(_home)
+
+
+## A scrolling column for long texts: the title above and the buttons below it stay put.
+func _scroll_column() -> VBoxContainer:
+	_inner_scroll = ScrollContainer.new()
+	_inner_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_box.add_child(_inner_scroll)
+	var col := VBoxContainer.new()
+	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	col.add_theme_constant_override("separation", 4)
+	_inner_scroll.add_child(col)
+	return col
+
+
+func _space(parent: Node, h: float) -> void:
+	var c := Control.new()
+	c.custom_minimum_size.y = h
+	parent.add_child(c)
+
+
+func _screen_credits() -> void:
+	_back = _home
+	_title(tr("MENU_CREDITS"))
+	var col := _scroll_column()
+	for row: Array in Credits.TEAM:
+		_label(tr(row[0]), 18, CYAN, col)
+		_label(row[1], 28, TEXT, col)
+		_space(col, 14)
+	_label(tr("CRED_MODELS"), 18, CYAN, col)
+	_label("Quaternius", 22, TEXT, col)
+	_label("quaternius.com  ·  CC0", 17, DIM, col)
+	_space(col, 14)
+	_label(tr("CRED_PROPS"), 18, CYAN, col)
+	for entry: Array in Credits.CC_BY:
+		_label(entry[0], 22, TEXT, col)
+		for m: Array in entry[1]:
+			var line := "“%s”  ·  %s" % [m[0], m[1]]
+			_label(line + ("  ·  " + tr("CRED_CHANGED") if m[2] else ""), 17, DIM, col)
+		_space(col, 6)
+	_label(tr("CRED_CC_BY") % Credits.CC_BY_URL, 17, DIM, col)
+	_space(col, 14)
+	_label(tr("CRED_SOUND"), 18, CYAN, col)
+	_label("Kenney", 22, TEXT, col)
+	_label("kenney.nl  ·  CC0", 17, DIM, col)
+	_space(col, 6)
+	_label(tr("CRED_FREESOUND"), 22, TEXT, col)
+	_label(",  ".join(PackedStringArray(Credits.FREESOUND)), 17, DIM, col)
+	_label("freesound.org  ·  CC0", 17, DIM, col)
+	_space(col, 14)
+	_label(tr("CRED_ENGINE"), 18, CYAN, col)
+	_label("Godot Engine", 22, TEXT, col)
+	_label("godotengine.org/license", 17, DIM, col)
+	_gap(4)
+	var buttons := _row()   # side by side: up / down are free to scroll the list
+	_back_button(_home, buttons)
+	_button(tr("CRED_LICENCES"), _show.bind(_screen_licences), buttons)
+
+
+func _screen_licences() -> void:
+	var back := _show.bind(_screen_credits)
+	_back = back
+	_title(tr("CRED_LICENCES"))
+	var col := _scroll_column()
+	for block in Credits.engine_licences():
+		_label(block, 15, DIM, col)
+		_space(col, 12)
+	_gap(4)
+	_back_button(back)
 
 
 func _set_volume(v: float, key: String, pct: Label) -> void:
