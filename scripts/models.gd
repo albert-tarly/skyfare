@@ -67,6 +67,7 @@ const STYLE_STRIDE := 1 << 32
 const STYLE_HOOD := 1
 const STYLE_EXEC := 2   # sober suits only (EXEC_SUITS)
 const STYLE_ELDER := 4  # an old body, posture and walk (ElderBody), quiet clothes
+const STYLE_ANDROID := 5  # a ring of light round the head (HeadRing), everyday clothes
 const STYLE_VIP := 3    # bright suits and dresses (VIP_SUITS/VIP_DRESSES), gloves and a bag (GLOVES, BAGS)
 const _HOODIES := ["242424", "2b2b2e", "1f2a44", "2d3a2d", "3a2230", "33302c"]
 
@@ -549,6 +550,8 @@ static func person(pick: int, anim := "Idle") -> Node3D:
 		PaxProps.wear_sunglasses(holder)
 	if int(parts.style) == STYLE_ELDER:
 		PaxProps.wear_specs(holder, int(parts.model) >= 6)
+	if int(parts.style) == STYLE_ANDROID:
+		HeadRing.wear(holder)
 	if int(parts.style) == STYLE_VIP:   # gloves on everywhere: waiting, on the stairs, in the cab
 		var leather := vip_leather(person_file(pick), int(parts.outfit))
 		holder.set_meta("bag", BAGS[leather[1]])

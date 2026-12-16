@@ -1,6 +1,6 @@
 ---
 name: pax-hand-posing
-description: Posing a seated passenger's or the driver's hands, arms and fingers in Skyfare (hand on a knee/thigh, on a prop like the toolbox lid, gestures, thumbs up, elbow placement), reshaping a body or its posture (the Old-Timers' stoop, stick and walk), posing the driver in their room (grips on food, sitting on the bed), fixing a passenger who pokes through the taxi getting in or out, or tuning PaxActing anchors, wrist turns and finger curls from owner feedback. Use before touching pax_acting.gd or home_body.gd hand code or rendering acting stills.
+description: Posing a seated passenger's or the driver's hands, arms and fingers in Skyfare (hand on a knee/thigh, on a prop like the toolbox lid, gestures, thumbs up, elbow placement), reshaping a body or its posture (the Old-Timers' stoop, stick and walk), the Android's head ring and stillness, posing the driver in their room (grips on food, sitting on the bed), fixing a passenger who pokes through the taxi getting in or out, or tuning PaxActing anchors, wrist turns and finger curls from owner feedback. Use before touching pax_acting.gd or home_body.gd hand code or rendering acting stills.
 ---
 
 # Posing passenger hands (Skyfare)
@@ -329,6 +329,34 @@ seed, so the same person always has the same head (ride and phone photo).
 - Once the look is roughly right, go to the full acting video and collect notes there: the owner found still-by-still
   rounds on small details too granular.
 - Don't edit scripts while a render that starts several Godot runs is going: the later runs load the half-made file and hang.
+
+## The Android: stillness and the ring of light (Dec 2026)
+
+- **The ring** (`scripts/head_ring.gd`, put on by `Models.person()` for `STYLE_ANDROID`): a circle floating round the head
+  at the forehead, in three arcs. The owner dropped the first version, a small light on the temple: it looked like a known
+  game's androids. Check any new "robot" mark against known films and games before building it.
+- **How it was picked:** three versions (band on the head / thin full ring / three arcs), each on all four bodies, front,
+  side and back, in an isolated scene; the owner chose from the pictures, and only then did it go into the game.
+- **Fit:** `_fit` cuts the head mesh, hair included, at eye height + `UP`, takes the middle and the widest radius, and adds
+  `GAP`. No per-body numbers; cached per body model. It hangs on a BoneAttachment3D on the Head bone, so it works while
+  waiting, on the stairs and in the cab.
+- **Its states** come from the stance: `"lamp"` in ACTS / IDLES = `HeadRing.mode` ("" slow blue pulse and turn, "amber"
+  fast spin, "red" stops dead and flashes, "flash" spins up, "send" steps with each blink). `held` = a finger on it: the
+  nearest arc comes round to `TOUCH` and waits there.
+- **Finger on the ring** (`"L": "ring"`, left hand only): the touch spot is person meta `ring_touch`, so the hand follows
+  the fitted radius. The wrist goes `RING_REACH` back from it: the index tip as drawn, measured after the IK. Change
+  `RING_AIM` and `RING_REACH` must be measured again.
+- **The car door:** the ring is wider than the head and cut through the frame. `cutscenes._ring_on` puts it out while
+  ducking (0.15 s), and it lights up again once seated or standing (0.5 s). Anything else wide on a head needs the same check.
+- **The mirror decides the size:** the player sees the passenger a few dozen pixels tall. The temple light was close to
+  invisible there. Crop the mirror inset out of a clip before calling a small light or prop done.
+- **Stillness is the acting:** the body doesn't jolt on bumps, only the head moves, at one speed (`SNAP`) and then stops
+  dead. `cock` = head tilt, `dip` = nod. `LEVEL` is the head pitch that looks straight ahead on the upright back; without
+  it the head droops.
+- **Upright while the cab tilts:** measure the torso against the world, don't trust the formula. The pitch was only half
+  cancelled until the factor became 2.
+- **On the stairs:** no handrail and no phone, both arms straight down (`_sides_hold`), one move to the door handle. Flat
+  hands on the thighs: `FLAT_UP` (height), `FLAT_TIP` (fingers tipped onto the cloth).
 
 ## Getting in and out without poking through the taxi
 

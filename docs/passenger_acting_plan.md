@@ -52,7 +52,7 @@ sit down, and picks it up again before getting out.
 | Shady | Bulky, squarish dark sports bag; **always** black sunglasses and the hood up (hoodie models only: a woman's hoodie model to find) | Bag on the bench beside them, one hand on it, the other in the pocket | models |
 | Couple | Both on their phones (ignoring each other); her: shoulder bag; him: the other hand on the handrail | Bag on her lap; between lines both stare into their phones, or arms crossed looking out of their windows | model |
 | Elder | Walking stick (instead of the phone; the other hand still on the handrail) | Stick upright between the knees, both hands on its top | model |
-| Android | Nothing to carry; a small light on the temple (blue idle, amber while "thinking", red on impact) | Sits perfectly symmetric | code |
+| Android | Nothing to carry; a ring of light floating round the head, broken into three arcs (blue idle, amber while "thinking", red on impact; owner: a light on the temple looked like a known game) | Sits perfectly symmetric | code |
 | Streamer | Phone on a short selfie stick with a small ring light | Phone held up at arm's length, filming themselves | stick + light: code |
 | Worker | Metal toolbox (free hand) | Toolbox on the bench beside them, one hand on it, the other on the knee | model |
 
@@ -252,19 +252,19 @@ glasses/collar.
 ### The Android (ANDROID)
 **Idle:** perfectly symmetric posture, hands flat on the knees, back off the backrest. **Does not sway with the car**
 at all (the others lean, it stays upright like a gyroscope: the creepiest part). Head moves in short snaps with
-dead-still pauses: forward, to the window, to the driver; the temple light pulses slowly. Every ~20 s: a short
-"scan" (head tilts, the light goes amber, flickers).
+dead-still pauses: forward, to the window, to the driver; the ring pulses and turns slowly. Every ~20 s: a short
+"scan" (head tilts, the ring goes amber and spins fast).
 
 | Line | Acting |
 |---|---|
-| BOARD_1 "Destination uploaded" | temple light flashes, head snaps to the driver |
+| BOARD_1 "Destination uploaded" | the ring flashes, head snaps to the driver |
 | BOARD_2 "You will not take it" | tiny head tilt |
 | BOARD_3 "My threat level is zero" | both palms shown, held still |
 | TALK1_1 "Do you enjoy your function?" | head turns to the driver in two steps |
-| TALK1_3 "I carry a mind" | a finger to the temple |
+| TALK1_3 "I carry a mind" | a finger to the ring (it stops, an arc under the fingertip) |
 | TALK1_5 "My body is leased too" | palm flat on the chest |
 | TALK2_1 "Your blink rate" | leans forward, scanning the driver's face in the mirror, light amber |
-| TALK2_3 / TALK2_5 | still, head tilted; on "keep you on a list" taps the temple |
+| TALK2_3 / TALK2_5 | still, head tilted; on "keep you on a list" taps the ring |
 | ROUGH (and every crash) | light flashes red, the head snaps back to centre; no grab, no sway |
 | GOOD / BAD | one stiff nod; on BAD_2 the light blinks in a pattern ("sending") |
 
@@ -349,7 +349,7 @@ The driver's face slice in the mirror glances at the mirror on their own **D** l
 | Sunglasses | jfVp7cW8E5, J-Toastie, CC-BY | frame recoloured black too |
 | Selfie stick | afItoGCR6WR, Gabriel Valdivia, CC-BY | |
 | Phone | k2kgBepoMU, Quaternius, CC0 | |
-| Code-built | earpiece, temple light, glow necklace, raised hood, cash | no sick bag (owner: nobody takes it in the dialogue) |
+| Code-built | earpiece, head ring of light, glow necklace, raised hood, cash | no sick bag (owner: nobody takes it in the dialogue) |
 
 Shady: hoodie models only (owner). No free woman-in-hoodie model with our skeleton exists, so the woman's Shady is
 F_Casual wearing the men's hoodie top (M_Casual_Hoodie `Casual_Body` bound to her skeleton: fits, see
@@ -372,7 +372,7 @@ CC-BY picks need their authors in the game's credits (LICENSES.md).
 | Exec | approved 2026-12-14 (owner): briefcase on the bench (left hand), coffee cup in the right (sip centred on the mouth), seat 12 cm towards the right door (Car.SEAT_SHIFT), watch check, phone call (half-circle reach to the earpiece, approved frame by frame), line gestures (point, stop palm, chop, offer, jab, cup kept away on bumps); boarding: case + cup in hand (gripped as in the cab), no handrail, powered door, case onto the seat; BAD/GOOD reactions not rendered (drop-off cut-in has no mirror) |
 | VIP | approved 2026-12-15 (owner, acting and outfits): base pose + bags approved 2026-12-14 (owner): men suit only; him a slim clutch (held by its top edge, glued to the hand on the stairs, on the lap seated), her the handbag at half size (15 cm, SwingBag: carried in the crook of the arm swinging, on the lap bottom towards the knees with the handle folded forward and jumping on bumps, resting on the skirt: LAP_LIFT measured per body); hands crossed on the bag, chin up. Idles, line gestures, ROUGH built; full videos approved. Colourful suits and dresses, gloves from the pickup on, bag and gloves picked separately, same colour allowed, shoes in the gloves' colour (2026-12-15; Exec = sober suits) |
 | Elder | approved 2026-12-16 (owner): old bodies made from the young models (scripts/elder_body.gd: shape, stoop, legs at 85 %, grey hair in several cuts, beard, glasses), a walk led by the stick (right hand on it, the other on the handrail), the stick upright between the knees with both hands on its crook; it falls to the left knee when both hands are needed and is picked up again. Idles and line gestures built, knee pat with the hands only. BAD/GOOD not rendered |
-| Android | - |
+| Android | poses and ring approved 2026-12-16 (owner), full videos rendered and checked 2026-12-17 (gesture timing against the pauses in the voice takes): flat hands, upright against the car's tilt, snapping head, three-arc head ring (HeadRing: blue / amber / red / "sending", off while ducking through the car door), all line acts, scan idle, arms at the sides on the stairs |
 | Tourist | - |
 | Shady | approved 2026-12-14: bag on the bench (forearm along it), hand in the pocket, idles rear look (body + hips + knees turn, feet planted, hand braced on the bag) / mirror / wrist-only pat / window, line gestures (lean-in on the bonus, jab down, arm over the bag), bag carried lengthwise. Open: slivers under the woman's arms (sleeve fold at the elbow) |
 | Streamer | - |

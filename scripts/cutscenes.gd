@@ -102,6 +102,7 @@ var _foot: Vector3
 var _top: Vector3
 var _sgn := 1.0                           # +1: right door, -1: left door
 var _door: Node3D                         # the taxi's rear door pivot on that side (TaxiDoors)
+var _android := false                     # arms still at the sides, no handrail; only the door gets a hand
 var _hand := "L"                          # the hand on the door's side: handrail and door (IK); the other holds the phone
 var _ik: SkeletonModifier3D
 var _ik_target: Node3D
@@ -325,6 +326,7 @@ func play_stairs(boarding: bool, spot: Vector3, side: Vector3, shirt: Color, ski
 		# side is free for the handrail and the door, placed there by arm IK (Models.arm_ik).
 		_hand = "R" if _sgn > 0.0 else "L"
 		_brisk = not _couple and str(car.get("passenger_type")) == "EXEC"
+		_android = not _couple and str(car.get("passenger_type")) == "ANDROID"
 		if _brisk:
 			_hand = "L"   # the case hand (the seated pose too: case left, cup right)
 		var kit := _equip(_person)
@@ -523,6 +525,9 @@ func _board_person() -> void:
 		# The hand goes from where it stopped on the rail straight to the handle (it used to let go
 		# first and hang in the air for a moment).
 		var handle := TaxiDoors.grip(_door, 0.12, 0.06, 0.1) if _door else _top
+		if _android:   # from the side straight to the handle and back, one move
+			_arms(0.0, _ease(clampf(u / 0.3, 0.0, 1.0)) * _ease(clampf((1.0 - u) / 0.3, 0.0, 1.0)), handle)
+			return
 		_arms(1.0 - u, _ease(clampf((1.0 - u) / 0.3, 0.0, 1.0)),
 			(_person.get_meta("rail_top", handle) as Vector3).lerp(handle, _ease(clampf(u / 0.3, 0.0, 1.0))))
 	elif _t >= float(_times.ride):
@@ -536,7 +541,7 @@ func _board_person() -> void:
 		_face(_top - _foot)
 		var grip := _rail_grip()
 		_person.set_meta("rail_top", grip)   # (per person: the couple's second may ride while the first opens)
-		_arms(1.0, 0.0 if _brisk else _ease(clampf(u / 0.15, 0.0, 1.0)), grip)
+		_arms(1.0, 0.0 if _brisk or _android else _ease(clampf(u / 0.15, 0.0, 1.0)), grip)
 	elif _t >= float(_times.walk):
 		_play("Walk")
 		_anim_speed(_walk_speed / WALK_SPEED)
@@ -703,7 +708,7 @@ func _alight_person() -> void:
 		var u := _ridden("ride")
 		_person.global_position = _top.lerp(_foot, u)
 		_face(_foot - _top)
-		_arms(1.0, 0.0 if _brisk else _ease(clampf(u / 0.15, 0.0, 1.0)) * (1.0 - _ease(clampf((u - 0.9) / 0.1, 0.0, 1.0))),
+		_arms(1.0, 0.0 if _brisk or _android else _ease(clampf(u / 0.15, 0.0, 1.0)) * (1.0 - _ease(clampf((u - 0.9) / 0.1, 0.0, 1.0))),
 			_rail_grip())
 	else:
 		var u := _phase("walk", maxf(_path_length() / _walk_speed, 0.4))
@@ -805,6 +810,9 @@ func _equip(p: Node3D) -> Dictionary:
 		holds.phone = _cup_hold()   # (the right hand: _hand is "L" for the Exec)
 		_give_carry(p, _hand)
 		_give_cup(p, "R" if _hand == "L" else "L")
+	elif _android:   # no phone, eyes ahead, both arms held straight down (the walk would swing them)
+		holds.phone = _sides_hold()
+		holds.look = {}
 	elif _carry_kind == "":
 		Models.give_phone(p, holds.phone, "L" if _hand == "R" else "R")
 	else:
@@ -833,6 +841,15 @@ static func _holds() -> Dictionary:
 		# Right arm hanging a little out from the side, elbow soft: carrying something by its handle.
 		"carry": {"UpperArm.R": Basis(z, -0.13), "LowerArm.R": Basis(x, -0.12)},
 	}
+
+
+## Both arms straight down by the sides, a little out (the Android; rig space like _holds).
+static func _sides_hold() -> Dictionary:
+	var z := Vector3.BACK
+	var x := Vector3.RIGHT
+	var up := Vector3.UP   # the palms turned in to the thighs, half at the elbow, half at the wrist
+	return {"UpperArm.R": Basis(z, -0.06), "LowerArm.R": Basis(x, -0.05) * Basis(up, 0.6), "Wrist.R": Basis(up, 0.6),
+		"UpperArm.L": Basis(z, 0.06), "LowerArm.L": Basis(x, -0.05) * Basis(up, -0.6), "Wrist.L": Basis(up, -0.6)}
 
 
 ## Her handbag arm (right arm, rig space like _holds): the elbow at the side, the forearm forward and a
@@ -1262,8 +1279,15 @@ func _play(anim: String) -> void:
 		Models.play(_person, anim)
 
 
+## The Android's ring of light goes out while ducking through the car door: it would cut through the frame.
+func _ring_on(yes: bool) -> void:
+	if _person.has_meta("ring"):
+		(_person.get_meta("ring") as HeadRing).on = yes
+
+
 ## Still pose (see Models.pose); the next _play() lets the animation run again.
 func _hold_pose(sit: float, duck: float, together: float) -> void:
+	_ring_on(true)
 	_anim = "pose"
 	Models.pose(_person, sit, duck, together)
 
@@ -1342,6 +1366,7 @@ func _climb(a: Vector3, b: Vector3, u: float) -> void:
 ## seated passenger's pose, place and size (Car.PASSENGER_SEAT / PASSENGER_SCALE), so the hand-over
 ## to the car is invisible. The feet stay on the cab floor all the way.
 func _door_pose(sit: float, slide: float) -> void:
+	_ring_on(sit < 0.03)
 	var consts: Dictionary = car.get_script().get_script_constant_map()
 	var size := Models.size_of(_person)
 	var seat_scale := float(consts.PASSENGER_SCALE) * size

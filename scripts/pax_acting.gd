@@ -26,11 +26,37 @@ const BASE := {
 	"VIP": {"L": "purse", "R": "purse", "look": Vector2(0.0, -0.12), "slump": -0.08},
 	# Upright, the walking stick standing between the knees, both hands on its crook (plan: Elder).
 	"ELDER": {"L": "stick", "R": "stick", "look": Vector2(0.0, 0.1), "slump": -0.04},
+	# Perfectly symmetric, the back off the backrest, both hands flat on the knees (plan: Android).
+	"ANDROID": {"L": "flat", "R": "flat", "look": Vector2.ZERO, "slump": -0.3},
 }
 
 ## Per type and line (the key after PAX_<TYPE>_): [[share of the line's length, stance changes], ...];
 ## the last entry reached holds until the next line. "after": what they do once the line is over.
 const ACTS := {
+	# The Android (plan): nothing moves but the head, in snaps, and the ring of light round it ("lamp" = HeadRing.mode).
+	# "cock" = the head tilted to the side, "dip" = down (a stiff nod), both snapped too.
+	"ANDROID": {
+		"BOARD_1": {"at": [[0.0, {"look": "driver", "lamp": "flash"}], [0.6, {"look": "driver"}]]},
+		# "You will not take it. That is acceptable.": a tiny tilt of the head
+		"BOARD_2": {"at": [[0.0, {"look": "driver"}], [0.45, {"look": "driver", "cock": 0.16}]]},
+		# "My threat level is zero.": both palms shown, held still
+		"BOARD_3": {"at": [[0.0, {"L": "stop", "R": "stop", "look": "driver"}], [0.62, {"look": "driver"}]]},
+		# "Operator. | Do you enjoy your function?": round to the driver in two steps
+		"TALK1_1": {"at": [[0.0, {"look": "halfway"}], [0.35, {"look": "driver"}]]},
+		# "I carry a mind from place to place.": a finger to the ring
+		"TALK1_3": {"at": [[0.0, {"look": "driver"}], [0.42, {"L": "ring", "look": "driver"}], [0.88, {"look": "driver"}]]},
+		"TALK1_5": {"at": [[0.0, {"R": "heart", "look": "driver"}], [0.6, {"look": "driver"}]]},
+		# "Your blink rate indicates fatigue.": leans in, scanning the driver's face in the mirror
+		"TALK2_1": {"at": [[0.0, {"look": "driver", "fwd": 0.16, "lamp": "amber"}], [0.9, {"look": "driver"}]]},
+		"TALK2_3": {"at": [[0.0, {"look": "driver", "cock": 0.16}]]},
+		# "... I will keep you on a list.": taps the ring
+		"TALK2_5": {"at": [[0.0, {"look": "driver", "cock": 0.16}], [0.68, {"L": "ring", "look": "driver", "lamp": "amber"}]]},
+		"ROUGH": {"at": [[0.0, {"look": Vector2.ZERO, "lamp": "red"}], [0.4, {"look": "driver"}]]},
+		"GOOD": {"at": [[0.0, {"look": "driver"}], [0.12, {"look": "driver", "dip": 0.3}], [0.24, {"look": "driver"}]]},
+		"BAD_2": {"at": [[0.0, {"look": "driver"}], [0.12, {"look": "driver", "dip": 0.3}], [0.24, {"look": "driver"}],
+			[0.45, {"look": "driver", "lamp": "send"}]]},
+		"BAD": {"at": [[0.0, {"look": "driver"}], [0.12, {"look": "driver", "dip": 0.3}], [0.24, {"look": "driver"}]]},
+	},
 	"ELDER": {
 		# "these old knees": a little lean forward, both hands patting the knees (owner)
 		"BOARD_1": {"at": [[0.0, {"look": "driver"}], [0.3, {"L": "kneepat", "R": "kneepat", "fwd": 0.3, "look": Vector2(0.0, 0.4)}],
@@ -200,6 +226,8 @@ const IDLES := {
 	# (plan: a slow look down into the smog, a nod to themselves, dozes off and wakes with a start, the collar)
 	"ELDER": [["below", Vector2(5.0, 8.0), 2.0], ["nod", Vector2(2.2, 3.0), 1.0], ["doze", Vector2(6.0, 9.0), 1.0],
 		["collar", Vector2(2.6, 3.2), 1.0]],
+	# (plan: the head snaps to the window or the driver and stays dead still; now and then a scan)
+	"ANDROID": [["window", Vector2(2.5, 4.5), 1.5], ["stare", Vector2(2.5, 4.5), 1.5], ["scan", Vector2(3.4, 4.0), 1.0]],
 	"": [["window", Vector2(4.0, 7.0), 2.0], ["down", Vector2(2.5, 4.0), 1.0], ["shift", Vector2(1.2, 1.6), 1.0]],
 }
 const STICK_GRIP := Vector3(0.02, 0.034, 0.09)   # a wrist from the crook's middle: out to its side, up, back
@@ -211,6 +239,13 @@ var _gripped := {}
 const STICK_OVER := 0.028   # the right hand that much higher: it lies on the left one
 var _stick_xf := Transform3D.IDENTITY
 const IDLE_GAP := Vector2(6.0, 15.0)   # seconds between idle actions
+const IDLE_GAP_ANDROID := Vector2(3.0, 7.0)
+const SNAP := 7.0          # rad/s: the Android's head goes at one speed, then stops dead
+const LEVEL := -0.34       # the head's pitch that looks straight ahead on that upright back
+var _ring: HeadRing        # the Android's light round the head
+var _lamp := ""
+var _cock := 0.0
+var _dip := 0.0
 
 ## How much the hands move while they talk (plan: Exec sharp, Partier big, Elder slow, Android none).
 const TALK_HANDS := {"WORKER": 0.45, "EXEC": 1.0, "PARTIER": 1.5, "ELDER": 0.5, "ANDROID": 0.0, "VIP": 0.6}   # (the Elder: never off the stick for this, only for a line's own gesture)
@@ -490,6 +525,10 @@ func _ready() -> void:
 		for mi: MeshInstance3D in _phone.find_children("*", "MeshInstance3D", true, false):
 			mi.layers = 1 | CarFx.LAYER_PASSENGER
 		person.add_child(_phone)
+	if type == "ANDROID":
+		_ring = person.get_meta("ring") if person.has_meta("ring") else null
+		if _ring:
+			_ring.level = 0.0   # went out to get through the door: lights up again once seated
 	if type == "ELDER":
 		_stick = PaxProps.walking_stick()
 		for mi: MeshInstance3D in _stick.find_children("*", "MeshInstance3D", true, false):
@@ -509,7 +548,21 @@ func pose(lean: Vector2, delta: float) -> void:
 	_nod = lerpf(_nod, float(want.get("nod", 0.0)), 1.0 - exp(-delta * 4.0))
 	_shake = lerpf(_shake, float(want.get("shake", 0.0)), 1.0 - exp(-delta * 4.0))
 	look += Vector2(0.14 * _shake * sin(_t * 4.0), 0.13 * _nod * maxf(0.0, sin(_t * 4.2)))
-	_look = _look.lerp(look, k)
+	_lamp = str(want.get("lamp", ""))
+	if _ring:
+		_ring.mode = _lamp
+		_ring.held = str(want.L) == "ring"
+	if type == "ANDROID":
+		# Snaps with dead stops; the body stays upright in the world whatever the car does, like a gyroscope: it
+		# takes the car's bank and pitch back in full, and no inertia or shake (plan: the creepiest part).
+		_look = _look.move_toward(look + Vector2(0.0, LEVEL), SNAP * delta)
+		_cock = move_toward(_cock, float(want.get("cock", 0.0)), SNAP * 0.4 * delta)
+		_dip = move_toward(_dip, float(want.get("dip", 0.0)), SNAP * 0.5 * delta)
+		var hull: Node3D = car.call("body") if car and car.has_method("body") else null
+		# (forwards/back only the spine bends: twice the angle keeps the torso upright, measured)
+		lean = Vector2(hull.rotation.z, clampf(-hull.rotation.x * 2.0, -0.4, 0.3)) if hull else Vector2.ZERO
+	else:
+		_look = _look.lerp(look, k)
 	_slump = lerpf(_slump, float(want.slump), k)
 	_fwd = lerpf(_fwd, float(want.fwd), 1.0 - exp(-delta * 3.0))
 	_twist = lerpf(_twist, float(want.get("twist", 0.0)), 1.0 - exp(-delta * 3.5))
@@ -558,12 +611,12 @@ func pose(lean: Vector2, delta: float) -> void:
 		"Chest": Basis(up, _look.x * 0.12 + _twist * 0.5),
 		"Neck": Basis(up, _look.x * 0.35) * Basis(x, _look.y * 0.4 - _laugh_head * LAUGH_TILT * 0.4),
 		# Leaning forward they still look up at whoever they talk to.
-		"Head": Basis(up, _look.x * 0.53) * Basis(x, _look.y * 0.6 - _jerk * 0.25 - _fwd * 0.75 - _laugh_head * LAUGH_TILT),
+		"Head": Basis(up, _look.x * 0.53) * Basis(x, _look.y * 0.6 - _jerk * 0.25 - _fwd * 0.75 - _laugh_head * LAUGH_TILT + _dip) * Basis(z, _cock),
 		"Shoulder.L": Basis(z, _shrug.x),
 		"Shoulder.R": Basis(z, -_shrug.y),
 	}
 	var jolt: Jolt = car.get("jolt") if car else null
-	if jolt:   # the impact's shake, on the same frames as the driver's
+	if jolt and type != "ANDROID":   # the impact's shake, on the same frames as the driver's
 		Jolt.compose(extra, jolt.turns())
 	Models.pose(person, 1.0, 0.0, 0.3, "Idle_Neutral", recline + _slump - _fwd, lean, 0.0, extra)
 	if _lap:
@@ -717,6 +770,11 @@ func _stance(delta: float) -> Dictionary:
 	elif _bump < 1.0 and type == "ELDER":   # both hands back on the stick
 		s.L = "stick"
 		s.R = "stick" if str(s.R) != "heart" else "heart"
+	elif _bump < 1.3 and type == "ANDROID":   # the light red, the head back to the centre, nothing else
+		s.look = Vector2.ZERO
+		s.lamp = "red"
+		s.cock = 0.0
+		s.dip = 0.0
 	elif _bump < 1.0 and not type in NO_GRAB:
 		s.R = "grab"
 	return s
@@ -841,6 +899,12 @@ func _idle_step(delta: float, s: Dictionary) -> void:
 		"collar":  # straightens the collar with two fingers, chin up
 			s.R = "collar" if u > 0.08 and u < 0.82 else s.R
 			s.look = Vector2(0.08 * sin(_idle_t * 4.0), -0.12) if u > 0.2 and u < 0.8 else s.look
+		"stare":   # the Android: at the driver, dead still
+			s.look = "driver"
+		"scan":    # ... the head tilts, the light goes amber and flickers, the eyes sweep the cab in steps
+			s.lamp = "amber"
+			s.cock = 0.2 if u > 0.06 and u < 0.94 else 0.0
+			s.look = Vector2([0.0, 0.45, 0.15, -0.25, 0.0][clampi(int(u * 5.0), 0, 4)], 0.06)
 		"window":
 			s.look = "window"
 		"down":
@@ -849,7 +913,8 @@ func _idle_step(delta: float, s: Dictionary) -> void:
 			s.slump = float(s.slump) - 0.08 * sin(PI * clampf(u, 0.0, 1.0))
 	if _idle_t >= _idle_len:
 		_idle = ""
-		_next_idle = _rng.randf_range(IDLE_GAP.x, IDLE_GAP.y)
+		var gap := IDLE_GAP_ANDROID if type == "ANDROID" else IDLE_GAP
+		_next_idle = _rng.randf_range(gap.x, gap.y)
 		on_call = false
 		_cup_tilt_to = 0.0
 
@@ -890,6 +955,8 @@ func _look_at(look: Variant) -> Vector2:
 	match str(look):
 		"driver":
 			return Vector2(0.62 if side > 0.0 else -0.3, -0.04)
+		"halfway":   # the Android's first step round to them
+			return _look_at("driver") * 0.5
 		"window":
 			return Vector2(-1.0 * side, 0.05)
 		BELOW:
@@ -944,7 +1011,7 @@ func _place_hand(h: String, what: String, delta: float) -> void:
 	# The neck rub too, like the yawn (owner: a raised, outward elbow twisted the shoulder; the forearm
 	# should go up, not back).
 	var high := what in ["raise", "self", "eyes", "mouth", "brow", "salute", "wave", "thumb", "neck", "cheek", "sip", "ear", "watch",
-		"point", "pointleft", "gun", "finger", "stop", "lapel", "cupaway", "smooth", "jabdown", "tip", "phone", "show", "glove", "heart", "hush", "kite", "wag", "collar"]
+		"point", "pointleft", "gun", "finger", "stop", "lapel", "cupaway", "smooth", "jabdown", "tip", "phone", "show", "glove", "heart", "hush", "kite", "wag", "collar", "ring"]
 	var pole := Vector3(s * 0.3, -0.5, -0.05) if high else Vector3(s * 0.45, -0.2, 0.35)
 	if what == "glove":   # the picking hand's elbow raised out to the side, well above the other one (owner)
 		pole = Vector3(s * 0.05, -0.65, 0.3)   # a little out, down and back (owner: out to the side lifted it to
@@ -968,6 +1035,10 @@ func _place_hand(h: String, what: String, delta: float) -> void:
 		pole = ((_bag_elbow[h] as Vector3) - shoulder) * 2.0
 	elif what == "over":
 		pole = Vector3(s * 0.55, -0.1, 0.1)
+	elif what == "flat":   # the Android: elbows by the sides, the same on both
+		pole = Vector3(s * 0.28, -0.5, 0.25)
+	elif what == "ring":
+		pole = Vector3(s * 0.45, -0.6, -0.2)
 	elif what in ["purse", "stick"]:   # elbows by the sides, a little out
 		pole = Vector3(s * 0.35, -0.5, 0.2)
 	elif what == "brace":   # the elbow out to the side and forward: the arm swings round to the bag
@@ -1016,6 +1087,8 @@ const PURSE_HANDS := Vector3(0.06, 0.03, 0.02)   # crossed hands on the lap prop
 const KNEEPAT_AT := 0.66     # a knee pat: the wrist that far along the thigh (hip 0 .. knee 1), the fingers over the knee
 const KNEEPAT_UP := 0.105    # m from the bone line up to the wrist (the leg's top is +0.07..0.08 there on both Elders,
                              # measured on the seated skinned mesh): the palm lies on the cloth
+const FLAT_UP := 0.088       # ... the Android's, not patting: lower, the fingers tipped onto the cloth
+const FLAT_TIP := 0.12       # rad
 const PAT_SLOPE := 18.0      # deg: the hand tipped down along the thigh's slope towards the knee
 const PAT_TIP := 0.5   # rad: how far a pat lifts the fingers at the wrist
 const BAG_ARM := 0.045   # the forearm's middle this far above the bag's top
@@ -1041,6 +1114,7 @@ const HAND_SHAPES := {
 	"pocket": Vector3(0.0, 0.0, 0.6), "brace": Vector3(0.0, 0.0, 0.3), "smooth": Vector3(0.0, 0.0, 0.1),
 	"jabdown": Vector3(0.0, 0.0, 1.3), "purse": Vector3(0.0, 0.0, 0.3),
 	"tip": Vector3(0.0, 0.0, 0.9), "glove": Vector3(0.0, 0.0, 0.45), "show": Vector3(0.0, 0.0, 0.08), "phone": Vector3(0.0, 0.0, -0.12),   # fingers flat along the phone (owner; 0.03 still poked through it)
+	"flat": Vector3(0.0, 0.0, 0.06), "ring": Vector3(0.0, 0.0, 1.3),
 	"stick": Vector3(0.0, 0.0, 0.95), "kneepat": Vector3(0.0, 0.0, 0.2), "heart": Vector3(0.0, 0.0, 0.15), "hush": Vector3(0.0, 0.0, 0.12),
 	"kite": Vector3(0.0, 0.0, 0.3), "wag": Vector3(0.0, 0.0, 1.3), "collar": Vector3(0.0, 0.0, 0.7), "headtap": Vector3(0.0, 0.0, 0.25),
 	"lapel": Vector3(0.0, 0.0, 0.45), "clutch": Vector3(0.0, 0.0, 0.9), "watchtap": Vector3(0.0, 0.0, 0.5),
@@ -1053,6 +1127,7 @@ const FINGER_CURL := {
 	"pointleft": {"Index": 0.0, "Middle": 1.0, "Ring": 1.0, "Pinky": 1.0},
 	"finger": {"Index": 0.0, "Middle": 1.0, "Ring": 1.0, "Pinky": 1.0},
 	"wag": {"Index": 0.0, "Middle": 1.0, "Ring": 1.0, "Pinky": 1.0},
+	"ring": {"Index": 0.0, "Middle": 1.0, "Ring": 1.0, "Pinky": 1.0},
 	"gun": {"Index": 0.0, "Middle": 0.1, "Ring": 1.0, "Pinky": 1.0},
 	"tip": {"Index": 0.3, "Middle": 0.8, "Ring": 1.0, "Pinky": 1.1},   # the index half out: the fingertip looked at
 	"glove": {"Index": 1.15, "Middle": 0.7, "Ring": 0.6, "Pinky": 0.5},   # thumb and index pinch (a grain of salt), the rest loose
@@ -1065,7 +1140,10 @@ const THUMB_OUT := ["thumb", "gun"]
 const AIMED := ["knee", "kneepat", "thigh", "toolbox", "lid", "thumb", "case", "cup", "sip", "chop", "drum", "ear", "watch",
 	"point", "pointleft", "gun", "finger", "stop", "offer", "spread", "lapel", "clutch", "watchtap", "cupout", "cupaway", "jab",
 	"bag", "pat", "over", "pocket", "brace", "smooth", "jabdown", "purse", "tip", "glove", "phone", "show",
-	"stick", "heart", "hush", "kite", "wag", "collar", "headtap"]
+	"stick", "heart", "hush", "kite", "wag", "collar", "headtap", "flat", "ring"]
+## The finger on the ring: [fingers, palm] of the left hand, skeleton space (their left +X, forward +Z).
+const RING_AIM := [Vector3(-0.35, 0.74, -0.57), Vector3(-0.86, -0.5, -0.12)]
+const RING_REACH := Vector3(0.072, 0.119, 0.121)   # ... and its index tip from its wrist as drawn (person space, measured after the IK)
 const FINGERS := ["Index", "Middle", "Ring", "Pinky"]
 ## On the toolbox lid the fingers drape unevenly, index straightest (owner: all alike looked like
 ## they were struggling to hook on)
@@ -1086,6 +1164,12 @@ func _aim_dirs(h: String, what: String, final := false) -> Array:
 			return [Vector3(0.0, 0.12, 1.0).normalized().rotated(Vector3.RIGHT, tip), Vector3.DOWN.rotated(Vector3.RIGHT, tip)]
 		"thigh":
 			return [Vector3(0.0, -0.1, 1.0).normalized(), Vector3.DOWN]
+		"flat":     # along the thigh, whatever its slope on this body
+			var d := _bone_at("LowerLeg." + h) - _bone_at("UpperLeg." + h)
+			var f := Vector3(0.0, d.y, maxf(-d.z, 0.05)).normalized().rotated(Vector3.RIGHT, FLAT_TIP)
+			return [f, Vector3(0.0, -f.z, f.y)]
+		"ring":   # the index up to it from in front and below, the palm towards the face
+			return [RING_AIM[0] * Vector3(-inward.x, 1.0, 1.0), RING_AIM[1] * Vector3(-inward.x, 1.0, 1.0)]
 		"stick":    # palm down over the crook, the fingers forward and round it, crossing a little
 			return [Vector3(inward.x * 0.2, -0.3, 1.0).normalized(), Vector3(0.0, -1.0, -0.3).normalized()]
 		"heart", "collar":    # flat on the chest, the fingers across it and up
@@ -1476,10 +1560,10 @@ func _anchor(h: String, what: String) -> Vector3:
 	var knee := _bone_at("LowerLeg." + h)
 	var hip := _bone_at("UpperLeg." + h)
 	match what:
-		"kneepat":   # on top of the leg: back along it as far as the arm needs
+		"flat", "kneepat":   # on top of the leg: back along it as far as the arm needs
 			var kp := Vector3.ZERO
 			for i in 12:
-				kp = hip.lerp(knee, KNEEPAT_AT - 0.03 * i) + Vector3(s * 0.005, KNEEPAT_UP, 0.0)
+				kp = hip.lerp(knee, KNEEPAT_AT - 0.03 * i) + Vector3(s * 0.005, FLAT_UP if what == "flat" else KNEEPAT_UP, 0.0)
 				if kp.distance_to(_bone_at("UpperArm." + h)) <= _reach(h) * 0.96:
 					break
 			return kp
@@ -1508,11 +1592,16 @@ func _anchor(h: String, what: String) -> Vector3:
 			return back + fix + tune_knee
 		"thigh":
 			return hip.lerp(knee, 0.55) + Vector3(s * 0.02, 0.08, 0.0)
+		"ring":   # the wrist an index finger's length from it
+			var tap := 0.02 * maxf(0.0, sin(_t * 9.0)) if _act_key == "TALK2_5" else 0.0
+			return _from("Head", "ring") - RING_REACH + Vector3(s * (0.008 + tap), 0.0, 0.0)
 		# The Elder's
 		"stick":
 			var top := _stick_xf * Vector3(0.0, PaxProps.STICK_LONG, -ElderBody.HANDLE)
 			return top + Vector3(s * STICK_GRIP.x, STICK_GRIP.y + (STICK_OVER if h == "R" else 0.0), STICK_GRIP.z - (STICK_TOP_ON if h == "R" else 0.0))
 		"heart":
+			if type == "ANDROID":   # (no stoop: higher and further out; her chest more)
+				return _from("Chest", "self_" + h) + Vector3(s * 0.05, 0.12, -0.055 if int(person.get_meta("model", 0)) >= 6 else -0.012)
 			return _from("Chest", "self_" + h) + Vector3(s * 0.05, 0.04, 0.03)
 		"collar":
 			return _from("Head", "collar_" + h) + Vector3(0.0, 0.008 * sin(_t * 8.0), 0.0)
@@ -1787,6 +1876,9 @@ func _measure() -> void:
 		# (the ear is about level with the head joint; at -0.06 the hand stopped at the jaw)
 		# (then owner: 5 cm higher, the fingertips on top of the earpiece)
 		_local["ear_" + h] = hx * (head + Vector3(s * 0.12, 0.05, -0.12))       # the wrist in front of the ear,
+		if person.has_meta("ring_touch") and h == "L":   # (HeadRing.wear)
+			var tsk := Models._skeleton(person)
+			_local["ring"] = tsk.get_bone_global_rest(tsk.find_bone("Head")).affine_inverse() * (person.get_meta("ring_touch") as Vector3)
 		if person.has_meta("ear_spot") and h == "L":   # the earpiece (PaxProps.wear_earpiece: left ear, rest model space)
 			var sk := Models._skeleton(person)
 			var hb := sk.find_bone("Head")
@@ -1910,7 +2002,7 @@ func _set_eyes(shut: bool) -> void:
 
 func _on_bump(strength: float) -> void:
 	_bump = 0.0
-	if strength > 0.15:
+	if strength > 0.15 and type != "ANDROID":
 		_jerk = 1.0
 	_idle = ""   # wakes up with a start (_jerk)
 	_next_idle = _rng.randf_range(IDLE_GAP.x, IDLE_GAP.y)

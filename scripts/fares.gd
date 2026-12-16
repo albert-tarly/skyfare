@@ -964,7 +964,7 @@ func _show_marker(stop: Dictionary, color: Color, with_person: bool) -> void:
 
 	if with_person and Models.ENABLED:
 		# Clothed character (Quaternius, CC0) waving at the taxi, facing the stop ring.
-		var p := Models.person(Models.pick_for(fare.shirt), "Wave")
+		var p := Models.person(Models.pick_for(fare.shirt), "Idle" if fare.type == "ANDROID" else "Wave")   # (it just stands there)
 		p.position = person_spot
 		_marker.add_child(p)
 		Soles.keep(p)
