@@ -182,3 +182,22 @@ Part of the `character-acting` skill (rig facts and the owner's way of working a
   (`outside`) the hand folded down at the wrist and looked limp.
 - A light in the cab (the flash) is far stronger than it seems: energy 5 whited out the whole picture, 1.3 is a small pop. Look at
   the brightest frame. Raised props go out to the side: from the usual cab camera they cover the face otherwise.
+- **Holding a bag's strap** (the couple's woman, cutscenes.gd `_strap_grip` / `_strap_hand`): start from the strap's real place on the model (`STRAP_AT`), then
+  step back to the wrist by the hand's length (`STRAP_HAND`). A spot guessed from the shoulder put the fist on her chest, a hand's width off the strap. A shoulder
+  bag hangs with its long side front to back, so one side of the strap runs down the front of the shoulder. Keep the spot in the person's own space: the hand trails a frame on the stairs otherwise.
+- The wrist's turn needs the `neutral_globals` meta, which only the first `Models.pose` makes: someone who just walks hasn't got it yet (her hand stayed open
+  until the stairs). Make it when the bag is given.
+- **Folded arms** (`cross`; owner: tight to the chest, the arm on TOP has its hand in the other armpit, the arm under it
+  holds the top one's upper arm, the elbow over the tucked hand off the ribs; the first version had top and under the wrong way round). Per arm and per sex `CROSS_M` / `CROSS_F` = [wrist, elbow, fingers, palm] from the chest bone, so it all turns with the chest. What made it work:
+  an elbow point per arm, the top wrist ~2 cm further out than the lower forearm (closer, and the crossing flips: check from the front), shoulders rolled forward (`CROSS_ROLL`; without it the hand can't reach round the arm),
+  a separate curl per hand with the joint inside the palm left straight (`CROSS_CURL`). Folding: the right hand takes hold, the left arm closes over it and tucks in;
+  opening: the left one first (`_unfold_order`), together they slide through each other. Tune it alone: `tools/render_cross.tscn`.
+- **A hand holding an arm** (owner): the wrist is tucked low under the arm and bent back (fingers up), the palm lies on the arm's INNER side, the fingers drape over
+  the top. Coming from the front with the palm facing back gave a claw that only touched with its tips. Then fit, don't guess: `render_cross.tscn -- --fit --fov=10
+  --at=hand` closes each joint until it touches the real mesh, inside human limits (`LIMITS`), evens out neighbours (`CROSS_FINGERS` per body model) and prints the
+  wrist bend. If ring and pinky ball up, the hand sits too high or too far forward: move the wrist, not the fingers. Until the other arm arrives the hand stays loose.
+- **A hand tucked in an armpit is flat, fingers straight** (owner): `CROSS_FLAT` in `_shape_hand` takes the animation's own curl out of joints 2-4 (adding 0 curl leaves
+  the idle's bend in). Close-up: `render_cross.tscn -- --fov=12 --at=tuck`.
+- The general curl loop in `_shape_hand` covers bones 1-3 only, so the last joint (4) never bends there: fitted fingers need their own line for bone 4 (the values were
+  once shifted by one joint, and the fingers arched in the air although the fit said they touched).
+- **A phone never appears in mid-air**: `_phone_step` sends the hand to the pocket or bag first (`stash`), then shows or hides it.

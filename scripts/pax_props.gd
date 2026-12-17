@@ -112,6 +112,15 @@ const GLOVE_HAND := 0.35      # a vertex is gloved when its weights on the hand 
 static var _gloves := {}      # source mesh -> glove ArrayMesh (built once per body model)
 
 
+static func shoulder_color(person: Node3D) -> Color:
+	return SHOULDER_COLORS[int(person.get_meta("model", 0)) % SHOULDER_COLORS.size()]
+
+
+## The couple's woman's shoulder bag: the same model as the VIP's handbag, bigger, in a plain leather colour.
+const SHOULDER_BAG := 0.24     # m, its long side
+const SHOULDER_COLORS := [Color(0.36, 0.2, 0.11), Color(0.16, 0.2, 0.28), Color(0.42, 0.1, 0.12), Color(0.2, 0.24, 0.17)]
+
+
 ## The leather colour of a VIP's bag (Models.person sets it from the look).
 static func bag_color(person: Node3D) -> Color:
 	return person.get_meta("bag", BAG_PLAIN)

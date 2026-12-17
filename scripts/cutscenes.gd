@@ -360,6 +360,7 @@ func play_stairs(boarding: bool, spot: Vector3, side: Vector3, shirt: Color, ski
 			_ik2 = kit.ik
 			_ik_target2 = kit.target
 			_ik_pole2 = kit.pole
+			_give_shoulder_bag()
 			_anim2 = "pose"
 	# Walks: out of the building's doorway (if any) to the stairs, or from the stairs back in.
 	_gate = gate
@@ -506,6 +507,8 @@ func _stairs_frame() -> void:
 		_tourist_frame(get_process_delta_time())
 	if not _couple:
 		_carry_frame()
+	elif _shoulder:
+		_shoulder_frame()
 	_place_cam(_cam_a.lerp(_cam_b, smoothstep(0.0, float(_times.end), _t)))
 	if _t >= float(_times.end):
 		_end_scene()
@@ -937,6 +940,10 @@ func _arms(look: float, reach := 0.0, target := Vector3.ZERO) -> void:
 	Models.hold_weight(_person, "look", clampf(look, 0.0, 1.0))
 	if not _ik:
 		return
+	if _shoulder and _person == _shoulder_of:   # (her free hand stays on the strap)
+		_strap_hand(1.0 - clampf(reach, 0.0, 1.0) if target.distance_to(_strap_grip()) > 0.02 else 1.0)
+		target = _strap_grip().lerp(target, clampf(reach, 0.0, 1.0)) if reach > 0.0 else _strap_grip()
+		reach = 1.0
 	_ik.influence = clampf(reach, 0.0, 1.0)
 	if reach > 0.0:
 		_ik_target.global_position = target
@@ -944,10 +951,93 @@ func _arms(look: float, reach := 0.0, target := Vector3.ZERO) -> void:
 		_ik_pole.position = Vector3(0.7 if _hand == "R" else -0.7, 0.7, 0.5)
 
 
+## The couple's woman's bag (PaxActing has it on her lap once seated) hanging from the shoulder on the car door's side,
+## swinging; she holds its strap with that hand.
+var _shoulder: SwingBag
+var _shoulder_of: Node3D
+var _shoulder_at: BoneAttachment3D
+var _shoulder_t := -1.0
+var _shoulder_aim: HandAim
+const SHOULDER_OUT := 0.26     # rad: it hangs out from the body by its own thickness
+func _give_shoulder_bag() -> void:
+	if _shoulder:
+		_shoulder.queue_free()
+		_shoulder = null
+	if int(_person.get_meta("model", 0)) < 6:
+		return
+	_shoulder = SwingBag.new(PaxProps.SHOULDER_BAG, PaxProps.shoulder_color(_person))
+	_shoulder_of = _person
+	_shoulder_t = -1.0
+	add_child(_shoulder)
+	_shoulder_at = BoneAttachment3D.new()
+	_shoulder_at.bone_name = "UpperArm." + _hand
+	Models._skeleton(_person).add_child(_shoulder_at)
+	_shoulder_aim = HandAim.new()   # (after the arm IK)
+	var sk := Models._skeleton(_person)
+	sk.add_child(_shoulder_aim)
+	if not _person.has_meta("neutral_globals"):   # (the hand's turn needs it from the first step)
+		_person.set_meta("neutral_globals", Models._globals(sk, Models.neutral(_person), {}))
+	_strap_local = Vector3.INF
+
+
+## The strap's top on her shoulder (world).
+func _strap_top() -> Vector3:
+	var sc := _shoulder_of.scale.x
+	var out := Vector3.RIGHT.rotated(Vector3.UP, _shoulder_of.rotation.y) * (1.0 if _hand == "R" else -1.0)
+	return _shoulder_at.global_position + (Vector3.UP * 0.07 - out * 0.035) * sc
+
+
+## Her wrist (world) with the strap's front side in the fist; `_strap_local` = that spot on the strap, in her own space
+## (so the hand doesn't trail a frame behind on the moving stairs).
+var _strap_local := Vector3.INF
+const STRAP_AT := Vector3(0.96, 6.4, 2.65)     # model units (SwingBag): where the hand holds it
+const STRAP_HAND := Vector3(0.085, -0.03, -0.035)  # m, out / up / ahead: from the strap to the wrist
+func _strap_grip() -> Vector3:
+	if _strap_local == Vector3.INF:
+		_shoulder_frame()
+	var out := 1.0 if _hand == "R" else -1.0
+	return _shoulder_of.global_transform * (_strap_local + Vector3(STRAP_HAND.x * out, STRAP_HAND.y, STRAP_HAND.z))
+
+
+## Her hand closed round the strap (`w` 0 = off it): the fingers across it, the palm to the chest.
+func _strap_hand(w: float) -> void:
+	var neutral: Array = _shoulder_of.get_meta("neutral_globals", [])
+	var sk := Models._skeleton(_shoulder_of)
+	var b := sk.find_bone("Wrist." + _hand)
+	if b >= neutral.size():
+		return
+	var inward := 1.0 if _hand == "R" else -1.0   # (rig space: forward +Z, their left +X)
+	_shoulder_aim.aims[b] = [HandAim.hand_basis(_shoulder_of, (neutral[b] as Transform3D).basis, _hand,
+		Vector3(inward, 0.45, 0.0), Vector3(inward * 0.15, 0.0, -1.0)), w]
+	for f: String in PaxActing.FINGERS:
+		for i in [2, 3]:
+			_shoulder_aim.curls[sk.find_bone("%s%d.%s" % [f, i, _hand])] = 1.05 * w
+
+
+func _shoulder_frame() -> void:
+	var dt := _t - _shoulder_t if _shoulder_t >= 0.0 else 0.0
+	_shoulder_t = _t
+	_shoulder.visible = _shoulder_of.visible
+	var sc := _shoulder_of.scale.x
+	var fwd := Vector3.FORWARD.rotated(Vector3.UP, _shoulder_of.rotation.y)
+	var top := _strap_top()
+	_shoulder.swing(top, dt, sc)
+	var out := fwd.cross(Vector3.UP) * (1.0 if _hand == "R" else -1.0)
+	var hang := _shoulder.hang_xf(top, out, sc)   # (the shoulder goes through the strap: its long side front to back)
+	var turn := Basis(fwd, SHOULDER_OUT * (-1.0 if _hand == "R" else 1.0))
+	_shoulder.model.global_transform = Transform3D(turn * hang.basis, top + turn * (hang.origin - top))
+	_shoulder.step(dt, true)
+	var a := _shoulder_of.to_local(_shoulder.model.to_global(STRAP_AT))
+	var b := _shoulder_of.to_local(_shoulder.model.to_global(STRAP_AT * Vector3(1, 1, -1)))
+	_strap_local = a if a.z < b.z else b   # (the side in front of her)
+
+
 ## Where the free hand's wrist goes on the handrail beside the person on the stairs (a little
 ## ahead of them, palm on top of the rail; 0.07 above it left the hand under the rail once the arms
 ## were lengthened and reached the spot: owner).
 func _rail_grip() -> Vector3:
+	if _shoulder and _person == _shoulder_of:   # (no handrail: the strap)
+		return _strap_grip()
 	var fwd := Vector3.FORWARD.rotated(Vector3.UP, _person.rotation.y)
 	var right := fwd.cross(Vector3.UP)
 	var d := _foot - _top
@@ -2338,6 +2428,9 @@ func _end_scene() -> void:
 		if _couple:   # (a skipped scene: both seated, the door shut)
 			_person2.queue_free()
 			_person2 = null
+			if _shoulder:
+				_shoulder.queue_free()
+				_shoulder = null
 			var seated: Node3D = car.call("passenger_part", _part2)
 			if seated and _boarding:
 				seated.visible = true
@@ -2451,6 +2544,12 @@ func _place_cam(pos: Vector3) -> void:
 		_cam.look_at(_top + Vector3.UP * 0.9 + _forward() * 0.2, Vector3.UP)
 		return
 	if CLOSE_CAM and _kind == "stairs" and _couple and _person2:   # (... the couple: him from the side)
+		if _shoulder and "--cut-cam-her" in OS.get_cmdline_user_args():   # (... her, on the bag's side, a little from the front)
+			var f := Vector3.FORWARD.rotated(Vector3.UP, _person.rotation.y)
+			var at := _person.global_position
+			_cam.global_position = at + Vector3.UP * 1.35 + f.cross(Vector3.UP) * (1.5 if _hand == "R" else -1.5) + f * 1.5
+			_cam.look_at(at + Vector3.UP * 1.05, Vector3.UP)
+			return
 		var ahead := Vector3.FORWARD.rotated(Vector3.UP, _person2.rotation.y)
 		if _boarding:
 			ahead = (_top - _foot) * Vector3(1, 0, 1)

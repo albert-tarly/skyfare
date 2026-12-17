@@ -95,3 +95,8 @@ Part of the `character-acting` skill. Short to long: studio photo (seconds) -> c
 - **Review renders**: the police can stop the cab mid-video (a wanted passenger): the `--pax-acting` demo turns
   the police rule off. Check the durations and a contact sheet before sending.
 - **Full videos need ~2.5 GB free** for both bodies (AVI + MP4): a full disk cuts the recording off with no clear error.
+- **One body, one pose, close up**: `tools/render_cross.tscn` (folded arms; `--fov=13` = the hands only, `--frames` = folding and opening at 15 fps).
+  It also prints how deep hands and forearms sit in the body, read from the skinned meshes after the arm IK: copy it for the next such pose.
+- **The couple's studio**: `tools/render_couple.tscn` (run the scene, not the script: it needs the Sfx autoload), options in the script's header: every moment of every line from four
+  sides -> export/acting/couple. Draws only the photos and runs with `--disable-vsync`: 20 poses in 10 s instead of 10 minutes; do the same in any new studio.
+- `--cut-cam-close --cut-cam-her` = the couple's woman on the stairs, close, from her bag's side.

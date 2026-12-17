@@ -85,3 +85,5 @@ Part of the `character-acting` skill. Poses come from `Models.pose` + extra bone
   forearm and prop against the walls around them, every item, both sexes. In a narrow space point the elbow down.
 - **Relaxed sitting:** elbows down by the sides; pointing outwards looked tense. Tired = straight forward, no lean to
   the side (owner). Arms left hanging beside someone on a bed go into the mattress.
+- **Two people, one line** (the couple): every line has an act for each of them, key + "/1" (right seat) and "/2" (left seat), so the one who isn't talking reacts.
+  Touching the partner: the bench is wide (about 1 unit), so the toucher leans over (`side` around -1.3) or both slide closer (`scoot`, m); check the reach line the studio prints.

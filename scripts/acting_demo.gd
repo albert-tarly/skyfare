@@ -133,6 +133,8 @@ func _ready() -> void:
 		parts = ["BOARD", "IDLE", "TALK1", "TALK2", "SLEEP", "BUMP", "ROUGH", "NAP"]
 	if type == "PARTIER":
 		parts = ["BOARD", "IDLE", "TALK1", "THERE", "TALK2", "BUMP", "ROUGH", "SICK"]
+	if type == "COUPLE":   # (their goodbyes are worth a look: head on the shoulder)
+		parts = ["BOARD", "IDLE", "TALK1", "TALK2", "BUMP", "ROUGH", "GOOD", "BAD"]
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--acting-parts="):   # only these parts (quick checks), e.g. IDLE or none
 			var only := a.get_slice("=", 1).to_upper().split(",", false)
@@ -143,6 +145,9 @@ func _ready() -> void:
 				_steps.append(["say", ["BOARD", 0]])
 			"NAP":
 				_steps.append(["wait", 9.0])
+			"IDLE" when type == "COUPLE":   # [idle, s, whose: 0 both, 1 him, 2 her]
+				for it: Array in [["sulk", 6.5, 0], ["glance", 2.8, 1], ["peek", 3.6, 2], ["sigh", 3.0, 1], ["glance", 2.8, 2], ["peek", 3.6, 1]]:
+					_steps.append(["idle", it])
 			"IDLE":
 				for it: Array in PaxActing.IDLES.get(type, PaxActing.IDLES[""]):
 					var span: Vector2 = it[1]
@@ -322,7 +327,7 @@ func _physics_process(delta: float) -> void:
 			var keys: Array = Passengers.beats(type, part)[int(step[1][1])]
 			var fare: Dictionary = fares.get("fare")
 			print("[acting] ", part, " ", keys)
-			talk.play(Passengers.lines(keys, bool(fare.get("female", false)), Models.is_female(Career.look), "mf",
+			talk.play(Passengers.lines(keys, bool(fare.get("female", false)), Models.is_female(Career.look), str(fares.call("_couple")),
 				bool(fare.get("partner_same", false))), "talk", true)
 			_wait = _beat + (14.0 if keys == Passengers.beats(type, "BOARD")[0] and type == "WORKER" else 0.0) + PaxActing.after_line(type, str(keys[-1]))
 		"wait":
@@ -330,9 +335,12 @@ func _physics_process(delta: float) -> void:
 			_wait = float(step[1])
 		"idle":
 			var act := _acting()
-			print("[acting] idle ", step[1][0])
-			if act:
+			print("[acting] idle ", step[1])
+			var whose := int(step[1][2]) if step[1].size() > 2 else 1
+			if act and whose != 2:
 				act.force_idle(str(step[1][0]), float(step[1][1]))
+			if act and whose != 1:
+				act._partner().force_idle(str(step[1][0]), float(step[1][1]))
 			_wait = float(step[1][1]) + 1.0
 		"event":
 			print("[acting] event ", step[1])
@@ -371,15 +379,29 @@ func _cab_camera(on: bool) -> void:
 		var body: Node3D = car.call("body")
 		body.add_child(_cam)
 		_cam.transform = Transform3D(Basis.looking_at(CAB_LOOK - CAB_CAM), CAB_CAM)
+		if type == "COUPLE":
+			_cam.fov = 66.0
+			_cam.transform = Transform3D(Basis.looking_at(Vector3(0.02, 0.06, 0.92) - Vector3(0.0, 0.4, -0.12)), Vector3(0.0, 0.4, -0.12))   # (Fares.CAB_CAM_TWO)
 		for a in OS.get_cmdline_user_args():
 			if a.begins_with("--acting-cam="):   # one of STILL_SHOTS instead (tools/acting_frames.ps1 -Parts)
 				var sh: Array = STILL_SHOTS[a.get_slice("=", 1).to_int()]
 				_cam.transform = Transform3D(Basis.looking_at(sh[1] - sh[0]), sh[0])
 		_cam.make_current()
+		_clear_view(type == "COUPLE")
 	elif _cam:
+		_clear_view(false)
 		(refs.cam as Camera3D).make_current()
 		_cam.queue_free()
 		_cam = null
+
+
+## The couple fill the whole bench: the HUD's job card would hide her face. The HUD off, the subtitles at the bottom.
+func _clear_view(on: bool) -> void:
+	var hud: CanvasLayer = get_tree().current_scene.get("_hud")
+	(refs.talk as RideTalk).in_bar = on
+	if hud:
+		hud.process_mode = Node.PROCESS_MODE_DISABLED if on else Node.PROCESS_MODE_INHERIT
+		hud.visible = not on
 
 
 # --- Joint sliders (--acting-joints with --acting-still=<idle>) -------------------------------------------

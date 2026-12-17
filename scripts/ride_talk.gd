@@ -161,7 +161,7 @@ func _process(delta: float) -> void:
 	_panel.visible = not at_home
 	var vs := get_viewport().get_visible_rect().size
 	_panel.reset_size()
-	if _under_mirror():
+	if _under_mirror() and not in_bar:
 		_panel.position = Vector2(vs.x - 20.0 - STRIP_W, 205.0 + 9.0)   # hud.gd MIRROR_INSET_BOTTOM + 9
 	else:
 		var bottom := vs.y * 0.7 - 20.0 if mirror and int(mirror.get("mode")) == 1 else vs.y - 150.0
