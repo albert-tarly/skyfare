@@ -66,6 +66,12 @@ Part of the `character-acting` skill. Poses come from `Models.pose` + extra bone
   dies out on arrival. Nothing shakes fast.
 - **Events** (`PaxActing.event("sick" / "there")`, called by Fares): a timed pose laid over
   whatever line or idle is on; the bump grab is skipped while it lasts.
+- Not everyone braces the same on a bump: the Partier is late, the Tourist saves the camera first (`_stance`, the `_bump` branches).
+
+## The Tourist: never still
+
+- Upright (`slump` below 0), short gaps between idles (`IDLE_GAP_TOURIST`), big head turns. `side` in a stance = leaning over to their window
+  (hips and chest share it, the head gives part back). An idle that aims somewhere picks a new direction each time (`_aim_out`).
 
 ## The driver in the room: standing, reaching, sitting (scripts/home_body.gd)
 

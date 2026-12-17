@@ -1,6 +1,6 @@
 ---
 name: character-acting
-description: Everything about how people look and move in Skyfare (passengers and the driver; seated, standing, walking, on the stairs, at the car door, in the driver's room). Covers poses, gestures, idles, hands and grips, posture, body shapes, hair, clothes, worn things and carried props, plus the tools for showing the owner stills, frame pages and clips. Use before changing pax_acting.gd, driver_acting.gd, cutscenes.gd (people), tipsy_body.gd, elder_body.gd, home_body.gd, head_ring.gd, party_glow.gd, hand_aim.gd or people code in models.gd, before adding or changing a passenger type, when someone pokes through the taxi, floats, jerks or looks stiff, and before rendering acting stills or videos.
+description: Everything about how people look and move in Skyfare (passengers and the driver; seated, standing, walking, on the stairs, at the car door, in the driver's room). Covers poses, gestures, idles, hands and grips, posture, body shapes, hair, clothes, worn things and carried props, plus the tools for showing the owner stills, frame pages and clips. Use before changing pax_acting.gd, driver_acting.gd, cutscenes.gd (people), tipsy_body.gd, elder_body.gd, home_body.gd, head_ring.gd, party_glow.gd, tourist.gd, pack_moves.gd, hand_aim.gd or people code in models.gd, before adding or changing a passenger type, when someone pokes through the taxi, floats, jerks or looks stiff, and before rendering acting stills or videos.
 ---
 
 # People in Skyfare: looks, poses and movement
@@ -20,7 +20,7 @@ Plan + progress per passenger type: `docs/passenger_acting_plan.md`.
 
 By passenger type (where its lessons are): Worker, Exec = hands; Shady = body, hands; VIP = hands (bags, mask), looks
 (gloves); Old-Timers = body (stoop, stick), looks (hair, beard); Android = looks (ring), body (stillness);
-Partier = body (drunk in the seat), hands (at the mouth), stairs (TipsyBody), looks (glow).
+Partier = body (drunk in the seat), hands (at the mouth), stairs (TipsyBody), looks (glow); Tourist = hands (two-handed prop), stairs (pack off and on, PackMoves), looks (backpack straps).
 
 ## Before you start, every time
 
@@ -29,6 +29,15 @@ Partier = body (drunk in the seat), hands (at the mouth), stairs (TipsyBody), lo
 3. Measure instead of guessing (positions, reach, overlaps, turn directions): a headless run takes a minute, a wrong
    guess costs an owner round.
 4. Look at the frames yourself before sending, at full frame rate for anything that moves.
+
+## A new passenger type: where things go
+
+1. The plan's rows (props, stairs, idle, lines) and the line texts in `i18n/strings.csv`; body models in `passengers.gd` ("m"/"f": check every one).
+2. Props: `PaxProps.make` (bench) or a script of their own (`tourist.gd`, `party_glow.gd`) with the fit measured per body model.
+3. `pax_acting.gd`: `BASE`, `IDLES`, `ACTS`, `TALK_HANDS`, `BENCH`; a new hand spot needs `_anchor`, `_aim_dirs`, `AIMED`, `HAND_SHAPES` and an elbow pole in
+   `_place_hand`. Add the type to `EASED` so its gestures flow into each other.
+4. Stairs: `cutscenes.gd` `_equip` + `_board_person` / `_alight_person`; the pickup wait in `fares.gd`.
+5. Check: `acting_tour.py` (all bodies) -> grips with `--hand` -> stairs from the usual camera -> `--cut-cam-door` -> full video.
 
 ## How the owner works with you
 

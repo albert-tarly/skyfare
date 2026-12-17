@@ -51,6 +51,8 @@ static func make(kind: String, leather := BAG_PLAIN) -> Node3D:
 			return lap_clutch(leather)
 		"stick":    # the Elder's (carried by the cut-ins, then between the knees)
 			return walking_stick()
+		"backpack":   # the Tourist's (worn with straps on the stairs: Tourist.worn_pack)
+			return Tourist.backpack()
 	return null
 
 

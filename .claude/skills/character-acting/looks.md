@@ -71,6 +71,13 @@ seed, so the same person always has the same head (ride and phone photo).
 - **Glow tubes** (`PartyGlow`): shaped to the clothes' surface, then smoothed; the back needs more clearance than the front.
   Filling a packed array that sits in a Dictionary through a cast copies it: assign the result back.
 
+## Worn bags (the Tourist's backpack, scripts/tourist.gd)
+
+- **A backpack on any body** (`Tourist._fit`): the back's rearmost cloth and the straps' line are measured on the standing mesh (`PartyGlow._standing`,
+  `_skinned`, `_top_at`), kept in the Chest bone's space, made once per model. Smoothing a strap's line pulls it into the shirt: push every
+  point out onto the cloth again afterwards, checked at both edges of the strap, not only its middle.
+- Straps that come off are redrawn each frame (`Tourist.Pack.draw`): per strap worn round the body / hooked over an arm / hanging loose, blended.
+
 ## Thin things on a surface
 
 - Thin things on a surface (a lamp, a display) need to stand several mm clear of it and of the dirt sheet over it, or

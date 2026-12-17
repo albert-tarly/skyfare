@@ -35,6 +35,7 @@ var _size := 1.0
 var _hand_len := {}          # "L"/"R" -> m, wrist to knuckles as drawn
 var _last := -1.0            # t of the last frame()
 var _planted := false
+var unsteady := 1.0          # how much they sway (PackMoves: hardly)
 
 
 func _init(p: Node3D, hand: String) -> void:
@@ -165,7 +166,7 @@ func _place(t: float) -> Dictionary:
 func value(n: String, t: float) -> float:
 	var k: Array = _tracks.get(n, [])
 	if k.is_empty():
-		return float(DIM[n])
+		return float(DIM.get(n, 0.0))
 	if t <= float(k[0][0]):
 		return k[0][1]
 	for i in k.size() - 1:
@@ -395,7 +396,7 @@ func loose(t: float, k: float) -> Dictionary:
 func frame(t: float) -> void:
 	_plant(true)
 	var o: Vector3 = origin.call(t)
-	var wob := 1.0 - 0.6 * value("flail", t)
+	var wob := (1.0 - 0.6 * value("flail", t)) * unsteady
 	var f := value("f", t) + 0.035 * sin(t * 1.7 + 1.0) * wob
 	var s := value("s", t) + (0.04 * sin(t * 2.2) + 0.015 * sin(t * 3.9)) * wob
 	var way := value("on", t) * stairs
@@ -572,8 +573,8 @@ func _back(turns: Dictionary, t: float, f: float, s: float) -> void:
 	turns["Hips"] = lean.call(0.5)
 	turns["Abdomen"] = lean.call(0.3)
 	turns["Chest"] = lean.call(0.2)
-	turns["Head"] = Basis(Vector3.UP, sg * (value("hx", t) + 0.12 * sin(t * 1.3))) \
-		* Basis(z, sg * (0.35 * s + 0.08 * sin(t * 1.9 + 0.7))) * Basis(x, value("hy", t) - 0.45 * f + 0.06 * sin(t * 1.1))
+	turns["Head"] = Basis(Vector3.UP, sg * (value("hx", t) + 0.12 * sin(t * 1.3) * unsteady)) \
+		* Basis(z, sg * (0.35 * s + 0.08 * sin(t * 1.9 + 0.7) * unsteady)) * Basis(x, value("hy", t) - 0.45 * f + 0.06 * sin(t * 1.1) * unsteady)
 
 
 ## Loose arms: hanging and swinging, out for balance ("wide"), windmilling ("flail"), the F hand waving ("wave").
@@ -587,7 +588,7 @@ func _arms(turns: Dictionary, t: float, f: float, s: float) -> void:
 		var h := side_of(w)
 		var m := 1.0 if h == "L" else -1.0
 		var ph := 0.0 if w == "N" else 2.4
-		var arm := Vector4(0.12, 0.06 + 0.16 * sin(t * 4.3 + ph * 1.3), 0.3 + 0.1 * sin(t * 3.1 + ph), 0.0)   # out, forward, elbow, twist
+		var arm := Vector4(0.12, 0.06 + 0.16 * unsteady * sin(t * 4.3 + ph * 1.3), 0.3 + 0.1 * unsteady * sin(t * 3.1 + ph), 0.0)   # out, forward, elbow, twist
 		arm = arm.lerp(Vector4(1.0 + 0.18 * sin(t * 3.8 + ph), 0.25 + 0.2 * sin(t * 3.1 + ph), 0.55, 0.5), wide)
 		arm = arm.lerp(Vector4(1.3 + 0.5 * sin(t * 6.0 + ph), 0.25 + 0.75 * cos(t * 6.0 + ph), 0.5, 0.3), flail)
 		if w == "F":

@@ -39,6 +39,7 @@ Part of the `character-acting` skill. Short to long: studio photo (seconds) -> c
   side, normal then half speed (export/acting/neck_rub_check.mp4). Render both bodies at once (two jobs).
 - Tools: `tools/render_elder.gd` (studio photos: `--heads`, `--walk`, `--front`, `--close`, `--young`);
   `python tools/acting_tour.py ELDER --models 0,6` -> export/acting/poses_elder.html (every act and idle, both bodies).
+  Grips: add `--hand L` (or R): close photos of that hand from the front, above and both sides; `--only "idle check,BOARD_1 at 42"` = only these.
 - Quick check of a pose: all 11 bodies in a row, front and side, orthographic, in a throwaway scene (a few seconds).
 
 ## Fine details: model them separately
@@ -75,6 +76,13 @@ Part of the `character-acting` skill. Short to long: studio photo (seconds) -> c
   functions with it).
 - Overlaps can be measured headless by skinning vertices by hand (mesh baking fails there): no render needed.
 - **To see where a prop is**, tint it a flat unshaded colour for one still (temporary material_override).
+
+- **One small moment as frames** (a hand into a strap): `python tools/strap_frames.py` -> export/acting/frames_tourist_strap.html: studio film with two close
+  cameras on both bodies, slider, comments, a label per stage. Anything that hides the hand (the neck camera) left off. Copy it for the next such moment.
+- **What goes through what at the car door**: run the demo headless with `--pax-acting=<TYPE> --acting-parts=NONE --pax-sex=m|f --acting-clash`: lines
+  `[clash] in/out <s> car: | door: | bag-car: | bag-door: | bag-person:` with the limb, the spot and the depth (tools/clash.gd, triangle against
+  triangle; clash_watch.gd). ~1 min for both bodies. Under 3-4 cm on a hand is a hand touching; a palm on the door is meant to be there. "car" also holds
+  the cab's lining and the bench, so a few cm where the bag lands is the cushion. It can't tell a worn strap from a fault, so film too.
 
 ## What to look out for
 

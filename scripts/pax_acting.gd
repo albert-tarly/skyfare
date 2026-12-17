@@ -7,7 +7,7 @@ extends Node
 ## step instead of Models.pose. Types without acting of their own get the base, the looks and the hands.
 
 ## What a type keeps on the free half of the bench (Car.bench_prop).
-const BENCH := {"WORKER": "toolbox", "EXEC": "briefcase", "SHADY": "bag"}
+const BENCH := {"WORKER": "toolbox", "EXEC": "briefcase", "SHADY": "bag", "TOURIST": "backpack"}
 
 ## The body at rest, per type (missing keys: REST). L/R = where each hand goes (_anchor), look = head
 ## turn (x: + towards their left, y: + down), slump = extra lean back, fwd = leaning forward, eyes 0..1 shut.
@@ -31,6 +31,8 @@ const BASE := {
 	# Slumped low, knees apart, the phone forgotten in the left hand on the thigh (plan: Partier). The drunken
 	# swaying on top of every pose: _drunk_step.
 	"PARTIER": {"L": "phonelap", "R": "lazy", "look": Vector2(0.06, 0.16), "slump": 0.1},
+	# Sitting up, the camera ready on the left thigh, eyes everywhere (plan: Tourist).
+	"TOURIST": {"L": "cam", "R": "lazy", "look": Vector2(-0.12, 0.0), "slump": -0.06},
 }
 
 ## Per type and line (the key after PAX_<TYPE>_): [[share of the line's length, stance changes], ...];
@@ -73,6 +75,51 @@ const ACTS := {
 		"GOOD_3": {"at": [[0.0, {"R": "shush", "look": "driver"}], [0.5, {"look": "driver"}]]},
 		"BAD_1": {"at": [[0.0, {"R": "lapel", "look": Vector2(0.0, 0.4)}], [0.6, {"R": "arms", "look": "driver", "shrug": 1.0}]]},
 		"BAD_2": {"at": [[0.0, {"look": Vector2(0.4, 0.3)}], [0.75, {"R": "wave", "look": "driver"}]]},
+	},
+	# The Tourist (plan): amazed by everything; the camera lives in the left hand, the right one points, waves and
+	# joins it at the eye ("click" = a photo once the camera is there).
+	"TOURIST": {
+		# "Hi! Is this a real flying taxi? | Can I take a picture of you? | Just you and the meter?"
+		"BOARD_1": {"at": [[0.0, {"R": "wave", "look": "driver", "fwd": 0.1}], [0.24, {"look": Vector2(0.2, -0.3)}],
+			[0.42, {"L": "camchest", "R": "offer", "look": "driver", "fwd": 0.12}], [0.72, {"L": "camchest", "R": "camr", "look": "driver", "fwd": 0.12}]],
+			"then": [[0.35, {"L": "camchest", "R": "camr", "look": "driver", "nod": 0.6}], [2.3, {"L": "snap", "R": "camr", "look": "driver", "click": true}],
+			[3.9, {"L": "camview", "R": "camr", "look": Vector2(0.02, 0.42)}], [4.9, {"L": "camchest", "look": "driver", "nod": 0.8}]]},
+		# "My guidebook says never fly below floor three hundred. | So, let's fly below floor three hundred!"
+		"BOARD_2": {"at": [[0.0, {"R": "wag", "look": "driver"}], [0.5, {"R": "fist", "look": "driver", "fwd": 0.1, "party": 1.0}],
+			[0.78, {"R": "jabdown", "look": BELOW}]]},
+		# "Take the long way, please. | I'm on holiday | and I want to see everything!"
+		"BOARD_3": {"at": [[0.0, {"look": "driver"}], [0.34, {"R": "heart", "look": "driver"}],
+			[0.62, {"L": "camout", "R": "arms", "look": "window"}], [0.84, {"L": "camout", "R": "arms", "look": Vector2(0.35, -0.2)}]]},
+		# "My wife stayed at the hotel. | Says the smog is 'not on the itinerary'."
+		"BOARD_4": {"at": [[0.0, {"R": "wave", "look": Vector2(-0.45, 0.0)}], [0.34, {"L": "camout", "R": "arms", "look": "driver", "shrug": 1.0}],
+			[0.6, {"L": "quote", "R": "quote", "look": "driver", "fwd": 0.08}]]},
+		# "What's that big shiny tower?" / "And that one?" / "And the dark one with the burning sign?"
+		"TALK1_1": {"at": [[0.0, {"R": "tower", "look": Vector2(-0.95, -0.18), "side": 0.5}], [0.75, {"R": "tower", "look": "driver"}]]},
+		"TALK1_2_D": {"at": [[0.0, {"look": "driver", "nod": 0.8}]]},
+		"TALK1_3": {"at": [[0.0, {"R": "tower", "look": Vector2(-0.65, 0.0), "fwd": 0.12}]]},
+		"TALK1_4_D": {"at": [[0.0, {"look": "driver", "nod": 0.8}]]},
+		"TALK1_5": {"at": [[0.0, {"L": "camchest", "R": "tower", "look": Vector2(-0.95, 0.2), "side": 0.7}],
+			[0.7, {"L": "camchest", "R": "tower", "look": "driver"}]]},
+		# (driver) "That one owns the banks.": a photo of it
+		"TALK1_6_D": {"at": [[0.0, {"L": "camchest", "look": "driver"}], [0.3, {"L": "snap", "R": "camr", "look": Vector2(-0.8, -0.02), "click": true}]]},
+		# "Is it true people live down in the smog?": leans to the window, looking down
+		"TALK2_1": {"at": [[0.0, {"look": BELOW, "side": 1.0}], [0.62, {"look": "driver", "fwd": 0.1}]]},
+		# "Oh wow! | What's it like?": an eager lean forward, the camera in both hands
+		"TALK2_3": {"at": [[0.0, {"R": "arms", "look": "driver", "fwd": 0.05}], [0.36, {"L": "camchest", "R": "camr", "look": "driver", "fwd": 0.34}]]},
+		# "That's so authentic. | Can I visit?"
+		"TALK2_5": {"at": [[0.0, {"R": "heart", "look": "driver", "fwd": 0.2}], [0.55, {"L": "camchest", "R": "camr", "look": "driver", "fwd": 0.38}]]},
+		# (driver) "No.": sinks back
+		"TALK2_6_D": {"at": [[0.0, {"look": "driver", "fwd": 0.2}], [0.55, {"look": Vector2(0.15, 0.42), "slump": 0.08, "shrug": 0.7}]]},
+		# "Whee! Again! | Can you do that again?": both arms up as on a rollercoaster
+		"ROUGH_1": {"at": [[0.0, {"L": "camup", "R": "whee", "look": Vector2(0.1, -0.2)}], [0.5, {"L": "camchest", "R": "camr", "look": "driver", "fwd": 0.2}]]},
+		# "Is the shaking part of the tour? | It's going in my review either way!"
+		"ROUGH_2": {"at": [[0.0, {"L": "camchest", "R": "camr", "look": "driver", "laugh": 0.8}], [0.55, {"L": "camchest", "R": "wag", "look": "driver"}]]},
+		# "Best ride of my life! | Five stars, | and I'm putting you on my fridge!"
+		"GOOD_1": {"at": [[0.0, {"L": "camout", "R": "arms", "look": "driver"}], [0.32, {"R": "thumb", "look": "driver"}],
+			[0.55, {"L": "snap", "R": "camr", "look": "driver", "click": true}]]},
+		"GOOD_2": {"at": [[0.0, {"R": "offer", "look": "driver"}]]},
+		# "That was... a lot of walls.": the camera hugged, a look at them
+		"BAD": {"at": [[0.0, {"L": "camchest", "R": "camr", "look": "window"}], [0.5, {"L": "camchest", "R": "camr", "look": "driver"}]]},
 	},
 	# The Android (plan): nothing moves but the head, in snaps, and the ring of light round it ("lamp" = HeadRing.mode).
 	# "cock" = the head tilted to the side, "dip" = down (a stiff nod), both snapped too.
@@ -272,6 +319,9 @@ const IDLES := {
 	# (plan: a blurry selfie, hiccups, dancing sitting down, a wave out of the window at nobody, nodding off)
 	"PARTIER": [["selfie", Vector2(5.4, 6.2), 1.5], ["hiccup", Vector2(4.4, 5.0), 1.5], ["dance", Vector2(5.0, 8.0), 1.5],
 		["wavewin", Vector2(3.6, 4.4), 1.0], ["loll", Vector2(5.0, 7.0), 1.5], ["window", Vector2(3.0, 5.0), 1.0]],
+	# (plan: photos out of the window, checks them on the screen, the face at the glass, the rear window)
+	"TOURIST": [["photo", Vector2(5.6, 6.4), 3.0], ["check", Vector2(4.0, 5.0), 1.0], ["press", Vector2(4.0, 6.0), 1.5],
+		["lookback", Vector2(3.6, 4.6), 1.0]],
 	"": [["window", Vector2(4.0, 7.0), 2.0], ["down", Vector2(2.5, 4.0), 1.0], ["shift", Vector2(1.2, 1.6), 1.0]],
 }
 const STICK_GRIP := Vector3(0.02, 0.034, 0.09)   # a wrist from the crook's middle: out to its side, up, back
@@ -284,6 +334,7 @@ const STICK_OVER := 0.028   # the right hand that much higher: it lies on the le
 var _stick_xf := Transform3D.IDENTITY
 const IDLE_GAP := Vector2(6.0, 15.0)   # seconds between idle actions
 const IDLE_GAP_ANDROID := Vector2(3.0, 7.0)
+const IDLE_GAP_TOURIST := Vector2(2.5, 6.0)   # (never still for long)
 const SNAP := 7.0          # rad/s: the Android's head goes at one speed, then stops dead
 const LEVEL := -0.34       # the head's pitch that looks straight ahead on that upright back
 var _ring: HeadRing        # the Android's light round the head
@@ -308,9 +359,22 @@ var _event := ""
 var _event_t := 0.0
 
 ## How much the hands move while they talk (plan: Exec sharp, Partier big, Elder slow, Android none).
-const TALK_HANDS := {"WORKER": 0.45, "EXEC": 1.0, "PARTIER": 1.5, "ELDER": 0.5, "ANDROID": 0.0, "VIP": 0.6}   # (the Elder: never off the stick for this, only for a line's own gesture)
+const TALK_HANDS := {"WORKER": 0.45, "EXEC": 1.0, "PARTIER": 1.5, "ELDER": 0.5, "ANDROID": 0.0, "VIP": 0.6, "TOURIST": 1.2}   # (the Elder: never off the stick for this, only for a line's own gesture)
 ## Who doesn't grab anything on a bump (plan: they don't care / are used to it).
 const NO_GRAB := ["ANDROID", "WORKER"]
+## Whose gestures run into each other: hands set off softly, wrists and fingers turn over on the way. (The others'
+## switch at once: approved that way.)
+const EASED := ["PARTIER", "TOURIST"]
+const SIDE_LEAN := 0.3     # rad: "side" 1 = leaning to their window
+var _camera: Tourist.Cam   # the Tourist's, always in the left hand
+var _cam_eyes: Array = []  # Tourist.eyes()
+var _cam_has := true       # in the left hand (else on its strap round the neck)
+var _cam_reach := 0.0      # s the hand has been on its way to it
+var _cam_want := false     # a photo is wanted ("click")
+var _cam_still := 0.0      # s it has been in place for it
+var _cam_done := false
+var _aim_out := Vector2(-0.9, 0.0)
+var _side_lean := 0.0
 
 var person: Node3D
 var type := ""
@@ -383,6 +447,8 @@ var _next_idle := 0.0
 var _act: Dictionary = {}   # the line act playing (ACTS entry), its stance so far
 var _act_key := ""
 var _held: Dictionary = {}  # the stance the last line left them in (until talk ends)
+const QUOTE_TIME := 1.4     # s of air quotes: one go, however long the line is (owner: again and again was too much)
+var _quote_t := 0.0
 var _talk_idle := 0.0       # seconds since anyone spoke
 var _bump := 99.0
 var _speaking := 0.0        # 0..1 their own line is playing
@@ -592,6 +658,15 @@ func _ready() -> void:
 		for mi: MeshInstance3D in _phone.find_children("*", "MeshInstance3D", true, false):
 			mi.layers = 1 | CarFx.LAYER_PASSENGER
 		person.add_child(_phone)
+	if type == "TOURIST":
+		_give_arms(sk)
+		_cam_eyes = Tourist.eyes(person)
+		var sling := Tourist.Sling.new(person)
+		_camera = sling.cam
+		for mi: MeshInstance3D in sling.find_children("*", "MeshInstance3D", true, false):
+			mi.layers = 1 | CarFx.LAYER_PASSENGER
+		sling.hold = _cam_in_hand
+		person.add_child(sling)
 	if type == "ANDROID":
 		_ring = person.get_meta("ring") if person.has_meta("ring") else null
 		if _ring:
@@ -637,6 +712,8 @@ func pose(lean: Vector2, delta: float) -> void:
 	_slump = lerpf(_slump, float(want.slump), k)
 	_fwd = lerpf(_fwd, float(want.fwd), 1.0 - exp(-delta * 3.0))
 	_twist = lerpf(_twist, float(want.get("twist", 0.0)), 1.0 - exp(-delta * 3.5))
+	_side_lean = lerpf(_side_lean, float(want.get("side", 0.0)) * SIDE_LEAN * side, 1.0 - exp(-delta * 3.0))
+	_cam_want = bool(want.get("click", false))
 	_eyes = lerpf(_eyes, float(want.eyes), 1.0 - exp(-delta * 14.0))
 	_laugh = lerpf(_laugh, float(want.get("laugh", 0.0)), 1.0 - exp(-delta * 6.0))
 	var laughing := float(want.get("laugh", 0.0)) > 0.3
@@ -686,6 +763,10 @@ func pose(lean: Vector2, delta: float) -> void:
 		"Shoulder.L": Basis(z, _shrug.x),
 		"Shoulder.R": Basis(z, -_shrug.y),
 	}
+	if absf(_side_lean) > 0.001:   # (about the rig's +Z: + = over to their right)
+		extra["Hips"] = Basis(z, _side_lean * 0.5) * (extra["Hips"] as Basis)
+		extra["Chest"] = Basis(z, _side_lean * 0.5) * (extra["Chest"] as Basis)
+		extra["Head"] = Basis(z, -_side_lean * 0.4) * (extra["Head"] as Basis)
 	if type == "PARTIER":
 		var out := 0.03 if int(person.get_meta("model", -1)) == 7 else KNEES_APART
 		extra["UpperLeg.L"] = Basis(up, out)
@@ -727,6 +808,8 @@ func pose(lean: Vector2, delta: float) -> void:
 		var arm := str((BASE.get(type, {}) as Dictionary).get(h, "thigh")) if what == "mask" else what   # (the mask: see MASK_POSE_F)
 		_place_hand(h, arm, delta)
 		_shape_hand(h, arm, delta, what)
+	if _camera:
+		_cam_hands(delta)
 
 
 ## The stick stands upright while a hand is on it. With both off it falls sideways against the left knee; then one
@@ -817,7 +900,11 @@ func _stance(delta: float) -> Dictionary:
 			_held.erase("eyes")
 	else:
 		_talk_idle += delta
-		if _talk_idle > 1.5 and not _held.is_empty():
+		var then: Array = _act.get("then", [])   # (what they do once it's said)
+		for kv: Array in then:
+			if _talk_idle >= then_from(then, kv) and not _held.is_empty():
+				_held = (kv[1] as Dictionary).duplicate()
+		if _talk_idle > maxf(1.5, then_time(then)) and not _held.is_empty():
 			var after := str(_act.get("after", ""))
 			_held = {} if after != "hold" else _held
 			_act_key = ""
@@ -834,6 +921,10 @@ func _stance(delta: float) -> Dictionary:
 	for k: String in pinned:
 		if k != "speaking":
 			s[k] = pinned[k]
+	_quote_t = _quote_t + delta if str(s.R) == "quote" else 0.0
+	if _quote_t > QUOTE_TIME:
+		for h: String in ["L", "R"]:
+			s[h] = str((BASE.get(type, {}) as Dictionary).get(h, "thigh"))
 	# Talking hands: the resting hand lifts and beats a little while their line plays.
 	s.R = str(s.R)
 	if s.R == "brace":   # reaching across for the bag: a quick lean forward and a turn towards it (owner: the
@@ -856,6 +947,11 @@ func _stance(delta: float) -> Dictionary:
 	elif _bump < 0.8 and type == "PARTIER":
 		if _event == "" and not _act_key.begins_with("ROUGH"):   # (those lines have their own)
 			s.R = "grab"
+	elif _bump < 1.0 and type == "TOURIST":   # the camera saved first
+		if not _act_key.begins_with("ROUGH"):
+			s.L = "camchest"
+			s.R = "grab"
+			s.click = false
 	elif _bump < 1.0 and not type in NO_GRAB and type != "PARTIER":
 		s.R = "grab"
 	return s
@@ -1068,6 +1164,32 @@ func _idle_step(delta: float, s: Dictionary) -> void:
 			s.look = Vector2(0.12, 0.2 + 0.2 * smoothstep(0.0, 0.5, u)) if u < 0.82 else Vector2(0.3, 0.0)
 			if u >= 0.82 and (_idle_t - delta) / _idle_len < 0.82:
 				_jerk = 0.45
+		"photo":   # the Tourist: up to the eye, out of the window (somewhere else each time), a photo, a look at it
+			if _idle_t - delta <= 0.0:
+				_aim_out = Vector2(_rng.randf_range(-1.0, -0.7), _rng.randf_range(-0.2, 0.14))
+			if u > 0.06 and u < 0.58:
+				s.L = "snap"
+				s.R = "camr"
+				s.click = u > 0.2
+				s.look = _aim_out
+				s.side = 0.35
+			elif u >= 0.58 and u < 0.94:
+				s.L = "camview"
+				s.look = Vector2(0.02, 0.42)
+				s.nod = 0.6 if u > 0.76 else 0.0
+		"check":   # through the photos on its screen, pleased with them
+			if u > 0.06 and u < 0.92:
+				s.L = "camview"
+				s.R = "camr" if u < 0.7 else s.R
+				s.look = Vector2(0.02, 0.42)
+				s.nod = 0.7 if u > 0.45 and u < 0.75 else 0.0
+		"press":   # the face at the window, looking down into the city
+			s.look = BELOW if u > 0.3 else "window"
+			s.side = smoothstep(0.0, 0.25, u) * (1.0 - smoothstep(0.8, 1.0, u))
+		"lookback":   # round to the rear window, over the shoulder on the car's middle side (as the Shady's "rear")
+			var k := smoothstep(0.0, 0.3, u) * (1.0 - smoothstep(0.7, 1.0, u))
+			s.look = Vector2(1.2 * k * side, 0.12 - 0.17 * k)
+			s.twist = 0.7 * k * side
 		"stare":   # the Android: at the driver, dead still
 			s.look = "driver"
 		"scan":    # ... the head tilts, the light goes amber and flickers, the eyes sweep the cab in steps
@@ -1082,7 +1204,7 @@ func _idle_step(delta: float, s: Dictionary) -> void:
 			s.slump = float(s.slump) - 0.08 * sin(PI * clampf(u, 0.0, 1.0))
 	if _idle_t >= _idle_len:
 		_idle = ""
-		var gap := IDLE_GAP_ANDROID if type == "ANDROID" else IDLE_GAP
+		var gap := IDLE_GAP_ANDROID if type == "ANDROID" else IDLE_GAP_TOURIST if type == "TOURIST" else IDLE_GAP
 		_next_idle = _rng.randf_range(gap.x, gap.y)
 		on_call = false
 		_cup_tilt_to = 0.0
@@ -1110,6 +1232,25 @@ func force_idle(what: String, length: float) -> void:
 
 
 ## "PAX_WORKER_BOARD_1" -> "BOARD_1" (also strips the driver/couple/same-sex suffixes' owners' prefix).
+## "then": [[seconds it lasts until (from the line's end), stance], ...].
+static func then_from(then: Array, kv: Array) -> float:
+	var i := then.find(kv)
+	return 0.0 if i <= 0 else float(then[i - 1][0])
+
+
+static func then_time(then: Array) -> float:
+	return 0.0 if then.is_empty() else float(then[-1][0])
+
+
+## s a type goes on acting after a line (the close-up in the cab waits for it: Fares).
+static func after_line(pax_type: String, key: String) -> float:
+	var acts: Dictionary = ACTS.get(pax_type, {})
+	for k: String in acts:
+		if key.contains(k) and (acts[k] as Dictionary).has("then"):
+			return then_time(acts[k].then)
+	return 0.0
+
+
 func _line_key(key: String) -> String:
 	var k := key.trim_prefix("PAX_%s_" % type)
 	for suffix in ["_TO_M", "_TO_F", "_SAME", "_FF", "_MM"]:
@@ -1155,10 +1296,10 @@ func _place_hand(h: String, what: String, delta: float) -> void:
 		spot.y += 0.09 * smoothstep(0.03, 0.16, (_hand[h] as Vector3).distance_to(spot))
 	elif what == "wave":
 		spot.x += 0.07 * sin(_t * 7.0)
-	if type == "PARTIER" and _hand.has(h) and what != "grab":   # out in front of the body on the way, never quite still
+	if type in EASED and _hand.has(h) and what != "grab":   # out in front of the body on the way, never quite still
 		var far := smoothstep(0.08, 0.35, (_hand[h] as Vector3).distance_to(spot))
 		spot += Vector3(0.0, 0.0, -0.13) * far
-		if not what in ["lazy", "phonelap"]:
+		if type == "PARTIER" and not what in ["lazy", "phonelap"]:
 			spot += Vector3(sin(_t * 1.3), sin(_t * 1.9 + 1.0), sin(_t * 1.1 + 2.0)) * 0.007
 	# Within this body's reach (models differ: a spot out of reach left the hand hanging in the air short
 	# of it): pulled in towards the shoulder.
@@ -1174,7 +1315,7 @@ func _place_hand(h: String, what: String, delta: float) -> void:
 	elif (_hand[h] as Vector3).distance_to(spot) < STICK_LANDED:
 		_gripped[h] = true
 	var rate := 20.0 if what == "grab" else 5.0 if type in ["ELDER", "PARTIER"] else 7.0   # (the Elder: unhurried)
-	if type == "PARTIER" and what != "grab":   # sets off softly
+	if type in EASED and what != "grab":   # sets off softly
 		if str(_hand.get("doing_" + h, what)) != what:
 			_hand["since_" + h] = 0.0
 		_hand["since_" + h] = float(_hand.get("since_" + h, 1.0)) + delta
@@ -1192,7 +1333,7 @@ func _place_hand(h: String, what: String, delta: float) -> void:
 	# should go up, not back).
 	var high := what in ["raise", "self", "eyes", "mouth", "brow", "salute", "wave", "thumb", "neck", "cheek", "sip", "ear", "watch",
 		"point", "pointleft", "gun", "finger", "stop", "lapel", "cupaway", "smooth", "jabdown", "tip", "phone", "show", "glove", "heart", "hush", "kite", "wag", "collar", "ring",
-		"shush", "cover", "wipe", "peace", "wavewin", "selfie", "atyou"]
+		"shush", "cover", "wipe", "peace", "wavewin", "selfie", "atyou", "tower", "whee", "camup", "camout", "camview", "camchest", "snap", "camr", "quote"]
 	var pole := Vector3(s * 0.3, -0.5, -0.05) if high else Vector3(s * 0.45, -0.2, 0.35)
 	if what == "glove":   # the picking hand's elbow raised out to the side, well above the other one (owner)
 		pole = Vector3(s * 0.05, -0.65, 0.3)   # a little out, down and back (owner: out to the side lifted it to
@@ -1216,12 +1357,22 @@ func _place_hand(h: String, what: String, delta: float) -> void:
 		pole = ((_bag_elbow[h] as Vector3) - shoulder) * 2.0
 	elif what == "over":
 		pole = Vector3(s * 0.55, -0.1, 0.1)
+	elif what == "cam":
+		pole = Vector3(s * 0.3, -0.5, 0.2)
+	elif what in ["snap", "camr"]:
+		pole = Vector3(s * 0.2, -0.8, -0.2)
+	elif what == "quote":
+		pole = Vector3(s * 0.35, -0.7, 0.05)
+	elif what in ["whee", "camup"]:
+		pole = Vector3(s * 0.45, -0.3, -0.25)
 	elif what == "lazy":
 		pole = Vector3(s * 0.4, -0.45, 0.3)
 	elif what == "phonelap":
 		pole = Vector3(s * 0.4, -0.5, 0.25)
 	elif what in ["arms", "armsphone"]:
 		pole = Vector3(s * 0.4, -0.6, 0.15)
+	elif what == "tower":
+		pole = Vector3(s * 0.3, -0.6, 0.2)
 	elif what in ["pane", "knock", "outside"]:
 		pole = Vector3(s * 0.35, -0.6, 0.05)
 	elif what == "fist":
@@ -1314,8 +1465,11 @@ const HAND_SHAPES := {
 	# the Partier's
 	"lazy": Vector3(0.0, 0.0, 0.3), "phonelap": Vector3(0.0, 0.0, 0.1), "selfie": Vector3(0.0, 0.0, 0.0),
 	"arms": Vector3(0.0, 0.0, 0.2), "armsphone": Vector3(0.0, 0.0, 0.1), "shush": Vector3(0.0, 0.0, 1.35), "cover": Vector3(0.0, 0.0, 0.35),
-	"wipe": Vector3(0.0, 0.0, 0.45), "pane": Vector3(0.0, 0.0, 0.05), "knock": Vector3(0.0, 0.0, 1.2), "outside": Vector3(0.0, 0.0, 1.3),
+	"wipe": Vector3(0.0, 0.0, 0.45), "pane": Vector3(0.0, 0.0, 0.05), "knock": Vector3(0.0, 0.0, 1.2), "tower": Vector3(0.0, 0.0, 1.3), "outside": Vector3(0.0, 0.0, 1.3),
 	"atyou": Vector3(0.0, 0.0, 1.3), "peace": Vector3(0.0, 0.0, 1.4), "fist": Vector3(0.0, 0.0, 1.45), "wavewin": Vector3(0.0, 0.0, 0.15),
+	# the Tourist's
+	"cam": Vector3(0.0, 0.0, 0.95), "snap": Vector3(0.0, 0.0, 0.95), "camview": Vector3(0.0, 0.0, 0.95), "camchest": Vector3(0.0, 0.0, 0.95),
+	"camout": Vector3(0.0, 0.0, 0.95), "camup": Vector3(0.0, 0.0, 0.95), "camr": Vector3(0.0, 0.0, 0.95), "quote": Vector3(0.0, 0.0, 1.4), "whee": Vector3(0.0, 0.0, 0.05),
 	"flat": Vector3(0.0, 0.0, 0.06), "ring": Vector3(0.0, 0.0, 1.3),
 	"stick": Vector3(0.0, 0.0, 0.95), "kneepat": Vector3(0.0, 0.0, 0.2), "heart": Vector3(0.0, 0.0, 0.15), "hush": Vector3(0.0, 0.0, 0.12),
 	"kite": Vector3(0.0, 0.0, 0.3), "wag": Vector3(0.0, 0.0, 1.3), "collar": Vector3(0.0, 0.0, 0.7), "headtap": Vector3(0.0, 0.0, 0.25),
@@ -1331,9 +1485,11 @@ const FINGER_CURL := {
 	"wag": {"Index": 0.0, "Middle": 1.0, "Ring": 1.0, "Pinky": 1.0},
 	"ring": {"Index": 0.0, "Middle": 1.0, "Ring": 1.0, "Pinky": 1.0},
 	"shush": {"Index": 0.0, "Middle": 1.0, "Ring": 1.0, "Pinky": 1.0},
+	"tower": {"Index": 0.0, "Middle": 1.0, "Ring": 1.0, "Pinky": 1.0},
 	"outside": {"Index": 0.0, "Middle": 1.0, "Ring": 1.0, "Pinky": 1.0},
 	"atyou": {"Index": 0.0, "Middle": 1.0, "Ring": 1.0, "Pinky": 1.0},
 	"peace": {"Index": 0.0, "Middle": 0.0, "Ring": 1.0, "Pinky": 1.0},
+	"quote": {"Index": 0.0, "Middle": 0.0, "Ring": 1.0, "Pinky": 1.0},   # (the two hook: _shape_hand)
 	"gun": {"Index": 0.0, "Middle": 0.1, "Ring": 1.0, "Pinky": 1.0},
 	"tip": {"Index": 0.3, "Middle": 0.8, "Ring": 1.0, "Pinky": 1.1},   # the index half out: the fingertip looked at
 	"glove": {"Index": 1.15, "Middle": 0.7, "Ring": 0.6, "Pinky": 0.5},   # thumb and index pinch (a grain of salt), the rest loose
@@ -1347,8 +1503,8 @@ const AIMED := ["knee", "kneepat", "thigh", "toolbox", "lid", "thumb", "case", "
 	"point", "pointleft", "gun", "finger", "stop", "offer", "spread", "lapel", "clutch", "watchtap", "cupout", "cupaway", "jab",
 	"bag", "pat", "over", "pocket", "brace", "smooth", "jabdown", "purse", "tip", "glove", "phone", "show",
 	"stick", "heart", "hush", "kite", "wag", "collar", "headtap", "flat", "ring",
-	"lazy", "phonelap", "selfie", "arms", "armsphone", "shush", "cover", "wipe", "pane", "knock", "outside", "atyou", "peace",
-	"fist", "wavewin"]
+	"lazy", "phonelap", "selfie", "arms", "armsphone", "shush", "cover", "wipe", "pane", "knock", "outside", "tower", "atyou", "peace",
+	"fist", "wavewin", "cam", "snap", "camview", "camchest", "camout", "camup", "camr", "whee", "quote"]
 ## The finger on the ring: [fingers, palm] of the left hand, skeleton space (their left +X, forward +Z).
 const RING_AIM := [Vector3(-0.35, 0.74, -0.57), Vector3(-0.86, -0.5, -0.12)]
 const RING_REACH := Vector3(0.072, 0.119, 0.121)   # ... and its index tip from its wrist as drawn (person space, measured after the IK)
@@ -1394,6 +1550,8 @@ func _aim_dirs(h: String, what: String, final := false) -> Array:
 		"knock":    # the knuckles on it, from the wrist
 			var rap := 0.35 * maxf(0.0, sin(_t * 11.0))
 			return [Vector3(inward.x * 0.15, 0.95, 0.3).normalized().rotated(Vector3.RIGHT, -rap), Vector3(0.0, -0.3, 0.95).normalized().rotated(Vector3.RIGHT, -rap)]
+		"tower":    # the arm out ahead, the index in line with it, at something out there (Tourist)
+			return [Vector3(-inward.x * 0.5, 0.3, 0.8).normalized(), Vector3(inward.x * 0.5, -0.8, 0.0).normalized()]
 		"outside":  # the index out of their window
 			return [Vector3(-inward.x * 0.85, 0.12, 0.5).normalized(), Vector3(0.0, -1.0, 0.1).normalized()]
 		"atyou":    # the index at the driver, wagging a little
@@ -1411,6 +1569,13 @@ func _aim_dirs(h: String, what: String, final := false) -> Array:
 			return [f, Vector3(0.0, -f.z, f.y)]
 		"ring":   # the index up to it from in front and below, the palm towards the face
 			return [RING_AIM[0] * Vector3(-inward.x, 1.0, 1.0), RING_AIM[1] * Vector3(-inward.x, 1.0, 1.0)]
+		"cam", "snap", "camview", "camchest", "camout", "camup", "camr":   # round the camera (Tourist.grip)
+			var g := _cam_grip(h, what)
+			return [Tourist.rig(g[1]), Tourist.rig(g[2])]
+		"quote":    # both hands up beside the face, the palms at the driver, rocking with the two fingers
+			return [Vector3(-inward.x * 0.12, 1.0, 0.1 + 0.22 * _hook()).normalized(), Vector3(inward.x * 0.2, 0.0, 1.0).normalized()]
+		"whee":     # an open hand up in the air
+			return [Vector3(-inward.x * 0.25, 1.0, 0.15).normalized(), Vector3(inward.x * 0.3, 0.0, 1.0).normalized()]
 		"stick":    # palm down over the crook, the fingers forward and round it, crossing a little
 			return [Vector3(inward.x * 0.2, -0.3, 1.0).normalized(), Vector3(0.0, -1.0, -0.3).normalized()]
 		"heart", "collar":    # flat on the chest, the fingers across it and up
@@ -1615,7 +1780,7 @@ const TURN_RATE := 7.0   # 1/s, the Partier's wrist and fingers going from one g
 ## How much of the hand's curl this finger takes (FINGER_CURL); the Partier's change gradually.
 func _finger_share(h: String, f: String, what: String, delta: float) -> float:
 	var to := float((FINGER_CURL.get(what, {}) as Dictionary).get(f, 1.0))
-	if type != "PARTIER":
+	if not type in EASED:
 		return to
 	var key := "share_" + f + h
 	_hand[key] = lerpf(float(_hand.get(key, to)), to, 1.0 - exp(-delta * TURN_RATE * _set_off(h)))
@@ -1634,7 +1799,7 @@ func _shape_hand(h: String, what: String, delta: float, fingers := "") -> void:
 		want.z *= STICK_TOP_CURL
 	var key := "shape_" + h
 	var now: Vector3 = _hand.get(key, want)
-	now = now.lerp(want, 1.0 - exp(-delta * 8.0 * (_set_off(h) if type == "PARTIER" else 1.0)))
+	now = now.lerp(want, 1.0 - exp(-delta * 8.0 * (_set_off(h) if type in EASED else 1.0)))
 	_hand[key] = now
 	var s := 1.0 if h == "R" else -1.0
 	var wrist := sk.find_bone("Wrist." + h)
@@ -1657,7 +1822,7 @@ func _shape_hand(h: String, what: String, delta: float, fingers := "") -> void:
 			if talking > 0.0:
 				var t: Array = _aim_dirs(h, "talk")
 				b = Basis(b.get_rotation_quaternion().slerp(_aim_basis(n, h, t[0], t[1]).get_rotation_quaternion(), talking))
-			if type == "PARTIER":   # the wrist turns over on the way (the others' turn at once, hidden by the move)
+			if type in EASED:   # the wrist turns over on the way (the others' turn at once, hidden by the move)
 				var to := b.get_rotation_quaternion()
 				var held: Quaternion = _hand.get("turn_" + h, to)
 				held = held.slerp(to, 1.0 - exp(-delta * TURN_RATE * _set_off(h))) if aim_w > 0.05 else to
@@ -1689,6 +1854,8 @@ func _shape_hand(h: String, what: String, delta: float, fingers := "") -> void:
 				if what == "drum" and i == 1:   # pinky to index in turn, lifted then tapped down
 					var ph := _t * 11.0 - float(3 - FINGERS.find(f)) * 0.9
 					c += 0.45 * maxf(0.0, sin(ph)) * (1.0 if fmod(_t, 1.4) < 0.9 else 0.0)
+				if what == "quote" and f in ["Index", "Middle"]:
+					c = lerpf(c, -([0.1, 1.0, 0.8][i - 1] as float) * _hook(), smoothstep(0.1, 0.35, float(_hand.get("since_" + h, 1.0))))
 				sk.set_bone_pose_rotation(b, sk.get_bone_pose_rotation(b) * Quaternion(Vector3.RIGHT, c))
 	if what not in THUMB_OUT:
 		for i in [2, 3]:
@@ -1843,6 +2010,8 @@ func _anchor(h: String, what: String) -> Vector3:
 			return _from("Head", "lips") + Vector3(s * (0.035 + 0.065 * wiped), -0.02, -0.035)
 		"pane", "knock":
 			return Vector3(-0.1 * side, hip.y + 0.44, (GLASS_Z - person.position.z) / person.scale.x + (0.05 if what == "pane" else 0.09))
+		"tower":
+			return _from("Chest", "raise_" + h) + Vector3(s * 0.07, 0.1, -0.15)
 		"outside":
 			return _from("Chest", "raise_" + h) + Vector3(s * 0.04, 0.1, -0.02)
 		"atyou":
@@ -1888,6 +2057,13 @@ func _anchor(h: String, what: String) -> Vector3:
 		"ring":   # the wrist an index finger's length from it
 			var tap := 0.02 * maxf(0.0, sin(_t * 9.0)) if _act_key == "TALK2_5" else 0.0
 			return _from("Head", "ring") - RING_REACH + Vector3(s * (0.008 + tap), 0.0, 0.0)
+		# The Tourist's
+		"cam", "snap", "camview", "camchest", "camout", "camup", "camr":
+			return _cam_grip(h, what)[0]
+		"quote":
+			return _from("Chest", "raise_" + h) + Vector3(s * 0.05, 0.1 - 0.012 * _hook(), 0.0)
+		"whee":
+			return _from("Chest", "raise_" + h) + Vector3(s * 0.04, 0.2 + 0.03 * sin(_t * 13.0), 0.03)
 		# The Elder's
 		"stick":
 			var top := _stick_xf * Vector3(0.0, PaxProps.STICK_LONG, -ElderBody.HANDLE)
@@ -2152,6 +2328,8 @@ func _measure() -> void:
 		var cx: Transform3D = _bone_xf("Chest").affine_inverse()
 		if h == "R":
 			_local["lips"] = _lips()
+			if not _cam_eyes.is_empty():
+				_local["cam_eye"] = _cam_eyes[0]
 		_local["eyes_" + h] = hx * (head + Vector3(s * 0.02, 0.0, -0.2))
 		_local["mouth_" + h] = hx * (head + Vector3(s * 0.01, -0.06, -0.19))
 		_local["brow_" + h] = hx * (head + Vector3(s * 0.05, 0.05, -0.18))
@@ -2225,6 +2403,93 @@ func _bone_xf(bone: String) -> Transform3D:
 func _place_lap() -> void:
 	_lap_xf = lap_spot(person)
 	_lap.transform = _lap_xf
+
+
+## Air quotes: 0 = the two fingers straight, 1 = hooked. Once (two quick hooks), then the hands rest (QUOTE_TIME).
+func _hook() -> float:
+	var beat := float(_hand.get("since_L", 0.0))
+	return smoothstep(0.0, 1.0, maxf(0.0, sin((beat - 0.35) * TAU / 0.46))) if beat > 0.35 and beat < 1.27 else 0.0
+
+
+## The Tourist's camera for what the left hand does with it (person space, the lens along -Z).
+func _cam_pose(what: String) -> Transform3D:
+	var hip := _bone_at("UpperLeg.L")
+	var knee := _bone_at("LowerLeg.L")
+	var eye := _from("Head", "cam_eye")
+	match what:
+		"snap":     # at the eye, pointing where the head does
+			var hb := _bone_xf("Head").basis
+			var f := (hb * (_cam_eyes[1] as Vector3)).normalized()
+			return Transform3D(Basis.looking_at(f, (hb * (_cam_eyes[2] as Vector3)).normalized()), eye + f * (Tourist.CAM_BACK + 0.012) - (hb * (_cam_eyes[2] as Vector3)).normalized() * Tourist.CAM_EYE)
+		"camview":  # in front of the chest, the screen to the eyes
+			var at := _from("Chest", "raise_L") + Vector3(0.15, 0.0, 0.04)
+			return Transform3D(Basis.looking_at(at - eye, Vector3.UP), at)
+		"camchest": # held against the chest
+			return Transform3D(Basis(Vector3.RIGHT, -0.1), _from("Chest", "raise_L") + Vector3(0.17, -0.06, 0.09))
+		"camout":
+			return Transform3D(Basis(Vector3.UP, 0.5), _from("Chest", "raise_L") + Vector3(-0.03, -0.04, 0.0))
+		"camup":
+			return Transform3D(Basis(Vector3.RIGHT, 0.25), _from("Chest", "raise_L") + Vector3(-0.1, 0.17 + 0.03 * sin(_t * 13.0 + 1.0), 0.03))
+	# in the hand lying on the left thigh
+	var d := (knee - hip).normalized()
+	var b := Basis.looking_at((d + Vector3(0.25, 0.0, 0.0)).normalized(), Vector3.UP)
+	return Transform3D(b, hip.lerp(knee, 0.42) + Vector3(0.05, 0.0, 0.0) + b.y * (LAP_THIGH + CAM_HAND + Tourist.CAM_LOW))
+
+
+const CAM_HAND := 0.035    # m: the hand under it
+const CAM_HELD := ["cam", "snap", "camview", "camchest", "camout", "camup"]   # what the left hand does with it
+const CAM_TAKE := 0.035    # m (and ...
+const CAM_TAKE_T := 0.5    # ... s at the latest) from the hanging camera: the hand has it
+## Hand `h` on the camera: [wrist, fingers, palm] (person space). "camr" = the right hand joining the left.
+func _cam_grip(h: String, what: String) -> Array:
+	var how := _stance_l if what == "camr" else what
+	if not how in CAM_HELD:
+		how = "camchest"
+	var to := _cam_pose(how)
+	if not _cam_has:   # first to where it hangs
+		to = person.global_transform.affine_inverse() * _camera.global_transform
+	return Tourist.grip(person, h, to.orthonormalized())
+
+
+## Who holds the camera and the fingers round it (each step, once the hands are placed).
+func _cam_hands(delta: float) -> void:
+	var wants := _stance_l in CAM_HELD
+	if not wants:
+		_cam_has = false
+		_cam_reach = 0.0
+	elif not _cam_has:
+		_cam_reach += delta
+		_cam_has = (_hand.L as Vector3).distance_to(_anchor("L", _stance_l)) < CAM_TAKE or _cam_reach > CAM_TAKE_T
+	for h: String in ["L", "R"]:
+		var on := (wants if h == "L" else _stance_r == "camr")
+		var near := 0.0
+		if on:
+			near = 1.0 if h == "L" and _cam_has else 1.0 - smoothstep(0.03, 0.14, (_hand[h] as Vector3).distance_to(_anchor(h, _stance_l if h == "L" else "camr")))
+		var k := "cam_" + h
+		_hand[k] = lerpf(float(_hand.get(k, near)), near, 1.0 - exp(-delta * 12.0))
+		Tourist.close(_aim, person, h, _hand[k])
+
+
+## The camera in the left hand as drawn; null = it hangs on its strap (Tourist.Sling).
+func _cam_in_hand() -> Variant:
+	if not _cam_has or _arm_at.is_empty() or (person.get_meta("neutral_globals", []) as Array).is_empty():
+		return null
+	return Tourist.in_hand(person, "L", ((_arm_at.L as Array)[0] as BoneAttachment3D).global_transform)
+
+
+## Takes the photo when the camera is there.
+func _place_cam() -> void:
+	var dt := get_physics_process_delta_time()
+	_camera.hold_lit = _stance_l == "camview" and _cam_has
+	var ps := person.global_basis.get_scale().x
+	var there := _stance_l == "snap" and _cam_has \
+		and (person.global_transform * _cam_pose("snap").origin).distance_to(_camera.global_position) < 0.035 * ps
+	_cam_still = _cam_still + dt if there and _cam_want else 0.0
+	if not _cam_want:
+		_cam_done = false
+	elif _cam_still > 0.35 and not _cam_done:
+		_cam_done = true
+		_camera.flash()
 
 
 ## Where a lap prop stands on a posed Models.person (person space, from its "bones" meta): on the middle of
@@ -2389,6 +2654,8 @@ func _place_cup() -> void:
 		return
 	if _phone:
 		_place_phone()
+	if _camera:
+		_place_cam()
 	if _stance_l == "glove" or _stance_r == "show":   # the glove idle: where the tips really are (after the IK)
 		var skg := Models._skeleton(person)
 		var inv := person.global_transform.affine_inverse()

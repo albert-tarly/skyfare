@@ -56,10 +56,10 @@ static func build_outline(body: Node3D, roots: Array, o: Dictionary) -> Array[No
 	return pivots
 
 
-## 0 = shut, 1 = fully open.
+## 0 = shut, 1 = fully open, up to 1.3 = swung wide (108 degrees, for somebody loading a big bag: LoadMoves).
 static func open(pivot: Node3D, amount: float) -> void:
 	pivot.rotation.y = float(pivot.get_meta("side", 1.0)) * float(pivot.get_meta("open_angle", OPEN_ANGLE)) \
-		* clampf(amount, 0.0, 1.0)
+		* clampf(amount, 0.0, 1.3)
 
 
 ## World point near the rear (free) edge of a door, following it as it swings: `y` height in car

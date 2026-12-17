@@ -111,10 +111,10 @@ window looking down; turns round to look out of the rear window.
 
 | Line | Acting |
 |---|---|
-| BOARD_1 "Can I take a picture of you?" | lifts the camera, points it at the driver (at the mirror), click + flash |
+| BOARD_1 "Can I take a picture of you?" | asks with an open hand, waits a moment; only then lifts the camera at the driver, click + flash, looks at the photo, nods (owner, 2026-12-17: ask first) |
 | BOARD_2 "let's fly below floor three hundred" | fist pump, points down |
 | BOARD_3 "Take the long way" | both hands spread wide, looks around |
-| BOARD_4 "My wife stayed at the hotel" | shrugs, hand waves back over the shoulder |
+| BOARD_4 "My wife stayed at the hotel" | shrugs, hand waves back over the shoulder; air quotes with both hands on "not on the itinerary" |
 | TALK1_1/3/5 "What's that tower? / And that one?" | points out of the window at a tower each time (a different direction), camera ready |
 | TALK1 **D** answers | photographs the tower after each answer |
 | TALK2_1 "people live in the smog?" | leans to the window looking down |
@@ -312,6 +312,33 @@ chest, stays down for 10-20 s, then a jerk awake); rubs the neck/face; rolls the
 The driver's face slice in the mirror glances at the mirror on their own **D** lines and on the passenger's
 "Driver..." lines.
 
+### Later: the driver acts out their needs (owner, 2026-12-17)
+
+Not started. Today the needs are gauges, screen effects and voice lines; the driver should also DO something, seen in
+the mirror, each with its sound:
+
+| Need | Acting | Sound, effects |
+|---|---|---|
+| Rage (70+, with DRIVER_RAGE lines) | the hand we can see in the mirror goes up and hits the panel above them (owner's idea); variants: a fist on the wheel, both hands thrown up, shakes the head | the hit on metal, sparks and a flicker from the panel; maybe a small dent that stays until the repair |
+| Calming down (hold V) | the breathing that exists, plus the eyes shut and the shoulders dropping | el/breath_* (exists) |
+| Hunger | rubs the belly, looks down at it, looks after a noodle bar's lights going by | a stomach growl |
+| Fatigue | yawns behind the hand, rubs the eyes, slaps the cheek, the head sinks and jerks up | a yawn, the slap |
+| Low fuel | taps the gauge, leans in to look | two taps of a finger on glass |
+| A crash | ducks, a hand up in front of the face, then looks round at the passenger | the scrape that exists, a gasp |
+
+Needs first: which of it fits into the mirror's slice (a hand above the head does, the belly may not: a tighter or wider
+mirror view for a moment?), the driver's arms under the same IK as the passengers', sounds through the usual review page.
+
+### Later: solo lines become small dialogues (owner, 2026-12-17)
+
+The owner leans more and more towards this. Now a boarding line is one sentence nobody answers ("Can I take a picture
+of you?" and the photo follows). Instead 2-4 short turns: the passenger asks, the driver answers (one of two answers, as in
+the conversations: "Make it quick." / "Do I get a copy?"), the passenger reacts to THAT answer, and the action (photo, bag,
+drink) waits for it. Candidates first: every BOARD line that is a question (Tourist 1, VIP "clean in there?"), then
+ROUGH and the goodbyes. Needs: new driver and passenger lines in three languages, the owner's text review
+(make_lines_review.py), voices for all of them, and acts per turn. `"then"` in an act (pax_acting.gd: what they do after the line) is
+the hook the driver's answer would go into.
+
 ## 5. How I'll show it
 
 - A demo flag `--pax-acting=<TYPE>` (+ `--couple=`): the car flies a fixed loop with that passenger, the
@@ -369,12 +396,12 @@ CC-BY picks need their authors in the game's credits (LICENSES.md).
 | Base seated pose + look-at + talking hands | built 2026-12-12 (scripts/pax_acting.gd, every type): hands on the thighs by arm IK, looks at the driver on lines, listens, talking hands, generic idles |
 | Demo flag + video tooling | built: `--pax-acting=<TYPE>` (scripts/acting_demo.gd), `tools/render_acting.ps1 -Type WORKER` -> export/acting/<type>_<lang>.mp4 |
 | Worker | approved 2026-12-13 (owner): toolbox on the bench with the hand on the lid, other hand on the knee (both bodies, longer upper arms), idles incl. the reworked neck rub (up past the ear, back the same way), boarding/alighting fixes (deeper sit, turn with the door, face 15 deg in getting out, hand on the rail top then to the door); lessons in .claude/skills/character-acting |
-| Exec | approved 2026-12-14 (owner): briefcase on the bench (left hand), coffee cup in the right (sip centred on the mouth), seat 12 cm towards the right door (Car.SEAT_SHIFT), watch check, phone call (half-circle reach to the earpiece, approved frame by frame), line gestures (point, stop palm, chop, offer, jab, cup kept away on bumps); boarding: case + cup in hand (gripped as in the cab), no handrail, powered door, case onto the seat; BAD/GOOD reactions not rendered (drop-off cut-in has no mirror) |
+| Exec | approved 2026-12-14 (owner): briefcase on the bench (left hand), coffee cup in the right (sip centred on the mouth), seat 12 cm towards the right door (Car.SEAT_SHIFT), watch check, phone call (half-circle reach to the earpiece, approved frame by frame), line gestures (point, stop palm, chop, offer, jab, cup kept away on bumps); boarding: case + cup in hand (gripped as in the cab), no handrail, powered door, case onto the seat; BAD/GOOD reactions need no separate render: getting out looks the same either way (owner, 2026-12-17) |
 | VIP | approved 2026-12-15 (owner, acting and outfits): base pose + bags approved 2026-12-14 (owner): men suit only; him a slim clutch (held by its top edge, glued to the hand on the stairs, on the lap seated), her the handbag at half size (15 cm, SwingBag: carried in the crook of the arm swinging, on the lap bottom towards the knees with the handle folded forward and jumping on bumps, resting on the skirt: LAP_LIFT measured per body); hands crossed on the bag, chin up. Idles, line gestures, ROUGH built; full videos approved. Colourful suits and dresses, gloves from the pickup on, bag and gloves picked separately, same colour allowed, shoes in the gloves' colour (2026-12-15; Exec = sober suits) |
-| Elder | approved 2026-12-16 (owner): old bodies made from the young models (scripts/elder_body.gd: shape, stoop, legs at 85 %, grey hair in several cuts, beard, glasses), a walk led by the stick (right hand on it, the other on the handrail), the stick upright between the knees with both hands on its crook; it falls to the left knee when both hands are needed and is picked up again. Idles and line gestures built, knee pat with the hands only. BAD/GOOD not rendered |
-| Android | poses and ring approved 2026-12-16 (owner), full videos rendered and checked 2026-12-17 (gesture timing against the pauses in the voice takes): flat hands, upright against the car's tilt, snapping head, three-arc head ring (HeadRing: blue / amber / red / "sending", off while ducking through the car door), all line acts, scan idle, arms at the sides on the stairs |
-| Tourist | - |
-| Shady | approved 2026-12-14: bag on the bench (forearm along it), hand in the pocket, idles rear look (body + hips + knees turn, feet planted, hand braced on the bag) / mirror / wrist-only pat / window, line gestures (lean-in on the bonus, jab down, arm over the bag), bag carried lengthwise. Open: slivers under the woman's arms (sleeve fold at the elbow) |
+| Elder | approved 2026-12-16 (owner): old bodies made from the young models (scripts/elder_body.gd: shape, stoop, legs at 85 %, grey hair in several cuts, beard, glasses), a walk led by the stick (right hand on it, the other on the handrail), the stick upright between the knees with both hands on its crook; it falls to the left knee when both hands are needed and is picked up again. Idles and line gestures built, knee pat with the hands only. BAD/GOOD need no separate render: getting out looks the same either way (owner, 2026-12-17) |
+| Android | approved (owner): poses and ring 2026-12-16, full acting videos by 2026-12-17 (gesture timing against the pauses in the voice takes): flat hands, upright against the car's tilt, snapping head, three-arc head ring (HeadRing: blue / amber / red / "sending", off while ducking through the car door), all line acts, scan idle, arms at the sides on the stairs |
+| Tourist | approved 2026-12-17 (owner; air quotes cut to a single go): camera on a neck strap, in the left hand most of the time (right one points, waves, joins it at the eye), flash and the photo on its screen (no shutter sound yet: needs the owner's review), backpack worn on the stairs; second round the same day after the owner's notes: pack 1.3 x bigger and really leaning on the seat, taken off at the car door (out of one strap, round to the front, bent forward, thrown in, up again), getting out it's passed to the other hand and put on riding down, finger-fitted camera grip, photo only after the question, air quotes; idles: photo, check the photos, face to the window, rear window; all line acts; one photo riding up. Against the plan: neck strap instead of a wrist strap; photographs the tower once, after the last of the three answers, not after each; third round: steps back and opens the door wide before bending, the pack swings wide round the arm; fourth round: all on one level (a longer landing), both hands really go through the hanging straps (frame page: tools/strap_frames.py) |
+| Shady | approved 2026-12-14: bag on the bench (forearm along it), hand in the pocket, idles rear look (body + hips + knees turn, feet planted, hand braced on the bag) / mirror / wrist-only pat / window, line gestures (lean-in on the bonus, jab down, arm over the bag), bag carried lengthwise. Open: slivers under the woman's arms (sleeve fold at the elbow). 2026-12-17: the bag no longer glides at the car door (BagMoves), no step down the stairs (longer landing): approved 2026-12-17 |
 | Streamer | - |
 | Partier | built 2026-12-17, seated acting approved, drunk stairs (TipsyBody) approved 2026-12-17 (owner): glow necklace + bracelets (PartyGlow), late drunk sway, selfie / hiccup (no sound yet) / seat dance / wave / loll idles, all line acts, "sick" and "there!" events; getting in: zigzag, tips backwards as the stairs start, hugs the rail with both hands, misses the door handle once, swings round with the door and catches the roof, drops onto the seat; getting out: door opens, nothing, two tries to get up, hangs on the door, rides down backwards waving, stumbles off the end, heads the wrong way, turns, bumps their head on the doorframe, jumps back, holds the head, thinks, sidesteps in. Arms reworked 2026-12-17 (fingers hold, no ragdoll elbows). Against the plan: opens the door by the handle and shuts it by hand (no pop-open, no kick) |
 | Couple | - |

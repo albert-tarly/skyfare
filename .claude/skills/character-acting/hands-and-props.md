@@ -81,8 +81,8 @@ Part of the `character-acting` skill (rig facts and the owner's way of working a
   its way. Check the frames between rest and end pose, not only the end pose, on both bodies: the male wrist
   turned the unnatural way while the female one only swung out.
 - **A gesture change must not snap.** The hand's path was eased, but the wrist's direction (`_aim_dirs`) and each finger's
-  share (`FINGER_CURL`) switched in one frame: invisible in 10 fps sheets, plain at 30. The Partier eases both
-  (`TURN_RATE`) and sets off slowly (`_set_off`). The other types still switch at once (approved that way).
+  share (`FINGER_CURL`) switched in one frame: invisible in 10 fps sheets, plain at 30. The types in `PaxActing.EASED` ease both
+  (`TURN_RATE`) and set off slowly (`_set_off`). The other types still switch at once (approved that way).
   To find snaps: ffmpeg `tblend=all_mode=difference,signalstats` on the cab crop, list frames far above their
   neighbours, look at 12 consecutive frames there (a sunlight glint on the partition also shows up: harmless).
 
@@ -164,3 +164,21 @@ Part of the `character-acting` skill (rig facts and the owner's way of working a
 - **A clutch in the hand**: held by its top edge, long side level front to back; **glued** to the wrist (its spot
   in the wrist frame taken once the hold is fully on, a few frames in), not placed by world-up each frame: that
   shook against the fingers (owner: "no need for it to shake").
+- **A thing used in both hands (the Tourist's camera)**: decide where the THING goes first (`_cam_pose`: at the eye, at the chest, on
+  the thigh), then derive each hand from it (`Tourist.grip`). After the IK the prop sits in the left hand as drawn (`Tourist.in_hand`). One-shot effects (flash) wait until the prop has really arrived (`_cam_still`), not for a share of the line.
+- **A grip on a hard thing: fit it once, alone, and store it** (owner: fingers poked through the camera). `tools/render_grip.gd` shows one hand and the
+  prop from six sides, closes each finger joint until it touches the prop's outline (`HomeBody.fit` on a `FoodShape`; the camera's is
+  `cam_shape.gd`), and writes prop-in-hand + finger turns per body to `cam_grips.gd`. In the game only that stored pair is used: wrist = prop x
+  inverse of the stored place, fingers through `HandAim.curls` (`Tourist.close`). No hand-made curl angles, no tilt per pose.
+- A hand only "has" a hanging thing once it got there (`_cam_has`): it first goes to where the thing hangs, then carries it.
+- **Something on a strap round the neck** (`Tourist.Sling`): frees both hands for a gesture. Let go, it is a damped pendulum kept in
+  front of the body's measured outline; the strap's ribbon sags when there's slack.
+- **Air quotes** (`quote`): both hands beside the face, only index and middle hook (`_hook`: two quick hooks), the wrist rocks a little with them. Once per line, then both hands go
+  back to rest (`QUOTE_TIME`, owner: a single go is enough). The same for any emphatic gesture: make it once, don't loop it to fill the line.
+- **After the line** (`"then"` in an act): what they do once it's said (ask, then take the photo). The cab close-up waits for it
+  (`PaxActing.after_line`, Fares `_cab_frame`).
+- Elbows with a camera at the eye: pole down and slightly forward (0.12, -0.8, -0.3); more to the side made a wing at ear height.
+- **Pointing** (`tower`): the hand well away from the shoulder and the index in line with the forearm. With the wrist close to the shoulder
+  (`outside`) the hand folded down at the wrist and looked limp.
+- A light in the cab (the flash) is far stronger than it seems: energy 5 whited out the whole picture, 1.3 is a small pop. Look at
+  the brightest frame. Raised props go out to the side: from the usual cab camera they cover the face otherwise.

@@ -560,7 +560,7 @@ func _cab_frame(t: float) -> void:
 			act.act_silently(str(_hello[0]), CAB_SILENT)
 			_cab_quiet = t + CAB_SILENT
 	elif _cab_quiet <= 0.0:
-		_cab_quiet = t
+		_cab_quiet = t + PaxActing.after_line(str(fare.type), str(_hello[0]))
 	elif t >= _cab_quiet + CAB_BEAT:
 		cutscenes.call("finish_custom")
 
@@ -985,6 +985,8 @@ func _show_marker(stop: Dictionary, color: Color, with_person: bool) -> void:
 		var to_ring := Vector3(-person_spot.x, 0, -person_spot.z)
 		if to_ring.length() > 0.5:
 			p.rotation.y = atan2(-to_ring.x, -to_ring.z)   # -Z towards the ring
+		if fare.type == "TOURIST":
+			Tourist.wait(p)
 		if p.has_meta("elder"):   # no young waving: stooped over the stick
 			p.add_child(ElderBody.Waiting.new())
 	elif with_person:

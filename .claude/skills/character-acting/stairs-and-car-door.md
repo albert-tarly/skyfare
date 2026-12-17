@@ -57,3 +57,37 @@ Part of the `character-acting` skill. `scripts/cutscenes.gd`; the Partier's own 
   path to the next grip goes through the window. Standing up out of the car: face outwards-back first
   (`TIPSY_AHEAD` < 0) and sit nearer the sill, or the head goes through the roof or the open door.
 - Compare takes only with the same `--pax-seed`. Check both bodies, both car sides, `--cut-cam-door` and `--cut-cam-follow`.
+
+## Something in the hand on the stairs (the Tourist)
+
+- **An arm that holds something while walking** (Tourist.Carry): keep its IK on all the time, the target in the Chest bone's space. Fading the
+  IK in and out over the walk's own arm swing is what looks like a rag doll.
+- **The dot on the door panel** while they bend in is usually a knee (look at its colour), not the prop: sit deeper (`SILL_DEEPER`/`SILL_ELDER`). Getting
+  out facing the car's nose while ducking puts a tall man's head through the roof edge: face out (`_diag()`), duck with `_tipsy_duck`, turn to
+  `_alight_facing()` while shutting the door.
+- **A bag never glides from the shoulder to the seat** (owner). `PackMoves` (pack_moves.gd, on TipsyBody's engine with `unsteady` 0.12) = strap
+  off, round to the front, both hands on its sides, bend, throw, stand up, sit; getting out: out by its loop, into the other hand, the
+  free hand shuts the door, on the back riding down. `BagMoves` = the Shady's sports bag: up by the handles, the other hand under its
+  far end, in end first, a shove; out by the handles, passed to the other hand. Both extend `LoadMoves` (load_moves.gd: the body, the
+  flight to the seat through a point inside the doorway, the drag out, the wide door). A new bag type = one more small file like these.
+- **Bending at the door needs a step back first** (owner: they poked through the door). `LoadMoves.WIDE_OPEN` 1.3 opens the door to 108 deg. They step back on
+  a landing made LONGER for them, all on one level (`LoadMoves.LAND` 0.32 m, `TYPES`): stepping a tread down and up again looked like jumping on and
+  off (owner 2026-12-17). `_top` = where the stairs end, `_stand` = the spot at the car door (the same for everybody else). Boarding they stay at the
+  outer end and reach the handle from there, lunge with one foot, then turn on `_stand`. The door closes back to the usual 1.0 while they sit.
+- **Swinging a load from the back or side to the front**: give it a wide arc round the OUTSIDE of the arm (`PackMoves.ROUND`), never through it. A long
+  bag crosses the front crosswise against the body and turns end first only once it is in line with the doorway.
+- **A hand through a strap: prove it, then show it** (owner: "the hand doesn't go through it"). The hook alone only drags the strap to the arm. What works
+  (`PackMoves.fetch`): the pack held STILL by the other hand with the strap hanging open, the hand starts short of the loop (`_in_loop(-0.24)`), goes in
+  from the body's side outwards (`0.2`), and from then on the PACK follows the arm ("ride"/"up": it hangs on the spot of the arm the loop is at), so nothing
+  can pull the arm out again. Second arm: the pack still swung out 35 deg on the first shoulder, the hand back into the gap, out through the strap, then it
+  swings in. Straps damped (7/s) or they fly round the chest. `render_pack.gd -- out --strap` prints where the arm crosses the loop and the pack's speed.
+- **A loose strap hangs by itself** (owner: it jumped onto the hand). `Tourist.Pack.swing` = a small rope simulation in world space: hooked on the arm
+  at one point or free at both loops. The hand goes to the real strap and through it (`openN` -> `intoN`, `meetF`), then the strap follows the arm.
+  Stop driving the load from the hands once it has left them (`LoadMoves._gone`), or its straps freeze in the air.
+- **Room at the car door**: the landing is behind the doorway (person at z 1.0, the opening z 0.22..0.8), so anything held in front or on the
+  car's side goes into the rear panel, unseen until you look for it. Turn along the car to handle a big thing, throw at a slant with the
+  thing square to the opening, carry it on the side away from the car. MEASURE it: sample points of the prop in the car body's
+  space each frame and count those inside the flank or the open door (30 cm deep at first, the frames looked fine).
+- **Moves the car hides**: `tools/render_pack.gd` films them alone, both bodies from two sides (`out`, `--close`).
+- Something to do on the ride (the photo): start after the first treads, be done before the door (12-88 % of the ride), the other hand on the
+  rail throughout; the head and the prop turn to the side the usual camera is on, or nobody sees it.

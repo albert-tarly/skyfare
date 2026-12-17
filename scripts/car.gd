@@ -91,7 +91,7 @@ const PASSENGER_SCALE := 0.72                         # people are small next to
 const PASSENGER_SEAT := Vector3(0.37, -0.75, 0.92)
 ## Per passenger type, how far along the bench (towards the right door, +x) they sit instead (owner:
 ## the Exec in the middle left the briefcase jammed against the middle armrest).
-const SEAT_SHIFT := {"EXEC": 0.12, "SHADY": 0.15, "ELDER": -0.1}   # (the Elder: 10 cm in from
+const SEAT_SHIFT := {"EXEC": 0.12, "SHADY": 0.15, "ELDER": -0.1, "TOURIST": 0.1}   # (the Elder: 10 cm in from
 										# the door, the stooped head went through its window)
 const ELDER_FORWARD := 0.05   # m nearer the edge: with their short legs (ElderBody.LEGS) the knees stay over it
 static func seat_for(pax_type: String) -> Vector3:
@@ -510,6 +510,18 @@ const BENCH_SPOT := Vector3(-0.27, 0.935, -0.02)  # on the cushion (SEAT_SIDE) n
 const CASE_SPOT := Vector3(-0.36, 0.935, 0.0)   # (-0.42 had the arm straight and the shoulder up)
 ## The middle of the bottom of the Shady's sports bag standing on the cushion, long side front to back.
 const BAG_SPOT := Vector3(-0.41, 0.935, -0.03)
+## The Tourist's backpack (car body space): on the other seat, its bottom on the cushion, leaning on the backrest.
+const PACK_X := -0.27
+const PACK_Y := -0.095
+const PACK_TILT := 0.14
+static func pack_spot() -> Vector3:
+	var z := INF   # as far back as the backrest lets a straight panel go
+	for p: Vector2 in TaxiInterior.SEAT_SIDE:
+		if p.x > 0.95 and p.x < 1.1 and p.y > PACK_Y and p.y < PACK_Y + 0.4:
+			z = minf(z, p.x - (p.y - PACK_Y) * tan(PACK_TILT))
+	return Vector3(PACK_X, PACK_Y, z - 0.01)
+
+
 func bench_prop(kind: String) -> Node3D:
 	if _bench:
 		_bench.queue_free()
@@ -526,6 +538,9 @@ func bench_prop(kind: String) -> Node3D:
 	elif kind == "bag":   # standing on its bottom, long side front to back (its local +x forward, +z towards them)
 		_bench.basis = Basis(Vector3.UP, PI * 0.5).scaled(Vector3.ONE * PASSENGER_SCALE)
 		_bench.position = seat_for(passenger_type) + BAG_SPOT * PASSENGER_SCALE
+	elif kind == "backpack":   # against the backrest
+		_bench.basis = Basis(Vector3.RIGHT, PACK_TILT).scaled(Vector3.ONE * PASSENGER_SCALE)
+		_bench.position = pack_spot()
 	_body.add_child(_bench)
 	return _bench
 

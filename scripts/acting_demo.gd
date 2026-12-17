@@ -26,6 +26,9 @@ var _tour: Array = []    # --acting-tour (tools/acting_tour.py): every gesture o
 var _tour_t := 0.0       # in turn and photographed from TOUR_SHOTS: [name, "pose" | "idle", stance | idle name]
 const TOUR_HOLD := 2.4   # s per pose: settling, then the photos
 const TOUR_SHOTS := [12, 1]
+const HAND_SHOTS := [Vector3(-0.08, 0.12, -0.3), Vector3(0.02, 0.32, -0.04), Vector3(-0.3, 0.08, 0.04), Vector3(0.28, 0.1, -0.08)]   # from
+	# the hand in --acting-tour-hand=L|R: front, above, from the car's middle, from the window (grips)
+var _tour_hand := ""
 var _labels := false     # --acting-cam: print what is on screen when it changes ([frames] label <frame> <what>)
 var _last_label := ""
 var _beat := BEAT        # --acting-beat=<s>: longer silences between the lines
@@ -62,16 +65,24 @@ var _rng := RandomNumberGenerator.new()
 
 func _ready() -> void:
 	for a in OS.get_cmdline_user_args():
+		if a == "--acting-clash":   # what goes through what at the car door (tools/clash_watch.gd)
+			var watch: Node = (load("res://tools/clash_watch.gd") as GDScript).new()
+			watch.set("refs", refs)
+			add_child(watch)
 		if a.begins_with("--pax-acting="):
 			type = a.get_slice("=", 1).to_upper()
 		if a.begins_with("--acting-still="):
 			_still = a.get_slice("=", 1)
-		if a.begins_with("--acting-tour"):   # ("--acting-tour=BOARD_1,nod": only these)
+		if a.begins_with("--acting-tour-hand="):
+			_tour_hand = a.get_slice("=", 1)
+		elif a.begins_with("--acting-tour"):   # ("--acting-tour=BOARD_1,nod": only these)
 			_still = "still"
 			var only := a.get_slice("=", 1).split(",", false) if a.contains("=") else PackedStringArray()
 			for key: String in PaxActing.ACTS.get(type, {}):
 				for kv: Array in (PaxActing.ACTS[type][key] as Dictionary).at:
 					_tour.append(["%s at %d%%" % [key, roundi(float(kv[0]) * 100.0)], "pose", kv[1]])
+				for kv: Array in (PaxActing.ACTS[type][key] as Dictionary).get("then", []):
+					_tour.append(["%s after, to %.1f s" % [key, float(kv[0])], "pose", kv[1]])
 			for it: Array in PaxActing.IDLES.get(type, PaxActing.IDLES[""]):
 				_tour.append(["idle %s" % it[0], "idle", it[0]])
 			if not only.is_empty():
@@ -194,13 +205,20 @@ func _physics_process(delta: float) -> void:
 			act.pinned = (e[2] as Dictionary).duplicate() if e[1] == "pose" else {}
 			act.idle_at = -1.0 if e[1] == "pose" else 0.5
 			act.force_idle("still" if e[1] == "pose" else str(e[2]), 999.0 if e[1] == "pose" else 6.0)
-		for i in TOUR_SHOTS.size():
-			var at := 0.2 * (TOUR_SHOTS.size() - i)   # the last photo 0.2 s before the next pose
+		var shots := TOUR_SHOTS.size() if _tour_hand == "" else HAND_SHOTS.size()
+		for i in shots:
+			var at := 0.2 * (shots - i)   # the last photo 0.2 s before the next pose
 			if left > at - 0.2 and left <= at or (i == 0 and left > at):
-				var ts: Array = STILL_SHOTS[TOUR_SHOTS[i]]
-				_cam.transform = Transform3D(Basis.looking_at(ts[1] - ts[0]), ts[0])
+				if _tour_hand != "":
+					var w: Node3D = (_acting()._arm_at[_tour_hand] as Array)[2]
+					var to := (_cam.get_parent() as Node3D).global_transform.affine_inverse() * w.global_position
+					_cam.near = 0.02
+					_cam.transform = Transform3D(Basis.looking_at(-HAND_SHOTS[i], Vector3.FORWARD if i == 1 else Vector3.UP), to + HAND_SHOTS[i])
+				else:
+					var ts: Array = STILL_SHOTS[TOUR_SHOTS[i]]
+					_cam.transform = Transform3D(Basis.looking_at(ts[1] - ts[0]), ts[0])
 			if left <= at - 0.1 and left + delta > at - 0.1:
-				print("[tour] ", Engine.get_frames_drawn(), " ", TOUR_SHOTS[i], " ", e[0])
+				print("[tour] ", Engine.get_frames_drawn(), " ", TOUR_SHOTS[i] if _tour_hand == "" else i, " ", e[0])
 		return
 	if not _tune.is_empty():
 		_still_t += delta
@@ -306,7 +324,7 @@ func _physics_process(delta: float) -> void:
 			print("[acting] ", part, " ", keys)
 			talk.play(Passengers.lines(keys, bool(fare.get("female", false)), Models.is_female(Career.look), "mf",
 				bool(fare.get("partner_same", false))), "talk", true)
-			_wait = _beat + (14.0 if keys == Passengers.beats(type, "BOARD")[0] and type == "WORKER" else 0.0)
+			_wait = _beat + (14.0 if keys == Passengers.beats(type, "BOARD")[0] and type == "WORKER" else 0.0) + PaxActing.after_line(type, str(keys[-1]))
 		"wait":
 			print("[acting] wait ", step[1])
 			_wait = float(step[1])

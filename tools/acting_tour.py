@@ -20,7 +20,8 @@ def opt(name, default=""):
 kind = sys.argv[1].upper()
 models = opt("--models", "-1,-1").split(",")
 only = opt("--only")
-out = ROOT / "export/acting" / f"poses_{kind.lower()}"
+hand = opt("--hand")   # L or R: close photos of that hand from four sides instead (grips) -> poses_<type>_<hand>
+out = ROOT / "export/acting" / f"poses_{kind.lower()}{'_' + hand if hand else ''}"
 tmp = Path(os.environ["TEMP"]) / "skyfare_tour"
 out.mkdir(parents=True, exist_ok=True)
 
@@ -33,7 +34,7 @@ for sex, model in zip("mf", models):
     log = open(tmp / f"{sex}.log", "w", encoding="utf-8")
     runs.append((sex, d, log, subprocess.Popen(
         [str(GODOT), "--path", str(ROOT), "--write-movie", str(d / "f.png"), "--fixed-fps", "10", "--quit-after", "4000", "--",
-         "--new-game", "--auto-traits", "--test-fare", f"--pax-acting={kind}", f"--acting-tour={only}", "--lang=en",
+         "--new-game", "--auto-traits", "--test-fare", f"--pax-acting={kind}", f"--acting-tour={only}", "--lang=en", *([f"--acting-tour-hand={hand}"] if hand else []),
          f"--pax-sex={sex}", f"--pax-model={model}"], stdout=log, stderr=subprocess.STDOUT)))
     time.sleep(4)
 
@@ -59,7 +60,7 @@ for sex, d, log, p in runs:
         if name not in shots:
             poses.append(name)
             shots[name] = {}
-        shots[name][f"{sex}_{shot}"] = f"poses_{kind.lower()}/{jpg.name}?{int(time.time())}"
+        shots[name][f"{sex}_{shot}"] = f"{out.name}/{jpg.name}?{int(time.time())}"
 
 lines = {}
 for row in csv.reader(open(ROOT / "i18n/strings.csv", encoding="utf-8-sig")):
@@ -90,6 +91,6 @@ I.forEach(i=>{{i.value=v[i.dataset.k]||'';i.className=i.value?'on':'';i.oninput=
 document.getElementById('c').onclick=async()=>{{const t=I.filter(i=>i.value.trim()).map(i=>i.dataset.k+': '+i.value.trim()).join('\\n')||'all poses fine';
 try{{await navigator.clipboard.writeText(t)}}catch(e){{const a=document.createElement('textarea');a.value=t;document.body.append(a);a.select();document.execCommand('copy');a.remove()}}
 document.getElementById('s').textContent='Copied'}};</script>"""
-(ROOT / "export/acting" / f"poses_{kind.lower()}.html").write_text(page, encoding="utf-8")
-print(len(poses), "poses ->", f"export/acting/poses_{kind.lower()}.html")
+(ROOT / "export/acting" / f"{out.name}.html").write_text(page, encoding="utf-8")
+print(len(poses), "poses ->", f"export/acting/{out.name}.html")
 (out / "order.txt").write_text("\n".join(poses), encoding="utf-8")
