@@ -128,11 +128,11 @@ Read this file first; open only the scripts the task needs (see the map below) t
   (Poly Pizza search, licence per model), `python tools/fetch_props.py export/prop_candidates` (CATS in the script) ->
   `& $g --path . --script res://tools/render_props.gd` (photos, runtime GLB load, nothing imported) -> `python tools/make_prop_picker.py`
   -> export/prop_picker.html (owner picks; CC-BY picks need a credit + LICENSES.md row).
-- Passenger hand/arm posing: project skill `.claude/skills/pax-hand-posing` (rig facts, reach and elbow pitfalls,
+- People (poses, hands, bodies, hair, stairs, review tools): project skill `.claude/skills/character-acting` (SKILL.md = start page + one file per topic: rig facts, reach and elbow pitfalls,
   owner workflow); stills of both bodies: `powershell -NoProfile -File tools/acting_stills.ps1 -Type WORKER`.
   Motion, frame by frame (owner's preferred review): `tools/acting_frames.ps1 -Type EXEC -Idle call` -> export/acting/frames_<type>_<idle>.html.
   Every line gesture and idle as photos, both bodies: `python tools/acting_tour.py ELDER` -> export/acting/poses_<type>.html.
-  More review flags: `--cut-cam-door` (in front of the open car door), `--acting-cam=14|15`, `--acting-beat=<s>`.
+  More review flags: `--cut-cam-door` (in front of the open car door), `--cut-cam-follow` (close, from the usual side), `--pax-seed=<n>` (same stops and people every run), `--acting-cam=14|15`, `--acting-beat=<s>`.
   Sizes: women `Models.FEMALE_SIZE` 0.92 (multiply by `Models.size_of(p)` when you set a person's scale), handrail
   `RAIL_H` 0.83, building doors `Fares.DOOR_HIGH` 2 m.
   One body model: `--pax-model=<PEOPLE index>` (stills: `-ModelM 2 -ModelF 7`); carry close-up on the stairs: `--cut-cam-close`.

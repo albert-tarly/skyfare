@@ -1,0 +1,166 @@
+# Hands, gestures and props
+
+Part of the `character-acting` skill (rig facts and the owner's way of working are in SKILL.md). Mostly
+`scripts/pax_acting.gd`.
+
+## Where the numbers live (pax_acting.gd)
+
+- `_anchor(h, what)`: where the wrist goes (person space). `_aim_dirs(h, what)`: [fingers, palm] in
+  skeleton space (turn, tip). `HAND_SHAPES`: curl per pose; `LID_FINGERS`: uneven curl per finger.
+- Per body: `KNEE_FIX`, `LID_FIX` (person-space metres, -z forward), `LID_POLE` (elbow pole, x = out).
+- Prop placement: `Car.BENCH_SPOT`; toolbox lid geometry `PaxProps.TOOLBOX_EAVE/RIDGE`.
+
+## Reach and elbows
+
+- **Out of reach = floating hand.** `_place_hand` pulls a target beyond 0.97 x arm length towards the
+  shoulder, so the hand hangs in the air and lowering the target does nothing. Anchors therefore search
+  for a reachable spot (`knee` slides along the thigh, `lid` tries outer slope -> ridge -> near slope).
+  The `[acting] knee hand slid back N/20` line says how far it had to slide. When an offset "doesn't
+  take", check reach first.
+- **A pole only sets a direction.** The elbow can only swing round the shoulder-wrist line; moving the
+  pole a few cm barely turns it, and "elbow backwards" along that line is impossible. To move an elbow
+  along the arm, move the hand (`LID_FIX`); to swing it out/down, change the pole (`LID_POLE`).
+- **Elbow poles differ per gesture:** hand over the mouth = down in front; wiping = out to the side and down; a finger at the
+  lips = out and slightly forward. One shared pole gave wings on the women or a forearm inside the men.
+- **Limbs like a rag doll's** (owner) came from mixing a swinging pose with an arm IK by its influence: each bone is blended on
+  its own, the elbow flips, the wrist folds back (153 degrees once). What works (`TipsyBody._move_arm`): ONE wrist position
+  from the shoulder, always (hanging, on its way, holding), then the elbow from a fixed rule, then both bones set from the
+  neutral pose with the elbow's plane, so nothing twists. No IK influence anywhere.
+- **The elbow's side is a function of the arm's direction** (`TipsyBody.elbow_side`): down in front, back when it hangs, forwards
+  when it's up, turned along from one middle direction, so it changes smoothly everywhere an arm can go. A fixed pole spins
+  the elbow when the arm swings past it; limiting the turn speed only slows the spin down.
+- **Hands travel round the shoulder, not in a straight line** (`_round`): a straight line can pass a few cm from the shoulder and
+  whips the arm round at 1000+ deg/s. Never fold an arm under ~0.36 of its length; give a reach 0.4 s or more.
+- **The wrist bends 50 degrees at most** (`BEND`): point the hand where the grip wants it, as far as the forearm allows.
+
+## A hand travelling (the Worker's neck rub, the Exec's call)
+
+- **Check where the target really is before changing the elbow.** Four neck-rub poses in a row had the
+  elbow swing back whatever the pole said: the hand target sat 12 cm under the head joint (top of the
+  back, behind the shoulder), so no elbow could be forward. Print target, pole and shoulder in person
+  space (`--acting-neck` does: `[neck] target ... pole ... shoulder ...`) and compare heights.
+- Head-local spots (`_measure`, `_from("Head", ...)`) are offsets from the head JOINT (the neck's top),
+  person axes at the rest pose: -z forward, +x his right (for R; s mirrors). The nape is about y -0.03,
+  the back of the head / upper neck y +0.06; an ear is ~0.08 to the side.
+- **Paths, not two spots.** Jumping between anchors ("cheek" then "neck") looked like two steps. Drive
+  one parameter 0..1 through the idle (`neck_arc`) and move the hand along a Bezier whose middle points
+  are only handles. Keep every point OUTSIDE the body: in front of the chest, then in front of the
+  SHOULDER (not the face), up past the ear, then back and down. Straight lines from the knee cut into
+  the chest; a path in front of the face makes the forearm cross it.
+- **The elbow moves with the hand**, one parameter from start to end (`neck_elbow`), never "hand first,
+  then elbow". On the way up point it forward and down (straight down folded the hand onto the chest;
+  out to the side made a wing). End pose: elbow in front, not behind the body and not over the face.
+- The pole is eased like the hand (`_pole_at`): switching a low anchor to a high one snapped the elbow
+  over for one frame (the owner saw it in the yawn).
+- **The way back is the same path in reverse** inside the idle, then hand and elbow drop to rest
+  together. Ending the idle mid-pose sends the hand in a straight line to the knee, through the body.
+- An idle that gains a way back needs a longer length, or the action itself gets too short.
+- Judge from the usual demo camera (STILL_SHOTS 0, front-left) too: a pose that is clean from the
+  front can put the forearm across the cheek from there.
+- **A reach is one swing, not stages** (the Exec's call, Dec 2026). The owner's words: "as if it was stuck
+  on a lace and running up straight, the rest of the bones twisting to keep up". What they approved
+  (`ear_arc`, `_anchor "ear"`): the hand travels a half circle in a near-vertical plane from where it rests
+  to where it ends, bulging forward through the front (`EAR_BULGE` 0.8); the elbow pole goes once from
+  its resting direction to its final one and is THERE by 2/3 of the way, then stays (no "up high, then
+  down again", no correction after landing); the fingers line up with the forearm as the elbow lifts,
+  stay straight with it, and bend to the final angle only after 2/3; the palm's roll turns smoothly all
+  the way (`_aim_dirs "ear"` slerps; forearm = Wrist minus LowerArm attachment). They don't want a copy of
+  another move (the yawn) literally, only that feel.
+- **No closed-loop corrections on a landing.** Steering the wrist until the fingertip hit its mark kept
+  moving the arm for a second after it arrived; the owner saw it at once. Place it open-loop: measure
+  the hand AS DRAWN in its own frame (wrist -> middle fingertip along fingers and palm, `_ear_reach`,
+  taken after the IK) and put the wrist that far back from the mark. The rig's rest finger length is
+  NOT the drawn one (wrist->Middle4 rest ~0.26 put the hand on the cheek).
+- **Slider poses: don't fade the turns in over a moving IK hand** (the VIP's mask, Dec 2026). Half of a big
+  turn on a hand halfway there is a pose nobody chose (arm out to the side, palm flipping). Bake the end pose
+  as local joint rotations (print them after JointTurns, flutter off, per body), keep the IK at rest and move
+  joint by joint (`JointTurns.pose` / `pose_w`, `MASK_POSE_F/M`). A wrist roll near half a turn needs its
+  direction chosen (`_roll_to`: palm down -> thumb up and out -> palm to the face); slerp picks the wrong one.
+- Small strand/hair moves: only where the fingertips actually touch (`PaxProps.comb`), not a blend.
+- **A raise goes straight up** (the mask): the owner rejected a hand that swung out to the side or turned over on
+  its way. Check the frames between rest and end pose, not only the end pose, on both bodies: the male wrist
+  turned the unnatural way while the female one only swung out.
+- **A gesture change must not snap.** The hand's path was eased, but the wrist's direction (`_aim_dirs`) and each finger's
+  share (`FINGER_CURL`) switched in one frame: invisible in 10 fps sheets, plain at 30. The Partier eases both
+  (`TURN_RATE`) and sets off slowly (`_set_off`). The other types still switch at once (approved that way).
+  To find snaps: ffmpeg `tblend=all_mode=difference,signalstats` on the cab crop, list frames far above their
+  neighbours, look at 12 consecutive frames there (a sunlight glint on the partition also shows up: harmless).
+
+## Small gestures
+
+- **A pat is the HAND only, never the arm** (owner, said twice: the Shady's bag pat, then the Elder's knees).
+  Forearm and wrist stay still, the fingers lift and drop at the wrist. Don't animate the anchor's height: the
+  Elder's first `kneepat` did (`spot.y += ...` in `_place_hand`) and the whole arm pumped. Model: the Shady's
+  `"pat"` in `_aim_dirs` (`PAT_TIP`). The hand must land ON the surface: the Elder's sank into the knees, so
+  check the lowest point of the pat from the low side camera, on both bodies.
+- **Wrist-only gestures** (a pat, a tap): keep the wrist target still and move the hand through `_aim_dirs`
+  (tip [fingers, palm] about the side axis, `PAT_TIP`). Bouncing the wrist target moves the whole elbow.
+- **Reaching across the body** (`brace`): the hand path swings out in front of the belly while far from its
+  spot, the pole points out and forward, and the body leans in and turns a little towards it; a straight
+  reach put the arm through the torso.
+
+## A hand resting on or holding something
+
+- **Holding is done with the fingers** (owner: "hanging by the wrists"). A grip is [where the KNUCKLES go, the fingers' way, the
+  palm's way, the curl], and the wrist is worked out back from it (`_taken`, `_hand_len`), never placed on the thing itself. Measure
+  the edge first (slice the mesh: the car door's top is 0.60 high, 7 cm wide). Over an edge = `CURLS.hook`, flat with the
+  tips pressed on = `claw`, round a rail = `fist`.
+- **A hand resting on a surface** (the case top): search a grid of spots on the surface for the one
+  nearest a preferred spot that is within reach (like the lid). Tipping the fingers DOWN onto it sinks
+  them in (owner: "the hand is sunk in the case"): keep the hand level or tipped slightly up and let the
+  curl put the fingertips on the edge. Judge it from the low side camera (STILL_SHOTS 3), not the front.
+- **Something held on the thigh** (the cup): the leg's surface height differs per body (female thighs
+  sat lower in the cab: +15 cm vs +7 cm); per-body fixes keyed by `person.get_meta("model")` (CUP_FIX).
+- **A prop in the hand follows the hand AFTER the IK**: a BoneAttachment3D on the wrist/Middle1 and the
+  prop placed in `sk.skeleton_updated` (`_place_cup`), offset along the palm by the prop's radius plus a
+  finger's thickness. The palm direction needs the neutral pose, which exists only after the first
+  `Models.pose`: compute it lazily (`_palm_local`), never in `_ready` (the cup floated above the hand).
+- **Centring on the face** (the cup at the mouth): fixed per-body offsets went the wrong way twice.
+  Measure where the prop really is and nudge the target sideways while the hand is settled (`_sip_steer`):
+  fine for a slow hold, but never for a landing (see "A hand travelling").
+- **Watch on the wrist**: along the forearm, face on the back of the wrist (= -palm), turned towards the
+  eyes while read (`_watch_read`); how far up the forearm differs per model (WATCH_UP_BY).
+- **A forearm lying along a prop** (`_bag_arm`): solve the elbow on the prop's middle line from the
+  shoulder (upper-arm length), forearm parallel to the line; the owner liked the elbow forward with the hand
+  over the far end better than a flat hand on the near edge.
+- **Carried props**: check which local axis is the long side; a bag is carried long side front to back
+  (`cutscenes._carry_frame`).
+- **Anything held is placed in `skeleton_updated`** (after the arm IK), or it trails one frame behind the hand.
+- **Two hands on one stick:** palm lands first, then the fingers close (`_gripped`, `STICK_LANDED`). The top hand needs
+  2 cm forward and half the curl (`STICK_TOP_ON`, `STICK_TOP_CURL`) or its fingers go into the lower hand.
+- Stick grip: finger joint 1 is inside the palm, so curling it folds the hand itself. Curl per joint
+  (`ElderBody.CURL`, 4 values) and measure where the palm is (`GRIP`, `GRIP_PALM`).
+- **Finger poses must be absolute while an animation plays** (`HandAim.curls` as [rotation, weight]): the Walk
+  animation's own fingers broke the grip.
+- The left index bent about local x (the curl axis) swings sideways, not down: extra index bend for a pinch
+  needs its own axis, found in the isolated scene.
+- Picking a glove fingertip (the VIP): the picking hand hovers over the other hand, back of the hand to the
+  front, tipped up 50 degrees from hanging; elbow down by the side and a little back (out to the side lifted it
+  to shoulder height); the wrist target = measured fingertip minus the hand's own measured pinch offset.
+- The owner's pinch: thumb forward-ish (a thumb square to the hand looked tense), nail three-quarters in,
+  index straighter at the knuckle; set from the REST pose per bone (`_pinch_pose`), blended in by `_pinch_w`.
+
+## Hands at the mouth
+
+- **Hands at the mouth:** measure the nose tip (`_lips`): only "Skin" surfaces (a fringe sticks out further than the nose),
+  with the head's own offset applied (`Hoodie._head_xf`), or the spot is inside the skull. Offset the WRIST from it:
+  a raised finger needs the wrist 9-10 cm in front of the lips and 15 cm below, or the forearm goes into the chest.
+
+## Bags on the lap and in the hand (the VIP)
+
+- **Measure the cloth, don't eyeball it.** A dark bag under crossed hands is hard to judge in a still: I lifted
+  it 10 cm "out of the skirt" and the owner saw it float. The real gap came from skinning the body by hand
+  (`MeshInstance3D.bake_mesh_from_current_skeleton_pose()` returns null on these models): per vertex
+  sum(weight * bone_global_pose * skin bind_pose * v), into the lap frame, highest non-"Skin" surface within the
+  prop's footprint. Result per body in `PaxActing.LAP_LIFT` (F_Formal skirt +2.3 cm, F_Suit -1.5 cm; M_Suit sits
+  3 cm high but the owner approved it as is).
+- **Anything computed from `bones` meta (lap_spot) is empty until Models.pose runs**: in the stairs cut-in
+  that is only from the stairs on. A degenerate parent transform made the carried bag vanish until then; lap_spot
+  now falls back to a plain frame.
+- **Lying bag (SwingBag)**: bottom towards the knees, the handle folded forward over its top (owner); the
+  handle is a hinge pendulum (gravity minus the hinge's acceleration, damped, limited to 2.2..2.9 rad so a bump
+  lifts it but it always falls forward). Carried in the crook of the arm: a spherical pendulum from a point on the
+  forearm, handle taut. The owner liked the swing on the walk.
+- **A clutch in the hand**: held by its top edge, long side level front to back; **glued** to the wrist (its spot
+  in the wrist frame taken once the hold is fully on, a few frames in), not placed by world-up each frame: that
+  shook against the fingers (owner: "no need for it to shake").
