@@ -12,7 +12,7 @@ const TYPES := {
 	"EXEC": {"m": [2], "f": [8], "weight": 12.0, "style": Models.STYLE_EXEC},
 	"TOURIST": {"m": [0, 3], "f": [6], "weight": 11.0},
 	"VIP": {"m": [2], "f": [7, 8], "weight": 0.0, "style": Models.STYLE_VIP},        # only rides that start or end in the Crown (pick()); him in the suit only (owner)
-	"PARTIER": {"m": [1, 4], "f": [7, 9], "weight": 0.0}, # only at night (pick())
+	"PARTIER": {"m": [1, 4], "f": [7, 9], "weight": 0.0, "style": Models.STYLE_PARTIER}, # only at night (pick())
 	"SHADY": {"m": [1], "f": [6], "weight": 7.0, "style": Models.STYLE_HOOD},   # hoodie models, hood up, shades
 	"COUPLE": {"m": [0, 1, 4], "f": [6, 7, 9], "weight": 7.0},   # two of these (couple_kind)
 	"ELDER": {"m": [0], "f": [6], "weight": 9.0, "hair": [3], "style": Models.STYLE_ELDER},

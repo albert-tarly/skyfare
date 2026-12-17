@@ -1,0 +1,792 @@
+class_name TipsyBody
+extends RefCounted
+## The Partier getting in and out of the taxi on their own two unsteady feet (Cutscenes; owner 2026-12-17: more
+## dramatic, the turn at the car door clumsy). No walk animation: the hips, the lean and the arms follow keys
+## over time, every foot is planted where it lands and stays there until its next step (leg IK), the knees give
+## when the hips go further than the legs reach.
+## Places are metres from `origin` (the foot or the top of the stairs, moving with the treads while they ride):
+## `a` towards the taxi, `b` towards its front (on the stairs, which run a little towards its tail: along them and
+## across, track "on" = 1). Headings are degrees from facing the taxi, + by way of its front.
+## "N" = the hand on the taxi's front side (the handrail and the car door when facing the taxi), "F" = the other.
+
+const DIM := {"a": 0.0, "b": 0.0, "th": 0.0, "f": 0.0, "s": 0.0, "sag": 0.0, "hx": 0.0, "hy": 0.0,
+	"wide": 0.0, "flail": 0.0, "wave": 0.0, "door": 0.0, "on": 0.0}
+const AIRTIME := 0.44        # s a foot is off the floor, at most
+const LIFT := 0.09           # m it goes up
+const TREAD := 0.31          # m, half of it either way = as far as a foot may stand off the middle of the landing
+
+var person: Node3D
+var near := "R"              # the hand that is "N"
+var origin := Callable()     # t -> world
+var grips := {}              # name -> Callable () -> world spot of the wrist, or [where the knuckles go, the fingers' way, the palm's way, CURLS name]
+var to_taxi := Vector3.FORWARD
+var to_front := Vector3.RIGHT
+var stairs := 0.0            # rad, how far the stairs' way is turned from straight at the taxi
+var sk: Skeleton3D
+
+var _tracks := {}            # name -> [[t, value], ...]
+var _steps := []             # {t, side, dur, at: {a, b, dy, th}}, by time
+var _hands := {"N": [], "F": []}   # [t, grip name, weight, seconds to get there]
+var _curl: HandAim
+var _rest: Array             # bone globals of the neutral frame (skeleton space)
+var _neutral: Array[Transform3D]
+var _ankle := {}             # "L"/"R" -> person space, standing
+var _size := 1.0
+var _hand_len := {}          # "L"/"R" -> m, wrist to knuckles as drawn
+var _last := -1.0            # t of the last frame()
+var _planted := false
+
+
+func _init(p: Node3D, hand: String) -> void:
+	person = p
+	near = hand
+	sk = Models._skeleton(p)
+	_size = p.scale.x
+	_neutral = Models.neutral(p)
+	Models.pose(p, 0.0, 0.0, 1.0)
+	_rest = p.get_meta("neutral_globals")
+	var bones: Array = p.get_meta("bones")
+	for h: String in ["L", "R"]:
+		_ankle[h] = (bones[sk.find_bone("Foot." + h)] as Transform3D).origin
+		_hand_len[h] = (_rest[sk.find_bone("Wrist." + h)] as Transform3D).origin.distance_to((_rest[sk.find_bone("Middle2." + h)] as Transform3D).origin) \
+			* Models.HAND_SCALE * sk.global_basis.get_scale().x
+	_curl = HandAim.new()
+	sk.add_child(_curl)
+
+
+func side_of(w: String) -> String:
+	return near if w == "N" else ("L" if near == "R" else "R")
+
+
+# ---------------------------------------------------------------- the score
+
+## How much slower than written the score is played (owner: heavier, not rushing): [[from, factor], ...], seconds
+## after a base time. Turns and knocks drag the most.
+const WALK_PACE := [[0.0, 1.25]]
+const RIDE_PACE := [[0.0, 1.25]]
+const DOOR_PACE := [[0.0, 1.25], [1.25, 1.45], [2.5, 1.75], [3.15, 1.4]]
+const HANG_PACE := [[0.0, 1.45], [1.0, 1.5], [2.0, 1.3]]
+const FLOOR_PACE := [[0.0, 1.25], [1.35, 1.35], [2.65, 1.65], [3.7, 1.3], [4.15, 1.1], [4.6, 1.35]]
+var _base := 0.0
+var _pace: Array = []
+
+
+func _tempo(base: float, pace: Array) -> void:
+	_base = base
+	_pace = pace
+
+
+static func stretch(d: float, pace: Array) -> float:
+	if d <= 0.0 or pace.is_empty():
+		return d
+	var sum := 0.0
+	for i in pace.size():
+		var to := float(pace[i + 1][0]) if i + 1 < pace.size() else INF
+		sum += maxf(0.0, minf(d, to) - float(pace[i][0])) * float(pace[i][1])
+	return sum
+
+
+func _real(t: float) -> float:
+	return _base + stretch(t - _base, _pace) if not _pace.is_empty() else t
+
+
+func key(at: float, values: Dictionary) -> void:
+	var t := _real(at)
+	for n: String in values:
+		if not _tracks.has(n):
+			_tracks[n] = []
+		(_tracks[n] as Array).append([t, float(values[n])])
+
+
+## A knock: they arrive here faster and faster, and stop dead (key() eases into its place instead).
+func hit(at: float, values: Dictionary) -> void:
+	key(at, values)
+	for n: String in values:
+		(_tracks[n][-1] as Array).append(true)
+
+
+## The hand goes to grips[what], there `move` s after `t`, held by `weight` (0 = lets go).
+func grab(w: String, t: float, what: String, weight: float, move: float) -> void:
+	(_hands[w] as Array).append([_real(t), what, weight, _real(t + move) - _real(t)])
+
+
+## Feet landing at these times after `from`, taking turns, starting with `side`; each one where the body will be
+## halfway through its stand there. `on_stairs`: not over the landing's edges. `last`: the place they end up at.
+func walk(from: float, times: Array, side: String, on_stairs := false) -> void:
+	for i in times.size():
+		var t := _real(from + float(times[i]))
+		var other := _real(from + float(times[i - 1])) if i > 0 else t - AIRTIME
+		_steps.append({"t": t, "side": side, "dur": clampf(t - other + 0.08, 0.2, AIRTIME), "at": {}, "stairs": on_stairs})
+		side = "F" if side == "N" else "N"
+
+
+## One foot to a given place.
+func step(t: float, side: String, dur: float, at: Dictionary) -> void:
+	_steps.append({"t": _real(t), "side": side, "dur": _real(t) - _real(t - dur), "at": at, "stairs": false})
+
+
+## Works out where the feet land, once everything is written.
+func ready(start: float) -> void:
+	for n: String in _tracks:
+		(_tracks[n] as Array).sort_custom(func(x: Array, y: Array) -> bool: return float(x[0]) < float(y[0]))
+	for w: String in _hands:
+		(_hands[w] as Array).sort_custom(func(x: Array, y: Array) -> bool: return float(x[0]) < float(y[0]))
+	_steps.sort_custom(func(x: Dictionary, y: Dictionary) -> bool: return float(x.t) < float(y.t))
+	for i in _steps.size():
+		var s: Dictionary = _steps[i]
+		if not (s.at as Dictionary).is_empty():
+			continue
+		var till := float(s.t) + 0.5
+		for j in range(i + 1, _steps.size()):
+			if _steps[j].side == s.side:
+				till = minf(float(_steps[j].t) - float(_steps[j].dur), till)
+				break
+		s.at = _place((float(s.t) + till) * 0.5)
+		if s.stairs:
+			s.at.a = clampf(s.at.a, -0.05, 0.02)
+			s.at.b = clampf(s.at.b, -0.14, 0.14)
+	var first := _place(start)
+	for w: String in ["N", "F"]:
+		_steps.push_front({"t": start - 10.0, "side": w, "dur": 0.1, "at": first, "stairs": false})
+	for s: Dictionary in _steps:   # (which way its place is measured: as it lands)
+		s.at = (s.at as Dictionary).duplicate()
+		s.at.way = value("on", float(s.t)) * stairs
+		if float(s.at.get("out", 0.0)) > 0.0:   # a wide stance
+			var n := deg_to_rad(float(s.at.th) + (90.0 if s.side == "N" else -90.0))
+			s.at.a += cos(n) * float(s.at.out)
+			s.at.b += sin(n) * float(s.at.out)
+
+
+func _place(t: float) -> Dictionary:
+	return {"a": value("a", t), "b": value("b", t), "dy": 0.0, "th": value("th", t), "out": 0.09 * value("wide", t)}
+
+
+## A track at `t`: through every key, easing at the turning points, never past them.
+func value(n: String, t: float) -> float:
+	var k: Array = _tracks.get(n, [])
+	if k.is_empty():
+		return float(DIM[n])
+	if t <= float(k[0][0]):
+		return k[0][1]
+	for i in k.size() - 1:
+		if t < float(k[i + 1][0]):
+			var h := float(k[i + 1][0]) - float(k[i][0])
+			var u := (t - float(k[i][0])) / h
+			var m0 := _slope(k, i) * h
+			var m1 := _slope(k, i + 1) * h
+			if (k[i] as Array).size() > 2:
+				m0 = 0.0
+			if (k[i + 1] as Array).size() > 2:
+				m1 = 2.0 * (float(k[i + 1][1]) - float(k[i][1]))
+			var u2 := u * u
+			var u3 := u2 * u
+			return (2.0 * u3 - 3.0 * u2 + 1.0) * float(k[i][1]) + (u3 - 2.0 * u2 + u) * m0 \
+				+ (3.0 * u2 - 2.0 * u3) * float(k[i + 1][1]) + (u3 - u2) * m1
+	return k[-1][1]
+
+
+static func _slope(k: Array, i: int) -> float:
+	if i <= 0 or i >= k.size() - 1:
+		return 0.0
+	var d0 := (float(k[i][1]) - float(k[i - 1][1])) / maxf(float(k[i][0]) - float(k[i - 1][0]), 0.001)
+	var d1 := (float(k[i + 1][1]) - float(k[i][1])) / maxf(float(k[i + 1][0]) - float(k[i][0]), 0.001)
+	return 0.0 if d0 * d1 <= 0.0 else 2.0 * d0 * d1 / (d0 + d1)
+
+
+# ---------------------------------------------------------------- what they do (times: s; places: class header)
+
+## Getting in: out of the doorway (its back wall at `a_in`; 0 = no doorway, they wait on a pad) in two big
+## curves, carried along by their own body; the first step of the stairs tips them backwards, both arms round
+## the rail the rest of the way; at the top the first grab for the handle closes on air; the opening door
+## swings them round, past where they were going, until the roof and the door stop them.
+const AT_DOOR := 3.4        # (as written: at_door())
+static func at_door() -> float:
+	return stretch(AT_DOOR, DOOR_PACE)
+
+
+static func board_walk(a_in: float) -> float:
+	return stretch(4.4, WALK_PACE) - (0.0 if a_in < 0.0 else stretch(0.9, WALK_PACE))
+
+
+## `out_th`: the heading they sit down from.
+func board(start: float, ride: float, top: float, a_in: float, out_th: float) -> void:
+	var w := start - (0.0 if a_in < 0.0 else stretch(0.9, WALK_PACE))
+	_tempo(w, WALK_PACE)
+	if a_in < 0.0:
+		key(w, {"a": a_in, "b": 0.0, "th": 0.0, "f": 0.05, "s": 0.0, "sag": 0.02, "wide": 0.1, "hy": 0.15})
+		key(w + 0.8, {"a": a_in + 0.95, "b": -0.06, "th": 5.0, "s": 0.08})
+		key(w + 1.4, {"a": a_in + 1.55, "b": 0.2, "th": 40.0, "f": 0.14, "s": 0.14, "wide": 0.2})
+		walk(w, [0.45, 0.9, 1.3, 1.65, 1.95, 2.2, 2.5, 2.95, 3.25, 3.5, 3.75, 4.0, 4.22, 4.42], "N")
+	else:
+		key(w + 0.9, {"a": -0.7, "b": 0.0, "th": 0.0, "f": 0.0, "s": 0.0, "sag": 0.02, "wide": 0.1, "hy": 0.15})
+		walk(w, [1.3, 1.6, 1.9, 2.15, 2.5, 2.95, 3.25, 3.5, 3.75, 4.0, 4.22, 4.42], "N")
+	key(w + 1.9, {"a": -0.9, "b": 0.7, "th": 65.0, "f": 0.32, "s": 0.3, "wide": 0.7, "sag": 0.03})
+	key(w + 2.3, {"a": -0.75, "b": 0.98, "th": 60.0, "f": 0.42, "s": 0.3, "wide": 0.95, "sag": 0.12})
+	key(w + 2.7, {"a": -0.72, "b": 1.02, "th": 40.0, "f": -0.16, "s": -0.24, "wide": 0.6, "sag": 0.03, "hy": 0.0})
+	key(w + 3.1, {"a": -0.6, "b": 0.7, "th": -30.0, "f": 0.24, "s": -0.26})
+	key(w + 3.6, {"a": -0.5, "b": -0.25, "th": -75.0, "f": 0.4, "s": -0.16, "wide": 0.7})
+	key(w + 3.95, {"a": -0.42, "b": -0.5, "th": -55.0, "f": 0.2, "s": 0.3, "wide": 0.95, "sag": 0.11})
+	key(w + 4.2, {"a": -0.17, "b": -0.2, "th": 10.0, "f": 0.3, "s": 0.12, "sag": 0.03, "hy": 0.2})
+	key(w + 4.45, {"a": 0.0, "b": 0.0, "th": 0.0, "f": 0.16, "s": 0.0, "wide": 0.3, "flail": 0.0})
+	# The step moves.
+	var r := ride
+	_tempo(0.0, [])
+	key(r - 0.6, {"on": 0.0})
+	key(r, {"on": 1.0})
+	key(top, {"on": 1.0})
+	key(top + 0.45, {"on": 0.0})
+	key(top - 0.35, {"a": 0.0, "b": 0.12, "th": 32.0, "f": 0.42, "s": 0.2, "sag": 0.12, "hy": 0.3})
+	grab("F", top - 0.25, "rail_up2", 0.0, 0.35)
+	_tempo(r, RIDE_PACE)
+	key(r + 0.2, {"a": 0.0, "f": 0.02, "flail": 0.15, "sag": 0.02, "th": 0.0, "hy": 0.0})
+	key(r + 0.7, {"a": -0.27, "b": 0.0, "f": -0.55, "flail": 1.0, "sag": 0.1, "wide": 0.6})
+	step(r + 0.85, "F", 0.3, {"a": -0.289, "b": -0.02, "dy": -0.209, "th": -8.0})
+	key(r + 1.15, {"a": -0.17, "f": 0.05, "flail": 0.7, "b": 0.02, "th": 5.0, "s": 0.0, "sag": 0.12})
+	key(r + 1.5, {"a": -0.03, "b": 0.11, "th": 32.0, "f": 0.42, "s": 0.2, "flail": 0.0, "wide": 0.0, "hy": 0.3})
+	step(r + 1.6, "F", 0.36, {"a": 0.0, "b": -0.02, "dy": 0.0, "th": 22.0})
+	key(r + 2.1, {"a": -0.02, "b": 0.14, "th": 36.0, "f": 0.5, "s": 0.24, "sag": 0.16, "hy": 0.4})
+	grab("N", r + 0.95, "rail_up", 1.0, 0.3)
+	grab("F", r + 1.25, "rail_up2", 1.0, 0.35)
+	# The handle: past it, then on it.
+	var o := top
+	_tempo(o, DOOR_PACE)
+	key(o + 0.1, {"a": 0.0, "b": 0.03, "th": 8.0, "f": 0.12, "s": 0.0, "sag": 0.03, "hy": 0.1, "hx": 0.0})
+	step(o + 0.15, "N", 0.25, {"a": 0.0, "b": 0.0, "dy": 0.0, "th": 4.0})
+	step(o + 0.42, "F", 0.25, {"a": 0.0, "b": 0.0, "dy": 0.0, "th": 0.0})
+	grab("N", o + 0.05, "miss", 1.0, 0.35)
+	grab("N", o + 0.44, "miss_low", 1.0, 0.22)
+	key(o + 0.4, {"a": 0.02, "f": 0.2, "hx": 0.35, "b": 0.07})
+	grab("F", o + 0.3, "roof", 1.0, 0.45)
+	key(o + 0.7, {"a": 0.05, "b": 0.05, "f": 0.42, "sag": 0.09, "hy": 0.35, "hx": 0.45})
+	grab("N", o + 0.85, "handle", 1.0, 0.35)
+	key(o + 1.0, {"a": 0.0, "b": 0.03, "th": 2.0, "f": 0.16, "sag": 0.03, "hx": 0.3})
+	grab("F", o + 1.3, "roof", 0.0, 0.3)
+	# The door comes, they go with it and round, past the mark; caught by the roof and the door.
+	key(o + 1.25, {"door": 0.0, "wide": 0.0})
+	key(o + 1.6, {"a": -0.08, "b": 0.0, "th": 12.0, "f": -0.12, "s": 0.0, "hx": 0.0, "hy": 0.0, "wide": 0.3})
+	key(o + 1.9, {"a": -0.15, "th": 50.0, "f": -0.2, "sag": 0.05, "wide": 0.8, "flail": 0.0, "door": 1.0})
+	grab("N", o + 1.85, "handle", 0.0, 0.25)
+	key(o + 2.15, {"a": -0.2, "th": 105.0, "f": -0.12, "s": 0.26, "flail": 0.5, "hx": -0.5})
+	grab("F", o + 2.0, "roof", 1.0, 0.28)
+	hit(o + 2.5, {"th": 146.0, "s": 0.42})
+	key(o + 2.5, {"a": -0.23, "b": 0.0, "f": 0.05, "sag": 0.15, "flail": 0.2, "hy": 0.1, "hx": 0.0})
+	key(o + 2.64, {"b": 0.02, "th": 151.0, "f": 0.17, "s": 0.4, "sag": 0.24, "hy": 0.4, "hx": 0.3})
+	grab("N", o + 2.14, "chest", 1.0, 0.26)   # (in to the chest first, or it goes through the window)
+	grab("N", o + 2.4, "door_top", 1.0, 0.3)
+	grab("N", o + 2.95, "chest", 1.0, 0.25)   # (off the door towards themselves, not through its window)
+	grab("N", o + 3.12, "chest", 0.0, 0.26)
+	key(o + 2.8, {"a": -0.2, "b": 0.0, "th": maxf(148.0, out_th + 3.0), "f": 0.2, "s": 0.3, "sag": 0.22, "flail": 0.0, "wide": 0.0, "hy": 0.4, "hx": 0.1})
+	key(o + 3.15, {"a": -0.03, "th": out_th + 1.0, "f": 0.14, "s": 0.04, "sag": 0.06, "hy": 0.2})
+	key(o + AT_DOOR, {"a": 0.0, "b": 0.0, "th": out_th, "f": 0.0, "s": 0.0, "sag": 0.0, "hy": 0.0})
+	walk(o, [1.65, 1.95, 2.17, 2.4, 2.62], "F", true)
+	step(o + 3.05, "N", 0.28, {"a": 0.0, "b": 0.0, "dy": 0.0, "th": out_th})
+	step(o + 3.32, "F", 0.25, {"a": 0.0, "b": 0.0, "dy": 0.0, "th": out_th})
+
+
+## Getting out, from standing on the top step (`facing`, degrees): hanging on the door with both hands, falling
+## shut with it, waving the taxi goodbye riding down backwards until the stairs end under them; then off the wrong
+## way, and once more with a better aim, a shoulder against the doorway's frame (its back wall at `a_in`).
+const HANG := 2.3
+static func hang() -> float:
+	return stretch(HANG, HANG_PACE)
+
+
+static func alight_walk(a_in: float) -> float:
+	return stretch(7.6 if a_in < 0.0 else 4.2, FLOOR_PACE)
+
+
+func alight(start: float, ride: float, off: float, facing: float, a_in: float) -> void:
+	var c := start
+	_tempo(c, HANG_PACE)
+	key(c, {"a": 0.0, "b": 0.0, "th": facing, "f": 0.0, "s": 0.0, "sag": 0.0, "hy": 0.0, "hx": 0.0, "wide": 0.0, "door": 1.0, "wave": 0.0, "flail": 0.0})
+	grab("N", c - 1.0, "door_top", 1.0, 0.1)
+	grab("F", c, "over2", 1.0, 0.3)   # (over the top of the door, not through its window)
+	grab("F", c + 0.28, "door_top2", 1.0, 0.25)
+	step(c + 0.28, "N", 0.26, {"a": 0.0, "b": 0.0, "dy": 0.0, "th": 120.0})
+	step(c + 0.5, "F", 0.26, {"a": 0.0, "b": 0.0, "dy": 0.0, "th": 85.0})
+	step(c + 0.74, "N", 0.26, {"a": 0.0, "b": 0.0, "dy": 0.0, "th": 78.0})
+	key(c + 0.6, {"th": 78.0})
+	key(c + 0.35, {"b": 0.06, "f": 0.28, "sag": 0.12, "hy": 0.3})
+	key(c + 0.65, {"b": 0.08, "f": 0.38, "sag": 0.26, "hy": 0.45, "s": 0.16})
+	key(c + 1.0, {"a": 0.0, "b": 0.08, "th": 78.0, "f": 0.26, "sag": 0.06, "door": 1.0, "s": 0.0})
+	grab("F", c + 0.85, "over2", 1.0, 0.25)
+	grab("N", c + 0.85, "edge", 1.0, 0.4)
+	key(c + 1.6, {"door": 0.0})
+	step(c + 1.3, "F", 0.28, {"a": 0.0, "b": 0.02, "dy": 0.0, "th": 45.0})
+	key(c + 1.35, {"a": 0.03, "b": 0.05, "th": 45.0, "f": 0.34, "wide": 0.0})
+	grab("F", c + 1.2, "roof", 1.0, 0.45)
+	step(c + 1.55, "N", 0.26, {"a": 0.0, "b": 0.0, "dy": 0.0, "th": 5.0})
+	key(c + 1.68, {"a": 0.07, "b": 0.02, "th": 12.0, "f": 0.44, "sag": 0.17, "hy": 0.45})
+	step(c + 1.85, "F", 0.26, {"a": 0.0, "b": 0.0, "dy": 0.0, "th": 0.0})
+	key(c + 2.0, {"a": 0.05, "b": 0.0, "th": 0.0, "f": 0.28, "hy": 0.2})
+	grab("N", c + 1.75, "rail_down", 1.0, 0.45)
+	grab("F", c + 2.0, "roof", 0.0, 0.3)
+	# Down backwards, waving.
+	var r := ride
+	_tempo(0.0, [])
+	key(r - 0.7, {"on": 0.0})
+	key(r, {"on": 1.0})
+	key(off + 0.3, {"on": 1.0})
+	key(off + 1.3, {"on": 0.0})
+	key(r, {"a": 0.0, "b": 0.0, "th": 0.0, "f": 0.05, "sag": 0.02, "hy": -0.1, "wave": 0.0})
+	key(r + 0.5, {"wave": 1.0, "s": 0.1, "f": -0.02, "b": 0.03})
+	key(r + 1.2, {"s": -0.14, "b": -0.03, "f": 0.04})
+	key(r + 2.0, {"s": 0.12, "b": 0.04, "f": -0.05, "hx": 0.0})
+	key(off - 0.45, {"wave": 1.0, "s": -0.04, "b": 0.0})
+	grab("N", off - 0.4, "rail_down", 0.0, 0.3)
+	# The floor: the feet stop, the rest doesn't.
+	var e := off
+	_tempo(e, FLOOR_PACE)
+	key(e, {"a": 0.0, "b": 0.0, "th": 0.0, "f": -0.08, "s": 0.0, "wave": 0.6, "flail": 0.1, "sag": 0.02, "hy": 0.0, "wide": 0.3})
+	key(e + 0.25, {"a": -0.22, "f": -0.42, "flail": 1.0, "sag": 0.1, "wave": 0.0})
+	key(e + 0.6, {"a": -0.58, "b": -0.04, "f": -0.2, "flail": 0.8, "s": -0.1})
+	key(e + 0.95, {"a": -0.8, "f": 0.42, "flail": 0.1, "sag": 0.13, "wide": 0.9, "s": 0.1, "hy": 0.2})
+	key(e + 1.35, {"a": -0.82, "b": -0.04, "th": 0.0, "f": 0.06, "flail": 0.0, "sag": 0.03, "wide": 0.25, "s": 0.0})
+	walk(e, [0.22, 0.42, 0.63, 0.86, 1.1, 1.6, 1.95, 2.25, 2.55, 2.8], "F")
+	key(e + 1.8, {"b": 0.15, "th": 50.0, "s": 0.1})
+	key(e + 2.3, {"a": -0.78, "b": 0.82, "th": 95.0, "f": 0.16, "s": -0.12, "hx": 0.0})
+	key(e + 2.65, {"a": -0.74, "b": 1.12, "th": 93.0, "f": 0.05, "s": 0.04, "hx": 0.0, "hy": 0.0})
+	if a_in >= 0.0:   # (a pad: no doorway to miss)
+		key(e + 3.0, {"a": -0.8, "b": 1.1, "th": 120.0, "hx": 0.5})
+		key(e + 3.5, {"a": -1.0, "b": 0.85, "th": 190.0, "f": 0.2, "hx": 0.0, "s": 0.12})
+		key(e + 4.2, {"a": -1.5, "b": 0.3, "th": 190.0, "f": 0.05, "s": 0.0, "wide": 0.1})
+		walk(e, [3.1, 3.4, 3.65, 3.9, 4.15], "F")
+		return
+	key(e + 2.95, {"a": -0.74, "b": 1.13, "th": 95.0, "hx": -0.6, "f": -0.06, "s": -0.1})
+	key(e + 3.35, {"a": -0.76, "b": 1.08, "th": 160.0, "hx": 0.5, "f": 0.12, "wide": 0.5, "s": 0.2})
+	key(e + 3.65, {"a": -0.9, "b": 1.0, "th": 222.0, "hx": 0.0, "f": 0.12, "s": 0.06, "sag": 0.03, "hy": 0.0, "wide": 0.4})
+	var front := a_in + 1.32   # (the frame's outer face; its post is at b 0.69..0.86)
+	# Head first into the post, faster and faster. It throws them straight back: the head first, then the rest, a
+	# step backwards. Ow: a hand to the head, bent over it. A look at the post, a look at the doorway beside it; then
+	# carefully, the hand still up, a step to the side and in.
+	hit(e + 4.15, {"a": front + 0.33, "b": 0.72, "th": 184.0, "f": 0.34, "s": -0.06})
+	key(e + 4.15, {"sag": 0.03, "hx": 0.0, "hy": 0.1, "wide": 0.2})
+	key(e + 4.27, {"hy": -0.5, "sag": 0.02})
+	key(e + 4.34, {"a": front + 0.44, "f": 0.02})
+	key(e + 4.6, {"a": front + 0.64, "b": 0.68, "f": -0.26, "s": 0.06, "wide": 0.2, "hy": -0.35, "sag": 0.07})
+	grab("F", e + 4.38, "chest2", 1.0, 0.36)   # (up in front of them, not out to the side)
+	grab("F", e + 4.62, "brow", 1.0, 0.5)
+	key(e + 5.05, {"a": front + 0.66, "b": 0.66, "th": 186.0, "f": 0.24, "s": 0.0, "sag": 0.1, "hy": 0.35, "wide": 0.1})
+	key(e + 5.5, {"a": front + 0.64, "f": 0.2, "sag": 0.07, "hy": 0.3, "hx": 0.0, "s": 0.05})
+	key(e + 5.75, {"hy": -0.12, "hx": -0.12, "f": 0.06, "sag": 0.03, "s": 0.0})
+	key(e + 6.0, {"b": 0.64, "hy": -0.12, "hx": -0.12, "th": 186.0, "a": front + 0.64})
+	key(e + 6.25, {"hx": 0.55, "hy": 0.05, "f": 0.05})
+	key(e + 6.7, {"a": front + 0.5, "b": 0.12, "th": 196.0, "hx": 0.1, "f": 0.1, "s": 0.06, "wide": 0.1})
+	grab("F", e + 6.55, "brow", 0.0, 0.5)
+	key(e + 7.05, {"a": front + 0.1, "b": 0.0, "th": 180.0, "f": 0.14, "s": -0.04, "hx": 0.0})
+	key(e + 7.6, {"a": a_in, "b": 0.0, "th": 180.0, "f": 0.12, "s": 0.0})
+	walk(e, [3.1, 3.35, 3.62, 3.9, 4.12, 4.4, 4.66, 4.95, 6.22, 6.45, 6.7, 6.92, 7.14, 7.36, 7.56], "F")
+
+
+## The same loose back and arms on top of another pose (Models.pose's `extra`), `k` 0..1 of them.
+func loose(t: float, k: float) -> Dictionary:
+	var turns := {}
+	var f := value("f", t) + 0.035 * sin(t * 1.7 + 1.0)
+	var s := value("s", t) + 0.04 * sin(t * 2.2) + 0.015 * sin(t * 3.9)
+	_back(turns, t, f, s)
+	_arms(turns, t, f, s)
+	for n: String in turns:
+		turns[n] = Basis(Quaternion.IDENTITY.slerp((turns[n] as Basis).get_rotation_quaternion(), k))
+	return turns
+
+
+# ---------------------------------------------------------------- each frame
+
+func frame(t: float) -> void:
+	_plant(true)
+	var o: Vector3 = origin.call(t)
+	var wob := 1.0 - 0.6 * value("flail", t)
+	var f := value("f", t) + 0.035 * sin(t * 1.7 + 1.0) * wob
+	var s := value("s", t) + (0.04 * sin(t * 2.2) + 0.015 * sin(t * 3.9)) * wob
+	var way := value("on", t) * stairs
+	var yaw := _yaw({"th": value("th", t), "way": way})
+	var turn := Basis(Vector3.UP, yaw)
+
+	# The feet: where each is now, and how much of the weight it has.
+	var feet := {}
+	var mid := Vector3.ZERO
+	var weight := 0.0
+	for w: String in ["N", "F"]:
+		var was: Dictionary = {}
+		var now: Dictionary = {}
+		var u := 1.0
+		for st: Dictionary in _steps:
+			if st.side != w:
+				continue
+			if float(st.t) - float(st.dur) > t:
+				break
+			was = now if not now.is_empty() else st
+			now = st
+			u = clampf((t - (float(st.t) - float(st.dur))) / float(st.dur), 0.0, 1.0)
+		var up := sin(PI * u)
+		var go := smoothstep(0.05, 0.95, u)
+		var p0 := _spot(o, was.at)
+		var p1 := _spot(o, now.at)
+		var spot := p0.lerp(p1, go)
+		var far := clampf(p0.distance_to(p1) / 0.4, 0.4, 1.0)   # (a shuffle hardly leaves the floor)
+		var high := maxf(p0.y, p1.y) - lerpf(p0.y, p1.y, go)
+		spot.y += (LIFT * far + high) * up if u < 1.0 else 0.0
+		feet[side_of(w)] = [spot, lerp_angle(_yaw(was.at), _yaw(now.at), go), 0.5 * far * sin(TAU * minf(u, 0.5)) if u < 1.0 else 0.0]
+		var bears := 1.0 - 0.85 * up
+		mid += spot * bears
+		weight += bears
+	mid /= weight
+
+	# The hips: on their way, drawn a little over the foot that carries them.
+	var body := _spot(o, {"a": value("a", t), "b": value("b", t), "dy": 0.0, "way": way})
+	body += (mid - body) * Vector3(1, 0, 1) * 0.22
+	var to_person := Models._local_xform(sk, person)
+	for i in 4:   # (again if an arm holding on is too short: it pulls them along)
+		var at := Vector3(body.x, o.y, body.z)
+		at.y = _height(at, turn, to_person, feet) - value("sag", t)
+		person.global_transform = Transform3D(turn.scaled(Vector3.ONE * _size), at)
+		var turns := _legs(at, turn, to_person, feet)
+		_back(turns, t, f, s)
+		_arms(turns, t, f, s)
+		Models.pose(person, 0.0, 0.0, 0.0, "Idle_Neutral", 0.0, Vector2.ZERO, 0.0, turns)
+		var pull := _pull(t)
+		if pull.length() < 0.002:
+			break
+		body += pull
+	for h: String in feet:   # (the foot bones follow the shins: level, turned their own way, the heel up first)
+		var b := sk.find_bone("Foot." + h)
+		var want := Basis(Vector3.UP, float(feet[h][1]) - yaw) * Basis(Vector3.RIGHT, float(feet[h][2])) * (_rest[b] as Transform3D).basis.orthonormalized()
+		var parent: Basis = (person.get_meta("bones") as Array)[sk.get_bone_parent(b)].basis
+		parent = (to_person.basis.orthonormalized().inverse() * parent).orthonormalized()
+		sk.set_bone_pose_rotation(b, (parent.inverse() * want).get_rotation_quaternion())
+	var dt := t - _last if _last >= 0.0 else 0.0
+	_last = t
+	for w: String in _hands:
+		_move_arm(w, _grip(w, t), 1.0, dt)
+
+
+## Over to the ordinary poses (the sill, the seat), once this frame's is set: the arms let go by `k` 0..1.
+func release(k: float) -> void:
+	_plant(false)
+	for w: String in _hands:
+		var g := _grip(w, _last)
+		g.weight *= 1.0 - k
+		g.locked *= 1.0 - k
+		g.aim *= 1.0 - k
+		_move_arm(w, g, 1.0 - k, person.get_process_delta_time())
+
+
+## One hand's wrist on a spot, over whatever pose was just set (getting out of the car); `k` 0..1 of the way on to
+## the grip `name`.
+func hold(w: String, spot: Vector3, weight: float, name := "", k := 0.0, own := 0.0) -> void:
+	var g := {"spot": spot, "weight": weight, "holds": 0.0, "locked": smoothstep(0.0, 0.5, weight), "hand": Quaternion(), "aim": 0.0,
+		"curl": (CURLS.loose as Vector3).lerp(CURLS.fist, weight)}
+	if name != "":
+		var to := _taken(w, name)
+		g.spot = spot.lerp(to[0], k)
+		g.hand = to[1]
+		g.aim = smoothstep(0.3, 1.0, k) * weight
+		g.curl = (g.curl as Vector3).lerp(to[2], k)
+	_move_arm(w, g, 1.0 if weight > 0.0 else own, person.get_process_delta_time())
+
+
+## Soles.keep measures from the person's own origin, which goes down here as the knees give.
+func _plant(on: bool) -> void:
+	if on == _planted:
+		return
+	_planted = on
+	var soles := person.get_node_or_null("Soles")
+	if soles:
+		soles.set_process(not on)
+	if on:
+		(person.get_child(0) as Node3D).position.y = 0.0
+
+
+func _yaw(at: Dictionary) -> float:
+	var d := to_taxi * cos(deg_to_rad(at.th)) + to_front * sin(deg_to_rad(at.th))
+	return atan2(-d.x, -d.z) + float(at.way)
+
+
+## World: the floor under someone standing there.
+func _spot(o: Vector3, at: Dictionary) -> Vector3:
+	return o + (to_taxi * float(at.a) + to_front * float(at.b)).rotated(Vector3.UP, float(at.way)) + Vector3.UP * float(at.dy)
+
+
+## World: the ankle of foot `h` in `feet`.
+func _ankle_at(h: String, foot: Array) -> Vector3:
+	return (foot[0] as Vector3) + Basis(Vector3.UP, float(foot[1])) * ((_ankle[h] as Vector3) * _size) + Vector3.UP * 0.008
+
+
+func _leg(h: String) -> Array:
+	return [(_rest[sk.find_bone("UpperLeg." + h)] as Transform3D).origin, (_rest[sk.find_bone("LowerLeg." + h)] as Transform3D).origin,
+		(_rest[sk.find_bone("Foot." + h)] as Transform3D).origin]
+
+
+## How high the person's origin can be with the feet there (as HomeBody._height: a soft lowest).
+func _height(at: Vector3, turn: Basis, to_person: Transform3D, feet: Dictionary) -> float:
+	const SOFT := 0.012
+	var tops: Array[float] = []
+	var low := INF
+	for h: String in feet:
+		var leg := _leg(h)
+		var hip := to_person * (leg[0] as Vector3) * _size
+		var reach := ((to_person * (leg[0] as Vector3)).distance_to(to_person * (leg[1] as Vector3))
+			+ (to_person * (leg[1] as Vector3)).distance_to(to_person * (leg[2] as Vector3))) * 0.992 * _size
+		var ankle := _ankle_at(h, feet[h])
+		var top := at + turn * hip
+		var side := Vector2(ankle.x - top.x, ankle.z - top.z).length()
+		tops.append(ankle.y + sqrt(maxf(reach * reach - side * side, 0.04)) - hip.y)
+		low = minf(low, tops[-1])
+	var sum := 0.0
+	for y in tops:
+		sum += exp((low - y) / SOFT)
+	return low - SOFT * log(sum)
+
+
+func _legs(at: Vector3, turn: Basis, to_person: Transform3D, feet: Dictionary) -> Dictionary:
+	var turns := {}
+	var back := to_person.affine_inverse()
+	for h: String in feet:
+		var leg := _leg(h)
+		var thigh: Vector3 = leg[1] - leg[0]
+		var shin: Vector3 = leg[2] - leg[1]
+		var to := back * (turn.inverse() * (_ankle_at(h, feet[h]) - at) / _size) - (leg[0] as Vector3)
+		var l1 := thigh.length()
+		var l2 := shin.length()
+		var d := clampf(to.length(), absf(l1 - l2) + 0.01, l1 + l2 - 0.0001)
+		var along := to.normalized()
+		var fwd := Vector3(0.15 if h == "L" else -0.15, 0, 1)   # the knees go forwards, a touch out, half with a foot left behind in a turn
+		var behind := angle_difference(atan2(turn.z.x, turn.z.z), float(feet[h][1]))
+		fwd = fwd.rotated(Vector3.UP, clampf(0.5 * behind, -0.6, 0.6))
+		fwd = (fwd - along * along.dot(fwd)).normalized()
+		var c := clampf((l1 * l1 + d * d - l2 * l2) / (2.0 * l1 * d), -1.0, 1.0)
+		var bent := along * (c * l1) + fwd * (sqrt(1.0 - c * c) * l1)
+		var q1 := Quaternion(thigh.normalized(), bent.normalized())
+		var q2 := Quaternion(shin.normalized(), (along * d - bent).normalized())
+		turns["UpperLeg." + h] = Basis(q1)
+		turns["LowerLeg." + h] = Basis(q2 * q1.inverse())
+	return turns
+
+
+## The back leans (the hips first, then the spine), the head hangs after it. Rig space: faces +Z, left = +X.
+func _back(turns: Dictionary, t: float, f: float, s: float) -> void:
+	var x := Vector3.RIGHT
+	var z := Vector3.BACK
+	var sg := 1.0 if near == "L" else -1.0
+	var lean := func(k: float) -> Basis: return Basis(z, -sg * s * k) * Basis(x, f * k)
+	turns["Hips"] = lean.call(0.5)
+	turns["Abdomen"] = lean.call(0.3)
+	turns["Chest"] = lean.call(0.2)
+	turns["Head"] = Basis(Vector3.UP, sg * (value("hx", t) + 0.12 * sin(t * 1.3))) \
+		* Basis(z, sg * (0.35 * s + 0.08 * sin(t * 1.9 + 0.7))) * Basis(x, value("hy", t) - 0.45 * f + 0.06 * sin(t * 1.1))
+
+
+## Loose arms: hanging and swinging, out for balance ("wide"), windmilling ("flail"), the F hand waving ("wave").
+func _arms(turns: Dictionary, t: float, f: float, s: float) -> void:
+	var wide := value("wide", t)
+	var flail := value("flail", t)
+	var wave := value("wave", t)
+	var sg := 1.0 if near == "L" else -1.0
+	var lag := Basis(Vector3.BACK, sg * s * 0.6) * Basis(Vector3.RIGHT, -f * 0.75)   # they hang, whatever the back does
+	for w: String in ["N", "F"]:
+		var h := side_of(w)
+		var m := 1.0 if h == "L" else -1.0
+		var ph := 0.0 if w == "N" else 2.4
+		var arm := Vector4(0.12, 0.06 + 0.16 * sin(t * 4.3 + ph * 1.3), 0.3 + 0.1 * sin(t * 3.1 + ph), 0.0)   # out, forward, elbow, twist
+		arm = arm.lerp(Vector4(1.0 + 0.18 * sin(t * 3.8 + ph), 0.25 + 0.2 * sin(t * 3.1 + ph), 0.55, 0.5), wide)
+		arm = arm.lerp(Vector4(1.3 + 0.5 * sin(t * 6.0 + ph), 0.25 + 0.75 * cos(t * 6.0 + ph), 0.5, 0.3), flail)
+		if w == "F":
+			arm = arm.lerp(Vector4(2.45 + 0.3 * sin(t * 6.0), 0.25, 0.35 + 0.2 * sin(t * 6.0 + 0.8), 1.5), wave)
+		var u := Basis(Vector3.BACK, m * arm.x) * Basis(Vector3.RIGHT, -arm.y) * Basis(Vector3.UP, m * arm.w)
+		turns["UpperArm." + h] = u * lag
+		turns["LowerArm." + h] = u * Basis(Vector3.RIGHT, -arm.z) * u.inverse()
+
+
+# ---------------------------------------------------------------- the arms
+# Every arm is worked out the same way, hanging or holding: where the wrist is (on its way from one place to the
+# next), then the one elbow a human arm has for it. (Mixing a swinging pose with an arm IK, as before, left the elbow to
+# flip and the wrist to fold back: limbs like a rag doll's, owner.)
+
+const HOLDS := ["roof", "handle", "door_top"]   # grips that carry their weight
+const ARM_OUT := 0.965       # how straight an arm gets, at most
+const ARM_IN := 0.36         # ... and how folded
+const BEND := 0.85           # rad, how far a hand bends off its forearm, at most
+const FOLLOW := 13.0         # 1/s, how closely a free hand follows its way (a spring that never swings past)
+const CURLS := {             # the three finger joints, rad
+	"loose": Vector3(0.12, 0.3, 0.2),
+	"fist": Vector3(0.75, 0.9, 0.5),
+	"hook": Vector3(1.25, 0.75, 0.35),   # over an edge
+	"claw": Vector3(0.1, 0.45, 0.4),     # fingertips pressed on
+	"flat": Vector3(0.1, 0.15, 0.1),
+}
+var _now := {}               # "N"/"F" -> {p, v: the wrist from the shoulder, goal, own: 0..1 of the arm is worked out here}
+
+
+## World, level: how far the arms that hold on drag the body along.
+func _pull(t: float) -> Vector3:
+	var sum := Vector3.ZERO
+	for w: String in _hands:
+		var g := _grip(w, t)
+		if float(g.holds) < 0.01:
+			continue
+		var arm := _arm(w)
+		var to := (g.spot as Vector3) - (arm[0] as Vector3)
+		var most := (float(arm[1]) + float(arm[2])) * ARM_OUT
+		if to.length() > most:
+			var flat := Vector3(to.x, 0, to.z)
+			# (level: as far as it takes to bring the shoulder within reach)
+			sum += flat.normalized() * maxf(flat.length() - sqrt(maxf(most * most - to.y * to.y, 0.0)), 0.0) * float(g.holds)
+	return sum
+
+
+## World, in the pose as it is set: [the shoulder, upper arm's length, forearm's, the wrist].
+func _arm(w: String) -> Array:
+	var h := side_of(w)
+	var at := func(bone: String) -> Vector3: return sk.global_transform * sk.get_bone_global_pose(sk.find_bone(bone + h)).origin
+	var shoulder: Vector3 = at.call("UpperArm.")
+	var elbow: Vector3 = at.call("LowerArm.")
+	var wrist: Vector3 = at.call("Wrist.")
+	return [shoulder, shoulder.distance_to(elbow), elbow.distance_to(wrist), wrist]
+
+
+## The elbow's side of an arm pointing `along` (seen from the chest, rig space): down and a little out with the arm in
+## front, back when it hangs, forwards when it's up. One answer for every direction, changing smoothly everywhere but
+## behind the other shoulder blade, where no arm goes.
+static func elbow_side(h: String, along: Vector3) -> Vector3:
+	var m := 1.0 if h == "L" else -1.0
+	var c := Vector3(0.35 * m, -0.55, 0.75).normalized()
+	var like := Vector3(0.5 * m, -0.7, -0.3)
+	return Quaternion(c, along.normalized()) * (like - c * c.dot(like)).normalized()
+
+
+## The F hand on the forehead that hit the post.
+func brow() -> Array:
+	var m := 1.0 if side_of("F") == "L" else -1.0
+	var b := sk.find_bone("Head")
+	var head := sk.global_transform * sk.get_bone_global_pose(b)
+	var turn := head.basis.orthonormalized() * (_rest[b] as Transform3D).basis.orthonormalized().inverse()
+	var k := _size
+	return [head.origin + turn * Vector3(0.05 * m, 0.19, 0.13) * k, turn * Vector3(-0.75 * m, 0.6, 0.05), turn * Vector3(0.0, 0.0, -1.0), "flat"]
+
+
+## World -> as the chest sees it, rig space.
+func _chest() -> Basis:
+	var b := sk.find_bone("Chest")
+	return sk.global_basis.orthonormalized() * sk.get_bone_global_pose(b).basis.orthonormalized() * (_rest[b] as Transform3D).basis.orthonormalized().inverse()
+
+
+## From the shoulder, world: [the elbow, its side] for a wrist at `p`.
+func _elbow(h: String, p: Vector3, l1: float, l2: float) -> Array:
+	var along := p.normalized()
+	var d := p.length()
+	var chest := _chest()
+	var out := chest * elbow_side(h, chest.inverse() * along)
+	var c := clampf((l1 * l1 + d * d - l2 * l2) / (2.0 * l1 * d), -1.0, 1.0)
+	return [along * (c * l1) + out * (sqrt(1.0 - c * c) * l1), out]
+
+
+## A grip for hand `w`: [the wrist's spot, the hand (x = fingers, z = palm) or null, the fingers' curl].
+func _taken(w: String, name: String) -> Array:
+	var r: Variant = (grips[name] as Callable).call()
+	if r is Vector3:
+		return [r, null, CURLS.fist]
+	var h := side_of(w)
+	var arm := _arm(w)
+	var dir := (r[1] as Vector3).normalized()
+	var bent := dir
+	for i in 3:   # (no further off the forearm than a wrist bends; the forearm moves with it)
+		var wrist := (r[0] as Vector3) - bent * float(_hand_len[h]) - (arm[0] as Vector3)
+		wrist = wrist.limit_length((float(arm[1]) + float(arm[2])) * ARM_OUT)
+		var fore := (wrist - (_elbow(h, wrist, arm[1], arm[2])[0] as Vector3)).normalized()
+		var off := fore.angle_to(dir)
+		bent = dir if off <= BEND else fore.slerp(dir, BEND / off)
+	return [(r[0] as Vector3) - bent * float(_hand_len[h]), _hand(bent, r[2]), CURLS[r[3]]]
+
+
+## From `a` to `b`, seen from the shoulder: a swing round it (in a straight line the hand came so close past the shoulder
+## that the arm whipped round).
+static func _round(a: Vector3, b: Vector3, k: float) -> Vector3:
+	if k <= 0.0 or a.length() < 0.01:
+		return a if k <= 0.0 else b
+	if k >= 1.0 or b.length() < 0.01 or a.angle_to(b) > 3.0:
+		return a.lerp(b, k)
+	return a.normalized().slerp(b.normalized(), k) * lerpf(a.length(), b.length(), k)
+
+
+static func _hand(dir: Vector3, palm: Vector3) -> Quaternion:
+	return _frame(dir, palm).get_rotation_quaternion()
+
+
+## x = `a`, z = `b` as far as it's square to it.
+static func _frame(a: Vector3, b: Vector3) -> Basis:
+	a = a.normalized()
+	b = (b - a * a.dot(b)).normalized()
+	return Basis(a, b.cross(a), b)
+
+
+## Where a hand should be at `t`: spot and weight (0 = hanging loose), `holds` = how much of it carries them, `locked` =
+## how firmly it's there, the hand's own turn and how much of it, the fingers.
+func _grip(w: String, t: float) -> Dictionary:
+	var shoulder: Vector3 = _arm(w)[0]
+	var o := {"spot": Vector3.ZERO, "weight": 0.0, "holds": 0.0, "locked": 0.0, "hand": Quaternion(), "aim": 0.0, "curl": CURLS.loose}
+	for g: Array in _hands[w]:
+		if t < float(g[0]):
+			break
+		var u := clampf((t - float(g[0])) / maxf(float(g[3]), 0.01), 0.0, 1.0)
+		var k := smoothstep(0.0, 1.0, u)
+		var to := _taken(w, g[1])
+		var on := float(g[2])
+		o.spot = to[0] if float(o.weight) < 0.02 else shoulder + _round(o.spot - shoulder, to[0] - shoulder, k)
+		if to[1] != null:
+			o.hand = to[1] if float(o.aim) < 0.02 else (o.hand as Quaternion).slerp(to[1], k)
+		o.aim = lerpf(o.aim, on if to[1] != null else 0.0, k)
+		o.weight = lerpf(o.weight, on, k)
+		o.holds = lerpf(o.holds, on if g[1] in HOLDS else 0.0, k)
+		o.locked = lerpf(o.locked, on, smoothstep(0.0, 0.5, u)) if on > 0.0 else lerpf(o.locked, 0.0, smoothstep(0.0, 0.4, u))
+		o.curl = (o.curl as Vector3).lerp(to[2] if on > 0.0 else CURLS.loose, k)
+	return o
+
+
+## Puts an arm where `g` (_grip) wants it, on top of the pose that was just set. `own`: 0 = back to that pose's arm.
+func _move_arm(w: String, g: Dictionary, own: float, dt: float) -> void:
+	var h := side_of(w)
+	var arm := _arm(w)
+	var l1 := float(arm[1])
+	var l2 := float(arm[2])
+	var shoulder: Vector3 = arm[0]
+	var level := sk.global_basis.orthonormalized()   # (the way they face)
+	var goal := _round((arm[3] as Vector3) - shoulder, (g.spot as Vector3) - shoulder, g.weight)
+	goal = level.inverse() * goal.normalized() * clampf(goal.length(), (l1 + l2) * ARM_IN, (l1 + l2) * ARM_OUT)
+	if not _now.has(w):
+		_now[w] = {"p": goal, "v": Vector3.ZERO, "goal": goal, "own": own}
+	var s: Dictionary = _now[w]
+	if dt > 0.0:
+		var off: Vector3 = (s.p as Vector3) - goal
+		var j: Vector3 = ((s.v as Vector3) + off * FOLLOW) * dt
+		var fade := exp(-FOLLOW * dt)
+		var v: Vector3 = ((s.v as Vector3) - j * FOLLOW) * fade
+		s.p = (goal + (off + j) * fade).lerp(goal, g.locked)
+		s.v = v.lerp((goal - (s.goal as Vector3)) / dt, g.locked)
+		s.own = move_toward(s.own, own, 3.5 * dt)
+	s.goal = goal
+	var p: Vector3 = level * (s.p as Vector3)
+	p = p.normalized() * clampf(p.length(), (l1 + l2) * ARM_IN, (l1 + l2) * ARM_OUT)
+	var e := _elbow(h, p, l1, l2)
+	var back := level.inverse()
+	var hinge: Vector3 = back * p.cross(e[1])
+	# (both bones turned from the neutral pose with the elbow's plane, so the skin never twists up)
+	var at := func(bone: String) -> Vector3: return (_rest[sk.find_bone(bone + h)] as Transform3D).origin
+	var whole: Vector3 = at.call("Wrist.") - at.call("UpperArm.")
+	var hinge0 := whole.cross(elbow_side(h, whole))
+	for part: Array in [["UpperArm.", "LowerArm.", e[0]], ["LowerArm.", "Wrist.", p - (e[0] as Vector3)]]:
+		var b := sk.find_bone(part[0] + h)
+		var want := _frame(back * (part[2] as Vector3), hinge) * _frame(at.call(part[1]) - at.call(part[0]), hinge0).inverse() \
+			* (_rest[b] as Transform3D).basis.orthonormalized()
+		var parent := sk.get_bone_global_pose(sk.get_bone_parent(b)).basis.orthonormalized()
+		var q := (parent.inverse() * want).get_rotation_quaternion()
+		sk.set_bone_pose_rotation(b, sk.get_bone_pose_rotation(b).slerp(q, _ease(s.own)))
+	var hand := Basis(g.hand as Quaternion)
+	var wb := sk.find_bone("Wrist." + h)
+	_curl.aims[wb] = [HandAim.hand_basis(person, (_rest[wb] as Transform3D).basis, h, back * hand.x, back * hand.z), float(g.aim) * _ease(s.own)]
+	for finger: String in ["Index", "Middle", "Ring", "Pinky"]:
+		for i in 3:
+			_curl.curls[sk.find_bone("%s%d.%s" % [finger, i + 2, h])] = (g.curl as Vector3)[i] * _ease(s.own)
+
+
+static func _ease(u: float) -> float:
+	return smoothstep(0.0, 1.0, u)

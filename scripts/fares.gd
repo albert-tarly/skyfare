@@ -64,6 +64,9 @@ var auto_talk := true                    # false: lines only when someone else p
 
 func _ready() -> void:
 	_rng.randomize()
+	for a in OS.get_cmdline_user_args():   # (tests: the same stops and people every run)
+		if a.begins_with("--pax-seed="):
+			_rng.seed = a.get_slice("=", 1).to_int()
 	_test = "--test-fare" in OS.get_cmdline_user_args()
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--pax="):
@@ -768,6 +771,7 @@ func _reroute() -> void:
 	fare.dropoff_info = d
 	_reserve(d)
 	_show_marker(d, Color(0.3, 1.0, 0.45), false)
+	_pax_event("there")
 	state.say(tr("MSG_PAX_REROUTE") % StopNames.display_name(d), "warn", "pax")
 
 
@@ -827,11 +831,20 @@ func _on_crashed(strength: float) -> void:
 		patience = maxf(0.0, patience - Economy.CRASH_PATIENCE * (0.4 + strength))
 	if fare.type == "PARTIER" and not fare.sick and _rng.randf() < Economy.PAX_PARTIER_SICK:
 		fare.sick = true
+		_pax_event("sick")
 		state.say(tr("MSG_PAX_SICK") % Economy.money(Economy.PAX_CLEANING_FEE), "warn", "pax")
 	# A rough-ride reaction (at most every PAX_ROUGH_GAP s); it cuts into the conversation.
 	if auto_talk and talk and float(fare.t) - float(fare.rough_t) >= Economy.PAX_ROUGH_GAP and talk.kind != "rough":
 		fare.rough_t = fare.t
 		_say_part("ROUGH", "rough", true)
+
+
+## Has the passenger act something out (PaxActing.event).
+func _pax_event(what: String) -> void:
+	var p: Node3D = car.call("passenger") if car.has_method("passenger") else null
+	var act := p.get_node_or_null("Acting") as PaxActing if p else null
+	if act:
+		act.event(what)
 
 
 ## The passenger fell asleep on board (PaxActing.asleep, e.g. the Worker's "wake me if we crash"): no

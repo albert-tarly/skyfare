@@ -120,6 +120,8 @@ func _ready() -> void:
 	if type == "WORKER":   # "wake me if we crash" puts them to sleep (PaxActing.asleep): show it last,
 		# then a bump wakes them, they grumble and drop off again, then the goodbye
 		parts = ["BOARD", "IDLE", "TALK1", "TALK2", "SLEEP", "BUMP", "ROUGH", "NAP"]
+	if type == "PARTIER":
+		parts = ["BOARD", "IDLE", "TALK1", "THERE", "TALK2", "BUMP", "ROUGH", "SICK"]
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--acting-parts="):   # only these parts (quick checks), e.g. IDLE or none
 			var only := a.get_slice("=", 1).to_upper().split(",", false)
@@ -134,6 +136,8 @@ func _ready() -> void:
 				for it: Array in PaxActing.IDLES.get(type, PaxActing.IDLES[""]):
 					var span: Vector2 = it[1]
 					_steps.append(["idle", [str(it[0]), minf(span.y, 8.0)]])
+			"SICK", "THERE":
+				_steps.append(["event", str(part).to_lower()])
 			"BUMP":
 				_steps.append(["bump", 0.45])
 			_:
@@ -312,6 +316,12 @@ func _physics_process(delta: float) -> void:
 			if act:
 				act.force_idle(str(step[1][0]), float(step[1][1]))
 			_wait = float(step[1][1]) + 1.0
+		"event":
+			print("[acting] event ", step[1])
+			var pax := _acting()
+			if pax:
+				pax.event(str(step[1]))
+			_wait = float(PaxActing.EVENTS[step[1]]) + 1.0
 		"bump":
 			print("[acting] bump")
 			var car: Node3D = refs.car
