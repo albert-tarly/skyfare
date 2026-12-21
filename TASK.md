@@ -107,7 +107,7 @@ not be immune to the fog, and the smog must not become a layered cloud (both wer
 | **Career:** start with $5,000, goal $100,000 after debt | Built |
 | One balanced Career difficulty. No Easy/Hard; players who want it easier use Creative | Built |
 | A day lasts 15 real minutes | Built |
-| You're fired after 3 missed leases in a row, or with a rating below 3.5. A manhunt arrest means jail | Built |
+| You're fired after 3 missed leases in a row, or with a rating below 3.5 (a warning from 3.8 down). A manhunt arrest means jail | Built |
 | New career: mode, driver, traits, contract | Built |
 | Driver's look, clothes and voice are free choices. Gender never changes the rules | Built |
 | One strength and one flaw | Built |
@@ -157,7 +157,7 @@ retire (phone, home, or flying to the beach), and whether the lease and firing s
 | Rage: the driver shouts; holding a key to breathe calms them | Built |
 | Fuel, food and sleep stations on rooftops and wall ledges | Built |
 | Sleep at home (free), in a pod (paid) or nap in the air (police risk above the smog) | Built |
-| Home: a small, dirty room on floor 203 in the smog, with bed, tea, fridge, TV and door. The clock stops there | Built |
+| Home: a small, dirty room on floor 203 in the smog, with bed, tea, fridge, TV and door. The clock runs there, hunger and fatigue at half speed (owner, 2026-12-20) | Built |
 | The driver acts out needs in the mirror: hits the panel, yawns, rubs the belly, ducks in a crash | Agreed, later |
 
 ## 8. Passengers
@@ -166,7 +166,8 @@ retire (phone, home, or flying to the beach), and whether the lease and firing s
 |---|---|
 | Hailr app offers a choice of rides and shows a name, never the passenger type | Built |
 | Pickups at wall pads, rooftops, mid-air platforms and suburb houses, with names and addresses | Built |
-| Patience, pay, tips and stars that react to how you fly | Built |
+| Patience, pay, tips and stars that react to how you fly. On time = 4 stars, a third faster = 5, 3 only when late by well over half (owner, 2026-12-20) | Built |
+| Passengers only say what is true for the ride (tips, stars, floors, the driver's rating). A hello that names a place sends a share of rides there: Exec "Paragon Tower, top floor", Crown resident "Halcyon Gallery, level 3" (Hailr shows the same name). The driver says the real rating 3.5-5.0 ("Don't ask" below), chat: cool 4.7+, mid, gross under 3.5 (owner, 2026-12-21) | Built, voiced (owner-reviewed takes in; ru Partier goodbye female: owner makes it by hand) |
 | 10 types with their own rules, events and voiced dialogue in 3 languages | Built |
 | Varied looks, skin tones, hair and clothes; same-sex couples and partners | Built |
 | Boarding and leaving on the taxi's stairs; the scene can be skipped | Built |
@@ -189,6 +190,7 @@ retire (phone, home, or flying to the beach), and whether the lease and firing s
 | Android | Pays in vouchers, ignores bumps |
 | Streamer | Asks for stunts in return for tips |
 | Night-Shift Worker | Rarely tips; a calm ride lowers your rage |
+| An accepted ride can be dropped on the way to the pickup (key 0) for $25, no star lost | Built |
 
 Approved lines and voice decisions: [docs/voice_scripts_decisions.md](docs/voice_scripts_decisions.md).
 Acting: [docs/passenger_acting_plan.md](docs/passenger_acting_plan.md).
@@ -211,6 +213,7 @@ Open: how often refusals happen, what triggers them, the odds, and what the weap
 | Stop: pay, bribe or drive off. The siren gives warning | Built |
 | Chases with three levels; escape through the smog, out of sight or into the suburbs | Built |
 | Busted = fines, impound and 10 hours lost. Busted in a manhunt = jail, career over | Built |
+| The arrest timer keeps running while a passenger gets in or out (patience and the Crown toll wait) | Built |
 | Short scenes for losing them, being arrested and being found napping | Built |
 | Cruisers and traffic must not pass through each other | Known gap |
 

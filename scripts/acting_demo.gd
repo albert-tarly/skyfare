@@ -133,6 +133,8 @@ func _ready() -> void:
 		parts = ["BOARD", "IDLE", "TALK1", "TALK2", "SLEEP", "BUMP", "ROUGH", "NAP"]
 	if type == "PARTIER":
 		parts = ["BOARD", "IDLE", "TALK1", "THERE", "TALK2", "BUMP", "ROUGH", "SICK"]
+	if type == "STREAMER":   # (the dare and its cheer are events; the goodbyes: the selfie with the driver)
+		parts = ["BOARD", "IDLE", "TALK1", "TALK2", "DARE", "DARED", "BUMP", "ROUGH", "GOOD", "BAD"]
 	if type == "COUPLE":   # (their goodbyes are worth a look: head on the shoulder)
 		parts = ["BOARD", "IDLE", "TALK1", "TALK2", "BUMP", "ROUGH", "GOOD", "BAD"]
 	for a in OS.get_cmdline_user_args():
@@ -152,7 +154,7 @@ func _ready() -> void:
 				for it: Array in PaxActing.IDLES.get(type, PaxActing.IDLES[""]):
 					var span: Vector2 = it[1]
 					_steps.append(["idle", [str(it[0]), minf(span.y, 8.0)]])
-			"SICK", "THERE":
+			"SICK", "THERE", "DARE", "DARED":
 				_steps.append(["event", str(part).to_lower()])
 			"BUMP":
 				_steps.append(["bump", 0.45])

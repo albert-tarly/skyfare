@@ -1,0 +1,7 @@
+# Alternatives for el/camera_shutter (the Tourist's camera, played with the flash: tourist.gd Cam). One per line: id | seconds | influence | prompt
+# Round 1 (click_a/b, dslr_a, flash_a): the owner liked none (2026-12-21). Round 2: other kinds of camera.
+film_a     | 1.0 | 0.6 | An old film camera taking one photo: a solid metal shutter clack, then the ratchety thumb lever winding the film on. Close, dry, realistic, no music, no voices.
+film_b     | 1.0 | 0.9 | An old film camera taking one photo: a solid metal shutter clack, then the ratchety thumb lever winding the film on. Close, dry, realistic, no music, no voices.
+instant_a  | 1.5 | 0.6 | An instant camera taking a photo: a plastic shutter click, then the whirring little motor pushing the print out of the front. Close, dry, realistic, no music, no voices.
+phone_a    | 0.6 | 0.7 | The classic synthetic shutter sound a smartphone plays when taking a photo: a short bright double click, clean, no music, no voices.
+retro_a    | 0.8 | 0.6 | A cheap plastic tourist point-and-shoot camera: a light tinny shutter click followed by a short high electronic beep. Close, dry, no music, no voices.

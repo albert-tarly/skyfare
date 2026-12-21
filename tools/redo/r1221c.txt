@@ -1,0 +1,4 @@
+# Owner (2026-12-21), lines_1221 round 3: ru Exec hello (male) "need a few retakes" (earlier takes: electric hum,
+# cut off at the end). Four takes (-Takes 4), breath after.
+# langs | ids | tags | langtag | swaps | swaps for take b | after
+ru | pax_exec_board_1_m | | | | | [exhales]

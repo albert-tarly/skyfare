@@ -67,7 +67,8 @@ func _ready() -> void:
 
 
 func _process(_delta: float) -> void:
-	if Input.is_action_just_pressed("mirror_view"):
+	# (not during a cut-in or in the room: the mirror is hidden there)
+	if Input.is_action_just_pressed("mirror_view") and car and not bool(car.get("scripted")):
 		mode = ((mode + 1) % 3) as Mode
 		_apply_mode()
 	if not car or mode == Mode.OFF:

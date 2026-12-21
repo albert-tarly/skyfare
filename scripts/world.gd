@@ -67,6 +67,15 @@ static func at_home_garage(p: Vector3) -> bool:
 		and p.z < TOWER_FACE + HOME_GARAGE_DEPTH + 9.0 and absf(p.y - HOME_PAD_Y) < 6.0
 
 
+## Under a roof: inside the home garage box or the leasing depot hall (no sonar there).
+static func in_garage(p: Vector3) -> bool:
+	var home := p.x > -HOME_GARAGE_HALF_LEN and p.x < HOME_GARAGE_HALF_LEN and p.z > TOWER_FACE \
+		and p.z < TOWER_FACE + HOME_GARAGE_DEPTH and absf(p.y - HOME_PAD_Y - HOME_GARAGE_HEIGHT / 2.0) < HOME_GARAGE_HEIGHT
+	var depot := absf(p.x) < DEPOT_HALF_WIDTH and p.z < -TOWER_FACE and p.z > -DEPOT_OUTER \
+		and p.y > LEASE_PAD_Y - 1.0 and p.y < LEASE_PAD_Y + DEPOT_HEIGHT
+	return home or depot
+
+
 static func floor_at(y: float) -> int:
 	return int(y / FLOOR_HEIGHT)
 

@@ -92,7 +92,7 @@ func _suburb_materials() -> void:
 		"lawn": Color(0.32, 0.5, 0.24), "road": Color(0.16, 0.16, 0.17), "walk": Color(0.62, 0.6, 0.56),
 		"drive": Color(0.7, 0.68, 0.63), "house0": Color(0.93, 0.92, 0.88), "house1": Color(0.93, 0.85, 0.7),
 		"house2": Color(0.95, 0.76, 0.73), "house3": Color(0.62, 0.83, 0.8), "trim": Color(0.3, 0.29, 0.28),
-		"door": Color(0.35, 0.22, 0.14), "hedge": Color(0.16, 0.33, 0.14), "pole": Color(0.25, 0.26, 0.28),
+		"door": SuburbGen.DOOR_COLOR, "hedge": Color(0.16, 0.33, 0.14), "pole": Color(0.25, 0.26, 0.28),
 		"trunk": Color(0.45, 0.35, 0.24), "leaf": Color(0.22, 0.45, 0.16), "mark": Color(0.9, 0.88, 0.8),
 		"dirt": Color(0.36, 0.31, 0.24), "sand": Color(0.86, 0.78, 0.6),
 	}
@@ -101,6 +101,12 @@ func _suburb_materials() -> void:
 		m.albedo_color = plain[key]
 		m.roughness = 0.85
 		_materials[key] = m
+	# House walls and front doors open up where a stop's doorway is (Fares: doorway_pos).
+	for key: String in ["house0", "house1", "house2", "house3", "door"]:
+		var wall := ShaderMaterial.new()
+		wall.shader = load("res://shaders/house_wall.gdshader")
+		wall.set_shader_parameter("wall_color", plain[key])
+		_materials[key] = wall
 	(_materials["leaf"] as StandardMaterial3D).cull_mode = BaseMaterial3D.CULL_DISABLED
 	var pool := StandardMaterial3D.new()
 	pool.albedo_color = Color(0.25, 0.75, 0.9)

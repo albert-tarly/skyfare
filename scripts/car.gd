@@ -33,7 +33,7 @@ const TURN_STEP := PI / 4.0          # one A/D tap: an eighth turn
 @export var climb_speed := 45.0           # boost makes it ~80 m/s: smog to Lanes in ~5 s
 @export var vertical_acceleration := 70.0 # quick up/down response for dodging obstacles
 @export var yaw_speed := 1.5         # rad/s, free turning only
-@export var min_altitude := 2.0
+@export var min_altitude := 0.5       # only a safety net: the ground itself is solid (the hull is 0.7 m deep)
 @export var max_altitude := World.CEILING
 
 var damage := 0.0                    # 0..100 %
@@ -203,6 +203,11 @@ func _physics_process(delta: float) -> void:
 	var before := velocity
 	move_and_slide()
 	_check_impacts(before)
+	# Resting on a street, lawn or roof: no downward speed left over, or holding "down" there would be a
+	# new crash every 250 ms (a wrecked taxi within a second).
+	for i in get_slide_collision_count():
+		if get_slide_collision(i).get_normal().y > 0.7 and velocity.y < 0.0:
+			velocity.y = 0.0
 
 	var lowest := World.SEA_LEVEL + WATER_DEEPEST if over_sea else min_altitude
 	global_position.y = clampf(global_position.y, lowest, max_altitude)

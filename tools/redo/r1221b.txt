@@ -1,0 +1,9 @@
+# Owner (2026-12-21), lines_1221 round 2: still cut off early after [exhales] -> four takes each (-Takes 4), the ones whose
+# end is still loud are dropped before the page. uk Exec: the owner's spellings вЭжа / пОвэрх (b: lower-case э).
+# ru Partier female: the owner makes it by hand (prompt in the chat). uk 3.8 female: stray sound at the start.
+# langs | ids | tags | langtag | swaps | swaps for take b | after
+uk | pax_exec_board_1_f | [grumpy] [demanding] [impatient] [businesslike] | | Вежа>ВЭжа;поверх>пОвэрх | Вежа>Вэжа;поверх>пОвэрх | [exhales]
+uk | pax_streamer_talk1_2_r38_d_f | [quickly] [dry] [deadpan] [tired cab driver] | | | | [exhales]
+ru | pax_streamer_talk1_2_r40_d_f | [quickly] [dry] [deadpan] [tired cab driver] | | | | [exhales]
+ru | pax_exec_board_1_f,pax_streamer_talk1_2_r47_d_m,pax_streamer_talk1_2_r50_d_m,pax_tourist_good_3_m | | | | | [exhales]
+en | pax_streamer_talk1_3_high_f | | | | | [exhales]

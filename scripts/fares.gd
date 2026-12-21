@@ -16,6 +16,7 @@ extends Node3D
 
 signal offers_changed
 signal ride_done(stars: int, tip: float, paid: bool)   # after the passenger got off (self_talk.gd)
+signal cab_skipped                                    # Enter in the cab close-up, never asked yet (menu.gd ask_skip_cab)
 
 enum Stage { NONE, TO_PICKUP, ON_BOARD }
 
@@ -128,7 +129,9 @@ func _physics_process(delta: float) -> void:
 				wait_left -= delta
 			if wait_left < 15.0 and ceili(wait_left) != before:   # the passenger is about to give up
 				Sfx.play("k/tick_002", -6.0 if wait_left < 6.0 else -10.0, 1.0)
-			if wait_left <= 0.0:
+			if Input.is_action_just_pressed("route_cancel"):
+				_call_off()
+			elif wait_left <= 0.0:
 				_cancelled()
 			elif _arrived(fare.pickup):
 				_stairs_scene(true)
@@ -214,6 +217,14 @@ func _make_offer() -> Dictionary:
 		return {}
 	var a: Vector3 = pickup.pos
 	var b: Vector3 = dropoff.pos
+	# Who rides: a passenger type (Passengers), their gender and look.
+	var crown := World.layer_at(a) == "Crown" or World.layer_at(b) == "Crown"
+	var type := _only_type if Passengers.TYPES.has(_only_type) else Passengers.pick(_rng, crown, state.hour())
+	# No Shady rides that stay in the smog: no patrol can see them and the tail is lost at once (owner, 2026-12-20).
+	while type == "SHADY" and _only_type == "" and World.in_smog(a) and World.in_smog(b):
+		type = Passengers.pick(_rng, crown, state.hour())
+	dropoff = _line_stop(type, pickup, dropoff)
+	b = dropoff.pos
 	var trip := _grid_distance(a, b)
 	var mult := maxf(_layer_multiplier(a), _layer_multiplier(b))
 	var price := roundf((Economy.FARE_BASE + trip * Economy.FARE_PER_METRE) * mult)
@@ -221,9 +232,6 @@ func _make_offer() -> Dictionary:
 	var est := horiz / 32.0 + absf(a.y - b.y) / 40.0 + 12.0
 	if World.in_smog(a) or World.in_smog(b):
 		est *= 1.3   # the smog is slow going
-	# Who rides: a passenger type (Passengers), their gender and look.
-	var crown := World.layer_at(a) == "Crown" or World.layer_at(b) == "Crown"
-	var type := _only_type if Passengers.TYPES.has(_only_type) else Passengers.pick(_rng, crown, state.hour())
 	var female := _rng.randf() < 0.5 and type != "COUPLE"   # the couple: P1 is the passenger, P2 the second
 	if _only_sex in ["m", "f"] and type != "COUPLE":
 		female = _only_sex == "f"
@@ -269,8 +277,9 @@ func _make_offer() -> Dictionary:
 			price = roundf(price * Economy.PAX_SHADY_PAY)
 	return {
 		"pickup": a, "dropoff": b, "pickup_info": pickup, "dropoff_info": dropoff,
+		"line": str(dropoff.get("line", "")),   # the hello that names this drop-off (_line_stop)
 		"price": price, "trip": trip, "est": est,
-		"patience_rate": 100.0 / (est * 1.7) * drain,
+		"patience_rate": 100.0 / (est * Economy.PATIENCE_SPAN) * drain,
 		"passenger_rating": snappedf(_rng.randf_range(3.6, 5.0), 0.1),
 		"shirt": shirt,
 		"skin": Color.from_hsv(_rng.randf_range(0.03, 0.1), _rng.randf_range(0.25, 0.6), _rng.randf_range(0.35, 0.95)),
@@ -283,6 +292,7 @@ func _make_offer() -> Dictionary:
 		"t": 0.0, "flown": 0.0, "bumps": 0, "hard": 0, "talked": false, "rough_t": -100.0,
 		"sick": false, "reroute": type == "PARTIER" and _rng.randf() < Economy.PAX_PARTIER_REROUTE,
 		"tail": "none" if type == "SHADY" else "", "tail_t": 0.0, "shady_seen": false,
+		"tips": type != "WORKER" or _rng.randf() < Economy.PAX_WORKER_TIP,   # (known now: one hello says "no tip")
 		"dare": "", "dare_t": 0.0, "dare_y": 0.0, "dare_done": false,
 	}
 
@@ -307,6 +317,8 @@ func _find_stop(origin: Vector3, min_blocks: int, max_blocks: int) -> Dictionary
 			stop = _air_stop(cell)
 		# Roof stops hover just above the roof, wall stops a few metres from the wall.
 		if stop.is_empty() or not _is_clear(stop.pos, 2.0 if stop.kind == "roof" else 4.0):
+			continue
+		if stop.kind == "air" and not _is_clear(_person_spot(stop), 3.0):
 			continue
 		if _near_station(stop.pos) or _near_station(stop.approach):
 			continue   # slowing down there would land the taxi on the station's pad instead
@@ -363,13 +375,14 @@ func _random_height() -> float:
 	return _rng.randf_range(World.TRAFFIC_MIN, World.TRAFFIC_MAX)
 
 
-func _wall_stop(cell: Vector2i) -> Dictionary:
+## `at_y`: this height instead of a random one.
+func _wall_stop(cell: Vector2i, at_y := -1.0) -> Dictionary:
 	if cell == Vector2i.ZERO:
 		return {}
 	var t := CityGen.tower_spec(cell)
 	if t.is_empty():
 		return {}
-	var y := _random_height()
+	var y := at_y if at_y > 0.0 else _random_height()
 	if y > float(t.h) - 10.0:
 		return {}
 	var faces := [[Vector3.RIGHT, Vector3.BACK, t.w, t.d], [Vector3.LEFT, Vector3.BACK, t.w, t.d],
@@ -438,6 +451,8 @@ func _reserve(stop: Dictionary) -> void:
 	var zone := AABB(pos - Vector3(10, 8, 10), Vector3(20, 16, 20))
 	if stop.kind == "wall":
 		zone = zone.expand(stop.wall)
+	elif stop.kind == "air":   # the floating pad too
+		zone = zone.merge(AABB(_person_spot(stop) - Vector3(3, 3, 3), Vector3(6, 6, 6)))
 	_clear_zones.append(zone)
 	var zones: Array[AABB] = city.get("keep_clear")
 	zones.append(zone)
@@ -464,7 +479,8 @@ func _stairs_scene(boarding: bool) -> void:
 		car.set("passenger_type", str(fare.type))
 		fare.greeted = false   # the hello waits for the cab close-up after the stairs (_cab_scene)
 		var all := Passengers.beats(str(fare.type), "BOARD")
-		_hello = all[_rng.randi() % all.size()] if not all.is_empty() else []
+		var fits := _true_beats("BOARD")
+		_hello = fits[_rng.randi() % fits.size()] if not fits.is_empty() else []
 		for a in OS.get_cmdline_user_args():   # (tests: which boarding line, 1...)
 			if a.begins_with("--hello=") and not all.is_empty():
 				_hello = all[clampi(a.get_slice("=", 1).to_int() - 1, 0, all.size() - 1)]
@@ -486,7 +502,7 @@ func _stairs_scene(boarding: bool) -> void:
 		side = stop.normal
 	cutscenes.call("play_stairs", boarding, spot, side, fare.shirt, fare.skin,
 		_board if boarding else _complete, _gate)
-	if boarding and auto_talk and talk and not _hello.is_empty():
+	if boarding and auto_talk and talk and not _hello.is_empty() and not Career.skip_cab():
 		_cab_scene()
 
 
@@ -498,8 +514,13 @@ func _person_spot(stop: Dictionary) -> Vector3:
 		"wall":
 			return (stop.wall as Vector3) + (stop.normal as Vector3) * (GATE_DEPTH + 0.9) - Vector3(0, HOVER, 0)
 		"air":
-			return pos + Vector3(ARRIVE_RADIUS + 3.0, -HOVER, 0)
+			return pos + _air_dir(stop) * (ARRIVE_RADIUS + 3.0) - Vector3(0, HOVER, 0)
 	return pos + Vector3(3.0 * _roof_dir(stop), -HOVER, 0)
+
+
+## Air stops: the pad floats along the street from the ring (across it, it ended up against a tower).
+func _air_dir(stop: Dictionary) -> Vector3:
+	return Vector3.BACK if bool(stop.ns) else Vector3.RIGHT
 
 
 ## Roof stops: +1 or -1 along x, towards the middle of the roof (where the access hut has room).
@@ -544,6 +565,10 @@ func _cab_scene() -> void:
 	cutscenes.call("play_custom", CAB_MAX, _cab_cam, _cab_frame, _end_cab_scene)
 
 
+func in_cab_scene() -> bool:
+	return is_instance_valid(_cab_cam) and cutscenes != null and str(cutscenes.get("_kind")) == "custom"
+
+
 func _cab_frame(t: float) -> void:
 	var look := CAB_LOOK if int(fare.look2) < 0 else CAB_LOOK_TWO
 	var from := (CAB_CAM if int(fare.look2) < 0 else CAB_CAM_TWO).lerp(look, 0.1 * smoothstep(0.0, 8.0, t))   # a slow push in
@@ -568,6 +593,8 @@ func _cab_frame(t: float) -> void:
 func _end_cab_scene() -> void:
 	if is_instance_valid(_cab_cam):
 		_cab_cam.queue_free()
+		if cutscenes and bool(cutscenes.get("skipped")) and Career.slot > 0 and not Career.skip_cab_chosen():
+			cab_skipped.emit()
 	_cab_cam = null
 	if talk:
 		talk.in_bar = false
@@ -622,6 +649,15 @@ func _complete() -> void:
 	ride_done.emit(stars, tip, paid)
 
 
+## Stars for the patience left at the drop-off, before the type's own rules.
+static func stars_for(left: float) -> int:
+	var stars := 1
+	for i in Economy.STAR_FROM.size():
+		if left >= float(Economy.STAR_FROM[i]):
+			stars = i + 1
+	return stars
+
+
 ## What the passenger pays and rates at the drop-off: the base rules (patience -> stars and tip, damage
 ## cuts the tip) plus their type's (economy.gd PAX_*). {stars, pay, tip, paid, good, notes}; a note
 ## starting with "!" is bad news.
@@ -632,10 +668,10 @@ func _settle() -> Dictionary:
 		notes.append("!" + tr("MSG_PAX_CLEANING") % Economy.money(Economy.PAX_CLEANING_FEE))
 	if patience <= 0.0:
 		return out
-	var stars := clampi(ceili(patience / 20.0), 1, 5)
+	var stars := stars_for(patience)
 	var pay := float(fare.price)
 	var dmg: float = car.get("damage")
-	var tip := pay * Economy.TIP_MAX * clampf((patience - 50.0) / 50.0, 0.0, 1.0) * (1.0 - dmg / 200.0)
+	var tip := pay * Economy.TIP_MAX * clampf((patience - Economy.TIP_FROM) / (100.0 - Economy.TIP_FROM), 0.0, 1.0) * (1.0 - dmg / 200.0)
 	var bumps: int = fare.bumps
 	var hard: int = fare.hard
 	match str(fare.type):
@@ -678,7 +714,7 @@ func _settle() -> Dictionary:
 			if hard > 0:
 				stars -= 2
 		"WORKER":
-			tip = tip if _rng.randf() < Economy.PAX_WORKER_TIP else 0.0
+			tip = tip if fare.tips else 0.0
 	out.stars = clampi(stars, 1, 5)
 	out.pay = roundf(pay)
 	out.tip = roundf(tip)
@@ -693,16 +729,145 @@ func _ptr(key: String) -> String:
 
 
 ## Plays one beat of the passenger's `part` (BOARD, TALK1, ROUGH...) as `what` (RideTalk.kind).
-func _say_part(part: String, what: String, interrupt := false, after := -1.0, keys: Array = []) -> void:
+func _say_part(part: String, what: String, interrupt := false, after := -1.0, keys: Array = [], lead := 0.0) -> void:
 	if not talk or fare.is_empty():
 		return
-	var all := Passengers.beats(str(fare.type), part)
+	var all := _true_beats(part) if keys.is_empty() else [keys]
 	if all.is_empty():
 		return
 	if keys.is_empty():
 		keys = all[_rng.randi() % all.size()]
-	talk.play(Passengers.lines(keys, bool(fare.female), Models.is_female(Career.look), _couple(),
-		bool(fare.get("partner_same", false))), what, interrupt, after)
+	if keys.has(RATING_LINE):
+		keys = keys.map(_rating_key)
+	var lines := Passengers.lines(keys, bool(fare.female), Models.is_female(Career.look), _couple(),
+		bool(fare.get("partner_same", false)))
+	if lead > 0.0:   # a reaction: RideTalk.react waits for the driver and any bang after this one
+		talk.react(lines, what, lead)
+	else:
+		talk.play(lines, what, interrupt, after)
+
+
+## Hellos that name the place: a share of these types' rides really go there (_line_stop), and then they say it.
+## A floor number, or "top" (Exec: "Paragon Tower, top floor", the top floor of a Crown tower) or "gallery"
+## (Crown resident: "Halcyon Gallery, level three", a wall stop in the Crown); those two stops get the name
+## the line says (STOP_PARAGON_TOP / STOP_HALCYON_GALLERY), so Hailr shows it (owner, 2026-12-21).
+const LINE_STOPS := {"EXEC": ["PAX_EXEC_BOARD_1", "top"], "VIP": ["PAX_VIP_BOARD_3", "gallery"],
+	"ELDER": ["PAX_ELDER_BOARD_3", 112], "WORKER": ["PAX_WORKER_BOARD_1", 60]}
+const LINE_STOP_SHARE := 0.35
+const LINE_STOP_NAMES := {"top": "STOP_PARAGON_TOP", "gallery": "STOP_HALCYON_GALLERY"}
+## The Streamer asks the driver's rating: the driver says it (rounded to 0.1; "Don't ask." under 3.5) and chat
+## reacts: cool from 4.7, mid 3.5-4.6, gross under 3.5 (owner, 2026-12-21). 4.6 keeps the first take's key.
+const RATING_LINE := "PAX_STREAMER_TALK1_2_D"
+const RATING_CHAT := "PAX_STREAMER_TALK1_3"
+
+
+## The drop-off, moved to the place the type's hello names (city rides only; a floor: only when the ride
+## goes to that layer anyway).
+func _line_stop(type: String, pickup: Dictionary, dropoff: Dictionary) -> Dictionary:
+	if not LINE_STOPS.has(type) or _rng.randf() > LINE_STOP_SHARE:
+		return dropoff
+	var from: Vector3 = pickup.pos
+	if from.z > World.CITY_EDGE_Z or dropoff.get("house", false) or (dropoff.pos as Vector3).z > World.CITY_EDGE_Z:
+		return dropoff
+	var what: Variant = LINE_STOPS[type][1]
+	if what is int and World.layer_at(dropoff.pos) != World.layer_name((float(what) + 0.5) * World.FLOOR_HEIGHT):
+		return dropoff
+	var base := Vector2i(roundi(from.x / World.BLOCK), roundi(from.z / World.BLOCK))
+	for i in 60:
+		var off := Vector2i(_rng.randi_range(-12, 12), _rng.randi_range(-12, 12))
+		if absi(off.x) + absi(off.y) < 3:
+			continue
+		var y := 0.0
+		if what is int:
+			y = (float(what) + 0.5) * World.FLOOR_HEIGHT
+		elif what == "top":
+			var t := CityGen.tower_spec(base + off)
+			if t.is_empty():
+				continue
+			y = (float(World.floor_at(float(t.h) - 12.0)) + 0.5) * World.FLOOR_HEIGHT   # the top floor under the roof
+			if y < World.CROWN_BOTTOM:
+				continue
+		else:
+			y = _rng.randf_range(World.CROWN_BOTTOM + 15.0, World.CITY_TOP - 40.0)
+		var s := _wall_stop(base + off, y)
+		if not s.is_empty() and _is_clear(s.pos, 4.0) and not _near_station(s.pos) and not _near_station(s.approach):
+			if LINE_STOP_NAMES.has(what):
+				s.name = {"key": LINE_STOP_NAMES[what]}
+			s.line = LINE_STOPS[type][0]
+			return s
+	return dropoff
+
+
+## The rating lines with the driver's real rating (RATING_LINE, RATING_CHAT).
+func _rating_key(key: String) -> String:
+	var r := snappedf(clampf(state.rating(), 0.0, 5.0), 0.1)
+	if key == RATING_LINE:
+		if r < 3.45:
+			return "PAX_STREAMER_TALK1_2_LOW_D"
+		var n := roundi(r * 10.0)
+		return key if n == 46 else "PAX_STREAMER_TALK1_2_R%d_D" % n
+	if key == RATING_CHAT:
+		if r >= 4.65:
+			return key + "_HIGH"
+		if r < 3.45:
+			return key + "_LOW"
+	return key
+
+
+## The beats of a part that are true for this ride (owner, 2026-12-20: "here's a little extra" with no tip...).
+func _true_beats(part: String) -> Array:
+	var type := str(fare.type)
+	var all := Passengers.beats(type, part)
+	var line := str(fare.get("line", ""))
+	if part == "BOARD" and line != "":
+		return all.filter(func(b: Array) -> bool: return b[0] == line)
+	return all.filter(func(b: Array) -> bool: return _is_true(str(b[0])))
+
+
+## Whether what a line claims is so: the tip, the stars, the time, the bumps...
+func _is_true(key: String) -> bool:
+	var s: Dictionary = fare.get("settle", {})
+	var tip := float(s.get("tip", 0.0))
+	var stars := int(s.get("stars", 0))
+	var late := float(fare.t) > float(fare.est)
+	for type: String in LINE_STOPS:   # (only on the ride that goes there: _true_beats)
+		if key == LINE_STOPS[type][0]:
+			return false
+	var p := key.split("_")
+	match "%s_%s_%s" % [p[1], p[2], p[3]]:
+		"WORKER_BOARD_3":
+			return not fare.tips
+		"WORKER_GOOD_2", "ELDER_GOOD_1", "TOURIST_GOOD_2":
+			return tip > 0.0
+		"VIP_GOOD_1":
+			return tip > 0.0 and int(fare.bumps) == 0
+		"PARTIER_GOOD_2":
+			return tip > 0.0 or float(s.get("pay", 0.0)) > float(fare.price)
+		"EXEC_GOOD_1":
+			return tip > 0.0 and not late
+		"EXEC_BAD_1", "WORKER_BAD_1":
+			return late
+		"EXEC_BAD_2":
+			return stars == 1
+		"TOURIST_GOOD_1", "COUPLE_GOOD_2":
+			return stars == 5
+		"STREAMER_GOOD_1":
+			return stars == 4
+		"TOURIST_BAD_1", "VIP_BAD_1":
+			return int(fare.bumps) > 0
+		"COUPLE_BAD_2":
+			return tip <= 0.0
+		"PARTIER_GOOD_3", "PARTIER_BAD_2":
+			return fare.sick
+		"PARTIER_BAD_1", "SHADY_BAD_2", "ANDROID_BAD_1":
+			return not s.get("paid", false)
+		"SHADY_BAD_3", "SHADY_BAD_4":
+			return s.get("paid", false)
+		"PARTIER_BAD_3":
+			return s.get("paid", false) and not fare.sick
+		"SHADY_BAD_1":
+			return fare.shady_seen and fare.tail != "lost"
+	return true
 
 
 ## The couple's pair ("mf" for everyone else and for rides saved before same-sex couples).
@@ -744,9 +909,8 @@ func _ride_events(delta: float) -> void:
 				fare.dare = "speed" if _rng.randf() < 0.5 else "dive"
 				fare.dare_t = Economy.PAX_STREAMER_DARE_TIME
 				fare.dare_y = p.y
-				var ask := tr("MSG_PAX_DARE_SPEED") % int(Economy.PAX_STREAMER_DARE_KMH) if fare.dare == "speed" \
-					else tr("MSG_PAX_DARE_DIVE") % Plural.n(int(Economy.PAX_STREAMER_DARE_DIVE / World.FLOOR_HEIGHT), "WORD_FLOORS")
-				state.say(ask, "warn", "pax")
+				state.say(_dare_text(), "warn", "pax")
+				_pax_event("dare")
 			elif fare.dare in ["speed", "dive"]:
 				fare.dare_t = float(fare.dare_t) - delta
 				var done: bool = kmh >= Economy.PAX_STREAMER_DARE_KMH if fare.dare == "speed" \
@@ -755,6 +919,7 @@ func _ride_events(delta: float) -> void:
 					fare.dare = "done"
 					fare.dare_done = true
 					state.say(tr("MSG_PAX_DARE_DONE"), "good", "pax")
+					_pax_event("dared")
 				elif float(fare.dare_t) <= 0.0:
 					fare.dare = "failed"
 					state.say(tr("MSG_PAX_DARE_FAILED"), "feed", "pax")
@@ -791,6 +956,14 @@ func abort_ride() -> void:
 		state.say(tr("MSG_RIDE_ABORTED"), "warn")
 		Sfx.play("k/error_003", -4.0, 0.8)
 		state.add_rating(1)
+	_finish()
+
+
+## Key 0 on the way to a pickup: the driver drops the ride for a fee (no star lost).
+func _call_off() -> void:
+	state.charge(Economy.CALL_OFF_FEE, "BANK_CALL_OFF")
+	state.say(tr("MSG_CALLED_OFF") % Economy.money(Economy.CALL_OFF_FEE), "warn")
+	Sfx.play("k/error_003", -4.0, 0.8)
 	_finish()
 
 
@@ -833,10 +1006,33 @@ func _on_crashed(strength: float) -> void:
 		fare.sick = true
 		_pax_event("sick")
 		state.say(tr("MSG_PAX_SICK") % Economy.money(Economy.PAX_CLEANING_FEE), "warn", "pax")
-	# A rough-ride reaction (at most every PAX_ROUGH_GAP s); it cuts into the conversation.
-	if auto_talk and talk and float(fare.t) - float(fare.rough_t) >= Economy.PAX_ROUGH_GAP and talk.kind != "rough":
+	# A rough-ride reaction (at most every PAX_ROUGH_GAP s, counted from the bang that started it); it cuts into the
+	# conversation after PAX_ROUGH_PAUSE s of silence, but lets the driver finish a line and waits out a rage
+	# outburst, and every bang before it speaks starts that silence over (RideTalk.react).
+	if not (auto_talk and talk):
+		return
+	if talk.kind == "rough":
+		_say_part("ROUGH", "rough", true, -1.0, [], Economy.PAX_ROUGH_PAUSE)   # (only restarts the wait)
+	elif float(fare.t) - float(fare.rough_t) >= Economy.PAX_ROUGH_GAP:
 		fare.rough_t = fare.t
-		_say_part("ROUGH", "rough", true)
+		_say_part("ROUGH", "rough", true, -1.0, [], Economy.PAX_ROUGH_PAUSE)
+
+
+func _dare_text() -> String:
+	return tr("MSG_PAX_DARE_SPEED") % int(Economy.PAX_STREAMER_DARE_KMH) if fare.dare == "speed" \
+		else tr("MSG_PAX_DARE_DIVE") % Plural.n(int(Economy.PAX_STREAMER_DARE_DIVE / World.FLOOR_HEIGHT), "WORD_FLOORS")
+
+
+## A passenger's challenge still open (owner, 2026-12-21: keep it on screen until it's done or failed), for the
+## job card: {text, share 0..1 (Shady: how far the tail is lost; Streamer: time left)}, or {} for none.
+func challenge() -> Dictionary:
+	if stage != Stage.ON_BOARD or fare.is_empty():
+		return {}
+	if fare.get("tail", "") == "on":
+		return {"text": tr("MSG_PAX_TAIL"), "share": float(fare.tail_t) / Economy.PAX_SHADY_TAIL_TIME}
+	if fare.get("dare", "") in ["speed", "dive"]:
+		return {"text": _dare_text(), "share": float(fare.dare_t) / Economy.PAX_STREAMER_DARE_TIME}
+	return {}
 
 
 ## Has the passenger act something out (PaxActing.event).
@@ -961,15 +1157,26 @@ func _show_marker(stop: Dictionary, color: Color, with_person: bool) -> void:
 			var hp := MeshInstance3D.new()
 			hp.mesh = hover_pad
 			# Its top at the passenger's feet (_person_spot), not its middle (they stood ankle-deep in it).
-			hp.position = Vector3(ARRIVE_RADIUS + 3.0, -HOVER - hover_pad.height / 2.0, 0)
+			hp.position = person_spot - Vector3(0, hover_pad.height / 2.0, 0)
 			_marker.add_child(hp)
+			for x in [-1.0, 1.0]:   # four hover pads under it: it floats
+				for z in [-1.0, 1.0]:
+					Models.hover_pad(hp, Vector3(x * 1.15, -hover_pad.height / 2.0 - 0.04, z * 1.15), 0.5)
 
 	# Buildings get a doorway with a sliding door: the passenger comes out of it (or goes in) in the
 	# stairs cut-in, so nobody waits outside. Air stops keep a passenger waiting on the pad.
 	_gate = {}
+	RenderingServer.global_shader_parameter_set("doorway_pos", Vector3(0, -10000, 0))
 	match stop.kind:
 		"wall":
-			_gate = _build_gate((stop.wall as Vector3) - Vector3(0, HOVER, 0), stop.normal, color, false)
+			# The walls' shaders read this: no windows behind a tower's doorway, a real opening in a house's wall.
+			var at := (stop.wall as Vector3) - Vector3(0, HOVER, 0)
+			RenderingServer.global_shader_parameter_set("doorway_pos", at)
+			RenderingServer.global_shader_parameter_set("doorway_out", stop.normal)
+			var house: bool = stop.get("house", false)
+			if house:   # the house's own front door slides open: the corridor is inside, behind it
+				at -= (stop.normal as Vector3) * HOUSE_DOOR_IN
+			_gate = _build_gate(at, stop.normal, color, false, house)
 		"roof":
 			var dir := _roof_dir(stop)
 			_gate = _build_gate(pos + person_spot + Vector3((GATE_DEPTH + 0.7) * dir, 0, 0), Vector3(-dir, 0, 0), color, true)
@@ -1017,7 +1224,7 @@ func _show_marker(stop: Dictionary, color: Color, with_person: bool) -> void:
 ## A doorway at `base` (floor level, on a wall facing `out`) with a lit corridor behind a sliding
 ## door; `hut` adds a small rooftop access hut around it. Returns what the stairs scene needs:
 ## {door: Node3D, slide: world offset of the open door, inside: where the passenger stands inside}.
-func _build_gate(base: Vector3, out: Vector3, color: Color, hut: bool) -> Dictionary:
+func _build_gate(base: Vector3, out: Vector3, color: Color, hut: bool, house := false) -> Dictionary:
 	var gate := Node3D.new()
 	_marker.add_child(gate)
 	gate.global_transform = Transform3D(Basis(Vector3.UP.cross(out), Vector3.UP, out), base)
@@ -1063,7 +1270,14 @@ func _build_gate(base: Vector3, out: Vector3, color: Color, hut: bool) -> Dictio
 	var door := Node3D.new()
 	door.position = Vector3(0, 0, d + 0.12)
 	gate.add_child(door)
-	_gate_box(door, Vector3(1.86, 2.62, 0.06), Vector3(0, 1.31, 0), metal)
+	var leaf := metal
+	if house:
+		_gate_box(gate, Vector3(1.8, 0.04, d), Vector3(0, -0.01, d / 2.0), dark)   # the floor inside
+		leaf = StandardMaterial3D.new()
+		leaf.albedo_color = SuburbGen.DOOR_COLOR
+		leaf.roughness = 0.85
+		Sonar.apply(leaf)
+	_gate_box(door, Vector3(1.86, 2.62, 0.06), Vector3(0, 1.31, 0), leaf)
 	_gate_box(door, Vector3(0.06, 1.4, 0.08), Vector3(0.75, 1.3, 0), _unshaded(color))   # handle strip
 	var glow := _door_glow(gate)
 	# The door slides to the left as you face it from outside (owner).
@@ -1074,6 +1288,7 @@ func _build_gate(base: Vector3, out: Vector3, color: Color, hut: bool) -> Dictio
 const DOOR_HAZE := preload("res://shaders/door_haze.gdshader")
 const DOOR_HIGH := 2.0         # m, the opening (owner: no higher than 2 m, the width in proportion: 1.4 m)
 const DOOR_K := DOOR_HIGH / 2.6
+const HOUSE_DOOR_IN := 1.27    # a house's corridor starts this far inside: the door leaf slides just off the wall
 const GATE_DEPTH := 1.3       # metres of glowing corridor behind a building's door (people walk into the haze)
 const HAZE_SLICES := 14       # thin haze layers in it: the deeper someone walks, the more of them hide them
 ## The doorway's corridor full of glowing yellow smog (slices a passenger walks in behind and vanishes

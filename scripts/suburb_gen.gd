@@ -15,6 +15,7 @@ extends RefCounted
 const ROAD := 5.0                         # road width owned by each cell, per edge
 const WALK := 2.0                         # sidewalk inside the road
 const INNER := World.BLOCK / 2.0 - ROAD - WALK   # 28: half size of the plot area
+const DOOR_COLOR := Color(0.35, 0.22, 0.14)
 const GROUND_TOP := 0.3                   # lawn surface height
 const PATH_TOP := GROUND_TOP + 0.06       # top of the driveway slab in front of the door
 const FLOOR_H := 3.3
@@ -146,7 +147,8 @@ static func _house(data: CityGen.CellData, p: Dictionary) -> void:
 	var door: Vector3 = p.door
 	var dx := (door - origin).dot(r)
 	var dz := z0 + d / 2.0
-	_pbox(data, p, Vector3(dx, GROUND_TOP + 1.25, dz + 0.06), Vector3(1.4, 2.5, 0.12), "door", false)
+	# (as high as the sliding door Fares puts in its place at a stop: Fares.DOOR_HIGH)
+	_pbox(data, p, Vector3(dx, GROUND_TOP + 1.04, dz + 0.06), Vector3(1.4, 2.08, 0.12), "door", false)
 	# Not solid: it would block the taxi stop right in front of the door (Fares._is_clear).
 	_pbox(data, p, Vector3(dx, GROUND_TOP + 2.9, dz + 1.0), Vector3(3.0, 0.2, 2.0), "trim", false)
 	var drive_len := hf + WALK - dz

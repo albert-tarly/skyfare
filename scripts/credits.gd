@@ -1,12 +1,13 @@
 class_name Credits
 extends RefCounted
 ## PURE data for the Credits page (menu.gd _screen_credits). Every asset LICENSES.md marks "credit required"
-## must be listed here: add the row when the asset goes in. Names stay as their owners write them.
+## must be listed here: add the row when the asset goes in. Asset authors' names
+## stay as they write them; the team's are CSV keys (spelled per language).
 
-## [role key, name]
+## [role key, name (key)]
 const TEAM := [
-	["CRED_LEAD", "Sergiy \"Albert Tarly\" Pereverziev"],
-	["CRED_ART", "Jane \"Tasang\" Medvedska"],
+	["CRED_LEAD", "CRED_NAME_LEAD"],
+	["CRED_ART", "CRED_NAME_ART"],
 	["CRED_DEV", "Claude (Anthropic)"],
 ]
 

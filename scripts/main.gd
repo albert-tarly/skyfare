@@ -59,6 +59,7 @@ func _ready() -> void:
 		Reel.started = true
 		var update := "--reel-update" in OS.get_cmdline_user_args()   # the 0.7.1 promo (update_reel.gd)
 		get_tree().root.add_child.call_deferred(preload("res://scripts/update_reel.gd").new() if update else Reel.new())
+	WarmUp.start(get_tree())
 	if Career.menu:
 		_build_menu_mode()
 		return
@@ -213,6 +214,7 @@ func _ready() -> void:
 	_menu.set("cutscenes", cutscenes)
 	add_child(_menu)
 	_state.game_over.connect(func(title: String, text: String) -> void: _menu.call("show_game_over", title, text))
+	fares.connect("cab_skipped", Callable(_menu, "ask_skip_cab"))
 
 	# The driver's room behind the garage: where the game starts and where flying home leads.
 	_home = HomeScript.new()

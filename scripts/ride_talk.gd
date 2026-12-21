@@ -45,11 +45,18 @@ func _ready() -> void:
 	_panel.visible = false
 
 
+const BAR_PAD := 26.0   # px at least between a subtitle in a cut-in and the screen's bottom (owner, 2026-12-21)
+
+
 ## Plays `lines` ({key, voice, text, who}, Passengers.lines()) as `what`. `interrupt`: cuts what is playing.
 ## `after` >= 0: lets what is playing finish, then waits `after` seconds and plays these (the goodbye).
-func play(lines: Array[Dictionary], what: String, interrupt := false, after := -1.0) -> void:
+## `lead` = seconds of silence before the first line (a crash reaction waits for the bang and any line it cut).
+func play(lines: Array[Dictionary], what: String, interrupt := false, after := -1.0, lead := 0.0) -> void:
 	if lines.is_empty():
 		return
+	if lead > 0.0:
+		lines = lines.duplicate()
+		lines.push_front({"pause": lead, "kind": what})
 	if after >= 0.0 and busy() and not interrupt:
 		_queue.append({"pause": after, "kind": what})
 		_queue.append_array(lines)
@@ -62,6 +69,41 @@ func play(lines: Array[Dictionary], what: String, interrupt := false, after := -
 	_queue = lines.duplicate()
 	_wait = 0.0
 	_next()
+
+
+## A reaction to something that just happened (a crash): `lead` s of silence, then `lines`, without talking over
+## anybody (owner, 2026-12-21: a run of crashes still landed on the driver's lines). A driver's line that is
+## playing is let finish (the rest of its exchange is dropped), any other voice playing outside the talk (the
+## driver's rage outbursts) is waited out, then the silence. Another `react` of the same kind while still
+## waiting starts the silence over (a run of bangs gets one reaction, after the last); once it speaks, no-op.
+func react(lines: Array[Dictionary], what: String, lead: float) -> void:
+	if lines.is_empty():
+		return
+	var wait := lead + _others_left()
+	if kind == what:
+		if _line.has("pause"):   # still silent before it: wait again from this bang
+			_len = maxf(_len - _t, wait)
+			_t = 0.0
+		return
+	var queue: Array[Dictionary] = [{"pause": wait, "kind": what}]
+	queue.append_array(lines)
+	if not now.is_empty() and str(now.get("who", "")) == "driver":
+		_queue = queue   # the driver finishes the line, then the silence, then the reaction
+		return
+	stop()
+	kind = what
+	_queue = queue
+	_wait = 0.0
+	_next()
+
+
+## Seconds left of any voice playing that isn't this talk's own (Needs' rage outbursts play straight through Sfx).
+func _others_left() -> float:
+	var left := 0.0
+	for p: AudioStreamPlayer in Sfx._voice_pool:
+		if p.playing and p != _player and p.stream:
+			left = maxf(left, p.stream.get_length() - p.get_playback_position())
+	return left
 
 
 ## The pause after take `voice` in the game's language: assets/audio/voice/gaps.txt ("<lang> <take> <s>",
@@ -106,14 +148,24 @@ func stop() -> void:
 	_panel.visible = false
 
 
+## Cut short by something louder (the police loudspeaker), then the usual quiet spell.
+func cut() -> void:
+	if busy():
+		stop()
+	_quiet = Economy.TALK_QUIET
+
+
 ## Height of the strip while it shows under the mirror (hud.gd moves the job card down by it), else 0.
 func strip_height() -> float:
 	return _panel.size.y + 8.0 if _panel.visible and _under_mirror() else 0.0
 
 
 func _under_mirror() -> bool:
-	var busy_scene := cutscenes != null and bool(cutscenes.get("busy"))
-	return mirror != null and int(mirror.get("mode")) == 0 and mirror.visible and not busy_scene
+	return mirror != null and int(mirror.get("mode")) == 0 and mirror.visible and not _in_scene()
+
+
+func _in_scene() -> bool:
+	return cutscenes != null and bool(cutscenes.get("busy"))
 
 
 func _next() -> void:
@@ -164,9 +216,9 @@ func _process(delta: float) -> void:
 	if _under_mirror() and not in_bar:
 		_panel.position = Vector2(vs.x - 20.0 - STRIP_W, 205.0 + 9.0)   # hud.gd MIRROR_INSET_BOTTOM + 9
 	else:
-		var bottom := vs.y * 0.7 - 20.0 if mirror and int(mirror.get("mode")) == 1 else vs.y - 150.0
+		var bottom := vs.y * 0.7 - 20.0 if mirror and int(mirror.get("mode")) == 1 and not _in_scene() else vs.y - 150.0
 		if cutscenes and cutscenes.has_method("subtitle_floor"):
 			bottom = minf(bottom, float(cutscenes.call("subtitle_floor")))
 		if in_bar:
-			bottom = vs.y - maxf(4.0, (vs.y * 0.1 - _panel.size.y) / 2.0)
+			bottom = vs.y - maxf(BAR_PAD, (vs.y * 0.1 - _panel.size.y) / 2.0)   # (may rise above the bar)
 		_panel.position = Vector2((vs.x - _panel.size.x) / 2.0, bottom - _panel.size.y)

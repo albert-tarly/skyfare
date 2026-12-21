@@ -7,6 +7,8 @@ extends Node
 ## (a banner, top centre). `id`: the same id twice refreshes one banner instead of stacking two.
 signal message(text: String, level: String, id: String)
 signal game_over(title: String, text: String)
+signal moved(amount: float, what: String)   # any money in or out, with its BANK_* key (the HUD's fly-in)
+signal morning()                     # 06:00: a new day began and the lease was taken (or missed)
 signal booked(entry: Dictionary)     # a new line in the bank statement (the phone's Bank screen)
 
 const LOCALES := ["en", "uk", "ru"]
@@ -22,6 +24,7 @@ var paused := false                  # e.g. while choosing traits: the clock sto
 var money := float(Economy.START_MONEY)
 var debt := 0.0                      # e.g. a totalled car; paid off with the morning lease
 var total_minutes := 0.0             # in-game minutes since day 1, 06:00
+var lease_paid := false              # this morning's lease was charged and there was money for it
 var strikes := 0                     # missed lease payments in a row
 var ratings: Array[float] = []
 var rides := 0
@@ -107,6 +110,7 @@ func advance_minutes(minutes: float) -> void:
 		_charge_lease(d)
 		if over:
 			return
+		morning.emit()
 		if d == 8:
 			say(tr("MSG_WEEK"), "good")
 	if day() > before:
@@ -175,6 +179,7 @@ func charge(amount: float, what: String) -> void:
 func book(amount: float, what: String) -> void:
 	if absf(amount) < 0.005:
 		return
+	moved.emit(amount, what)
 	if not ledger.is_empty():
 		var last: Dictionary = ledger[-1]
 		if str(last.k) == what and what in ["BANK_FUEL", "BANK_TOLL"] \
@@ -204,6 +209,8 @@ func add_rating(stars: float) -> void:
 	rides += 1
 	if rides >= Economy.RATING_MIN_RIDES and rating() < Economy.RATING_FIRE_BELOW and rule("firing"):
 		_end(tr("END_FIRED_TITLE"), tr("END_FIRED_RATING") % Economy.RATING_FIRE_BELOW)
+	elif rides >= Economy.RATING_WARN_RIDES and rating() < Economy.RATING_WARN_BELOW and rule("firing"):
+		say(tr("MSG_RATING_LOW") % [rating(), Economy.RATING_FIRE_BELOW], "warn", "rating")
 
 
 func say(text: String, level := "feed", id := "") -> void:
@@ -219,6 +226,7 @@ static func system_locale() -> String:
 
 func _charge_lease(for_day := -1) -> void:
 	var d := day() if for_day < 0 else for_day
+	lease_paid = false
 	var instalment := minf(debt, Economy.DEBT_INSTALMENT)   # a totalled car is paid off bit by bit
 	debt -= instalment
 	var lease: float = float(Economy.LEASE) if rule("lease") else 0.0
@@ -237,6 +245,7 @@ func _charge_lease(for_day := -1) -> void:
 			_end(tr("END_FIRED_TITLE"), tr("END_FIRED_LEASE"))
 	else:
 		strikes = 0
+		lease_paid = lease > 0.0
 		say(tr("MSG_LEASE_PAID") % [d, Economy.money(due)], "good")
 
 

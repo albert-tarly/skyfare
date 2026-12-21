@@ -6,6 +6,7 @@ extends Node
 ## muffled inside the smog) Megaphone (police loudspeaker) and Radio (police radio chatter), Master <- Ambience (layer beds), Master <- Interface (menus, buttons).
 ## Volumes (0..1) live in settings.json (Career.volume / set_volume): master, effects, ambience, interface.
 ## Sounds are named "fs/<file>" (assets/audio/fs, Freesound CC0), "k/<file>" (assets/audio/kenney, CC0)
+## or "own/<file>" (assets/audio/effects, recorded by the owner, mp3)
 ## or "el/<file>" (assets/audio/el, mp3 from ElevenLabs via tools/make_sfx.ps1).
 ##
 ## Game sounds stop while the game is paused (Esc); menu sounds keep playing.
@@ -165,6 +166,8 @@ func stream(sound: String) -> AudioStream:
 		var parts := sound.split("/")
 		if parts[0] == "el":   # ElevenLabs effects (tools/make_sfx.ps1), mp3
 			_cache[sound] = load("res://assets/audio/el/%s.mp3" % parts[1])
+		elif parts[0] == "own":   # the owner's own recordings
+			_cache[sound] = load("res://assets/audio/effects/%s.mp3" % parts[1])
 		else:
 			var dir := "fs" if parts[0] == "fs" else "kenney"
 			_cache[sound] = load("res://assets/audio/%s/%s.ogg" % [dir, parts[1]])

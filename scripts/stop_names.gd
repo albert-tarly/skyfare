@@ -209,6 +209,8 @@ static func name_text(nd: Dictionary) -> String:
 		var owner: String = OWNERS[l][int(nd.owner)]
 		var shop: String = SHOPS[l][int(nd.shop)]
 		return owner + "'s " + shop if l == 0 else shop + " «" + owner + "»"
+	if nd.has("key"):   # a fixed name a passenger says (fares.gd LINE_STOP_NAMES)
+		return str(TranslationServer.translate(nd.key))
 	if nd.has("tf"):
 		var first: String = TOWER_FIRST[l][int(nd.tf)]
 		var second: String = TOWER_SECOND[l][int(nd.ts)]

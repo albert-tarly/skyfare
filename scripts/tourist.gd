@@ -39,7 +39,7 @@ class Cam extends Node3D:
 
 	func _init() -> void:
 		name = "Camera"
-		var body: Node3D = (load(CAMERA) as PackedScene).instantiate()
+		var body: Node3D = Models._scene(CAMERA).instantiate()
 		body.transform = Transform3D(Basis(Vector3.UP, PI).scaled(Vector3.ONE * CAM_K), Vector3.ZERO)
 		body.position = -(body.basis * CAM_MID)
 		add_child(body)
@@ -88,6 +88,11 @@ class Cam extends Node3D:
 	func flash() -> void:
 		_pop = 0.0
 		lit = 2.5
+		# The shutter (owner's pick 2026-12-21: instant camera, motor cut off). Sfx looked up, not named:
+		# the photo tools load this script with --script, before the autoload exists.
+		var sfx := get_tree().root.get_node_or_null("Sfx") if is_inside_tree() else null
+		if sfx:
+			sfx.call("play", "el/camera_shutter", -6.0, randf_range(0.97, 1.03))
 
 	func _process(delta: float) -> void:
 		lit = maxf(0.0, lit - delta)
@@ -106,8 +111,12 @@ class Cam extends Node3D:
 
 ## What the screen shows: towers against a pink evening (drawn once, no asset).
 static func photo() -> ImageTexture:
-	if _photo:
-		return _photo
+	if not _photo:
+		_photo = _draw_photo()
+	return _photo
+
+
+static func _draw_photo() -> ImageTexture:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 7
 	var im := Image.create(56, 40, false, Image.FORMAT_RGB8)
@@ -121,8 +130,7 @@ static func photo() -> ImageTexture:
 			for x in range(x0, x0 + 6):
 				var lamp := x % 2 == 1 and y % 3 == 1 and rng.randf() < 0.5
 				im.set_pixel(x, y, Color(1.0, 0.9, 0.55) if lamp else Color(0.2, 0.16, 0.32))
-	_photo = ImageTexture.create_from_image(im)
-	return _photo
+	return ImageTexture.create_from_image(im)
 
 
 ## The backpack: origin in the middle of its bottom edge at the back panel, which faces +Z (its flap looks along
@@ -137,7 +145,7 @@ class Pack extends Node3D:
 
 	func _init() -> void:
 		name = "Backpack"
-		var pack: Node3D = (load(BACKPACK) as PackedScene).instantiate()
+		var pack: Node3D = Models._scene(BACKPACK).instantiate()
 		pack.transform = Transform3D(Basis(Vector3.UP, PI).scaled(Vector3.ONE * PACK_K), Vector3.ZERO)
 		pack.position = -(pack.basis * Vector3(0.0, PACK_LOW, PACK_PANEL))
 		add_child(pack)
@@ -355,8 +363,12 @@ static func eyes(person: Node3D) -> Array:
 ## round the shoulders, the pack's place, the neck strap's way to the collar, and how far the front of the body reaches.
 static func _fit(person: Node3D) -> Dictionary:
 	var model := int(person.get_meta("model", -1))
-	if _fits.has(model):
-		return _fits[model]
+	if not _fits.has(model):
+		_fits[model] = _measure(person)
+	return _fits[model]
+
+
+static func _measure(person: Node3D) -> Dictionary:
 	var sk := Models._skeleton(person)
 	var globals := PartyGlow._standing(person, sk)
 	var trunk: Array = []
@@ -438,7 +450,6 @@ static func _fit(person: Node3D) -> Dictionary:
 				most = maxf(most, v.z)
 		reach.append(most if most > -INF else reach[-1] if reach.size() > 0 else neck.z + 0.1)
 	fit.front = reach
-	_fits[model] = fit
 	return fit
 
 

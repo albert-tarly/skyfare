@@ -13,3 +13,4 @@ override.cfg
 # Editing leftovers
 *.bak
 __pycache__/
+build/

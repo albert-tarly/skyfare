@@ -7,6 +7,8 @@ shader_type spatial;
 
 global uniform float city_night;
 global uniform float fog_now_density;  // atmosphere.gd: the current distance fog density
+global uniform vec3 doorway_pos;        // fares.gd: the stop's doorway (floor level, on the wall)
+global uniform vec3 doorway_out;
 uniform float window_haze = 1.6;       // how much faster than the fog the window glow fades
 
 uniform vec3 wall_color : source_color = vec3(0.4);
@@ -47,6 +49,14 @@ void fragment() {
 		vec2 f = fract(cell);
 		// Window pane inside each cell; the rest is wall.
 		float pane = step(0.18, f.x) * step(f.x, 0.82) * step(0.22, f.y) * step(f.y, 0.78);
+		// No windows behind a stop's doorway: every cell its frame (2.3 x 2.4 m) touches is plain wall.
+		vec3 to_door = world_pos - doorway_pos;
+		if (abs(dot(to_door, doorway_out)) < 1.0 && dot(world_normal, doorway_out) > 0.5) {
+			float door_along = abs(world_normal.x) > 0.5 ? doorway_pos.z : doorway_pos.x;
+			vec2 lo = floor(vec2((door_along - 1.15) / cell_width, (doorway_pos.y - 0.1) / cell_height));
+			vec2 hi = floor(vec2((door_along + 1.15) / cell_width, (doorway_pos.y + 2.4) / cell_height));
+			pane *= 1.0 - step(lo.x, id.x) * step(id.x, hi.x) * step(lo.y, id.y) * step(id.y, hi.y);
+		}
 		float side = dot(sign(world_normal), vec3(1.0, 2.0, 3.0));   // opposite faces differ
 		// Each window re-rolls on/off every `period` seconds, with its own period and offset.
 		float period = mix(switch_min, switch_max, hash(vec3(id, side + 3.0)));

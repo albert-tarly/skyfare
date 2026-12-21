@@ -168,6 +168,26 @@ static func apply_window() -> void:
 		DisplayServer.window_set_mode(want)
 
 
+## The cab close-up after boarding (Fares._cab_scene): always skipped? Never in test runs (slot 0).
+static func skip_cab() -> bool:
+	return slot > 0 and skip_cab_setting()
+
+
+static func skip_cab_setting() -> bool:
+	return bool(_read(SETTINGS).get("skip_cab", false))
+
+
+static func set_skip_cab(on: bool) -> void:
+	var s := _read(SETTINGS)
+	s["skip_cab"] = on   # (the key being there = the player has chosen: no question)
+	_write(SETTINGS, s)
+
+
+## Whether the player has answered the question (menu.gd ask_skip_cab) or used the setting.
+static func skip_cab_chosen() -> bool:
+	return _read(SETTINGS).has("skip_cab")
+
+
 ## Sound volumes 0..1 (Sfx.VOLUMES keys: master, effects, ambience, interface).
 static func volume(key: String) -> float:
 	return clampf(float(_read(SETTINGS).get("vol_" + key, 0.8 if key == "master" else 1.0)), 0.0, 1.0)

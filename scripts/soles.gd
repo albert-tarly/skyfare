@@ -29,10 +29,7 @@ func _ready() -> void:
 	_model = person.get_child(0) as Node3D
 	if not _sk:
 		return
-	var key := [person.get_meta("model", -1), person.has_meta("elder")]
-	if not _points.has(key):
-		_points[key] = _find(_sk)
-	_mine = _points[key]
+	_mine = measure(person)
 
 
 func _process(_delta: float) -> void:
@@ -45,6 +42,13 @@ func _process(_delta: float) -> void:
 		for v: Vector3 in _mine[b]:
 			low = minf(low, (x * v).y)
 	_model.position.y = clampf(ABOVE - (low - _model.position.y), 0.0, MOST)
+
+
+static func measure(person: Node3D) -> Dictionary:
+	var key := [person.get_meta("model", -1), person.has_meta("elder")]
+	if not _points.has(key):
+		_points[key] = _find(Models._skeleton(person))
+	return _points[key]
 
 
 ## The lowest SOLE of the skinned meshes at rest, per bone.

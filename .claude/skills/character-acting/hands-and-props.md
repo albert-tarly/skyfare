@@ -201,3 +201,4 @@ Part of the `character-acting` skill (rig facts and the owner's way of working a
 - The general curl loop in `_shape_hand` covers bones 1-3 only, so the last joint (4) never bends there: fitted fingers need their own line for bone 4 (the values were
   once shifted by one joint, and the fingers arched in the air although the fit said they touched).
 - **A phone never appears in mid-air**: `_phone_step` sends the hand to the pocket or bag first (`stash`), then shows or hides it.
+- **A hand spot with no entry in `AIMED` / `_aim_dirs` has no HandAim**: the wrist just hangs off the IK and the fingers point down into whatever is under them (#30, the VIP's "seat" spot sank into the cushion). Every new spot gets an aim (level palm down, fingers forward and a touch up for a resting hand) and a `HAND_SHAPES` curl.

@@ -30,6 +30,18 @@ const NIGHT_TO := 5.0
 ## the others play in the cab close-up that follows (Fares._cab_scene). True = the line's seated gestures
 ## still play in the close-up, silently (the VIP feels the seat and looks at their fingertips).
 const SAID_OUTSIDE := {"PAX_VIP_BOARD_2": true}   # (the only one: owner)
+## Driver replies said word for word in every language as another line: they play that line's takes (one
+## "Oh boy" for all, no duplicate takes; tools/make_voices.ps1 reads this list and skips them).
+const SHARED_TAKES := {
+	"PAX_TOURIST_BOARD_2_B_D": "PAX_TOURIST_BOARD_1_B_D", "PAX_TOURIST_BOARD_2_C_D": "PAX_TOURIST_BOARD_1_C_D",
+	"PAX_PARTIER_BOARD_1_B_D": "PAX_TOURIST_BOARD_1_B_D", "PAX_PARTIER_BOARD_1_C_D": "PAX_TOURIST_BOARD_1_C_D",
+	"PAX_PARTIER_BOARD_2_B_D": "PAX_TOURIST_BOARD_1_B_D", "PAX_PARTIER_BOARD_2_C_D": "PAX_TOURIST_BOARD_1_C_D",
+	"PAX_PARTIER_BOARD_3_B_D": "PAX_TOURIST_BOARD_1_B_D", "PAX_PARTIER_BOARD_3_C_D": "PAX_TOURIST_BOARD_1_C_D",
+	"PAX_STREAMER_BOARD_1_B_D": "PAX_TOURIST_BOARD_1_B_D", "PAX_STREAMER_BOARD_1_C_D": "PAX_TOURIST_BOARD_1_C_D",
+	"PAX_STREAMER_BOARD_2_B_D": "PAX_TOURIST_BOARD_1_B_D", "PAX_STREAMER_BOARD_2_C_D": "PAX_TOURIST_BOARD_1_C_D",
+	"PAX_STREAMER_BOARD_3_B_D": "PAX_TOURIST_BOARD_1_B_D", "PAX_STREAMER_BOARD_3_C_D": "PAX_TOURIST_BOARD_1_C_D",
+	"PAX_ANDROID_BOARD_2_B_D": "PAX_ANDROID_BOARD_1_B_D",
+}
 
 const PARTS := ["BOARD", "TALK1", "TALK2", "ROUGH", "GOOD", "BAD"]
 
@@ -216,6 +228,12 @@ static func line(key: String, pax_female: bool, driver_female: bool, couple := "
 	if key.begins_with("SELF_") or base.ends_with("_D"):
 		who = "driver"
 		female = driver_female
+		# A reply about the rider's husband or wife ("She wasn't wrong"): its <KEY>_HE row when that's a husband
+		if not key.begins_with("SELF_") and has_key(key + "_HE") and pax_female != partner_same:
+			text_key = key + "_HE"
+			voice = text_key.to_lower()
+		elif SHARED_TAKES.has(key):
+			voice = str(SHARED_TAKES[key]).to_lower()
 		voice += "_f" if female else "_m"
 	elif key.begins_with("PAX_COUPLE_"):
 		var p2 := base.ends_with("_P2")

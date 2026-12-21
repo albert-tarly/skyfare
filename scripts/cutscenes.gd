@@ -25,6 +25,7 @@ const STAIR_RUN := 2.6                    # horizontal length of the stairs
 const STAIR_STEPS := 9
 const STAIR_WIDTH := 0.85
 const CAR_ABOVE := 2.5                    # car centre above the passenger's feet (= Fares.HOVER)
+const FOOT_LIFT := 0.04                   # the lowest tread stands this far proud of the floor (level with it, they flickered)
 const FOOT_GAP := 0.7                     # from the waiting spot to the foot of the stairs
 const GLIDE := 0.9                        # the taxi lines up with the stop
 const EXTEND := 0.9
@@ -113,6 +114,8 @@ var _ik_target: Node3D
 var _ik_pole: Node3D
 var _away: Vector3
 var _path := PackedVector3Array()        # where the passenger walks (doorway <-> stairs)
+var _alert: Label                         # red line in the upper black bar (police.gd)
+var skipped := false                      # Enter cut the custom scene short (read it in its `done`)
 var _gate: Dictionary = {}
 var _door_shut := Vector3.ZERO
 var _stairs: Node3D
@@ -162,6 +165,10 @@ var _carry_moving := false
 var _tourist_look := Vector2.ZERO
 var _snapped := false
 var _tourist: Tourist.Carry                # the Tourist's camera arm
+var _selfie: SelfieHold.Carry               # the Streamer's selfie stick (in the hand away from the car door)
+var _selfie_talk := 0.0                     # 0..1 talking to the camera (head beats, the free hand gesturing)
+const PANO_TIME := 3.4                      # getting out, on the top step: swinging round to show the chat the view
+const PANO_TURN := 1.6                      # rad the body swings out from the car and back
 var _bench_at := Transform3D.IDENTITY
 var _packer: LoadMoves                     # the Tourist with the backpack, the Shady with the sports bag at the car door
 const CARRY_MOVE := 0.45                   # seconds: into the car onto the bench / off it into the hand
@@ -216,6 +223,9 @@ var _fire_light: OmniLight3D
 static var _soft: Texture2D
 
 
+const CUT_HINT_PAD := 28.0   # px of the skip hint from the screen's right and bottom edges
+
+
 func _ready() -> void:
 	_cam = Camera3D.new()
 	_cam.fov = 50.0
@@ -242,8 +252,17 @@ func _ready() -> void:
 	skip.text = "CUT_SKIP"
 	skip.add_theme_font_size_override("font_size", 16)
 	skip.add_theme_color_override("font_color", Color(1, 1, 1, 0.55))
-	skip.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-	skip.position = Vector2(-150, -34)
+	# Right-aligned and growing to the left, so a longer text (or another font) never runs off the edge;
+	# CUT_HINT_PAD from the right and bottom (owner, 2026-12-21: it was cut off and sat too low).
+	skip.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	skip.anchor_left = 1.0
+	skip.anchor_right = 1.0
+	skip.anchor_top = 1.0
+	skip.anchor_bottom = 1.0
+	skip.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	skip.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	skip.offset_right = -CUT_HINT_PAD
+	skip.offset_bottom = -CUT_HINT_PAD
 	_bars[1].add_child(skip)
 	_prompt = Label.new()
 	_prompt.add_theme_font_size_override("font_size", 24)
@@ -253,6 +272,13 @@ func _ready() -> void:
 	_prompt.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_prompt.visible = false
 	_bars[1].add_child(_prompt)
+	_alert = Label.new()
+	_alert.add_theme_font_size_override("font_size", 24)
+	_alert.add_theme_color_override("font_color", HudKit.DANGER)
+	_alert.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_alert.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_alert.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_bars[0].add_child(_alert)
 
 
 # ---------------------------------------------------------------- stairs
@@ -275,7 +301,7 @@ func play_stairs(boarding: bool, spot: Vector3, side: Vector3, shirt: Color, ski
 	_skin = skin
 	side = Vector3(side.x, 0, side.z).normalized()
 	_spot = spot
-	_foot = spot + side * FOOT_GAP
+	_foot = spot + side * FOOT_GAP + Vector3.UP * FOOT_LIFT
 	_away = spot - side * 0.8
 	var centre := _foot + side * (STAIR_RUN + DOOR.x) + Vector3.UP * CAR_ABOVE
 	# The door facing the stop: right door (car's right = -side) or left door, whichever needs less turning.
@@ -434,6 +460,9 @@ func play_stairs(boarding: bool, spot: Vector3, side: Vector3, shirt: Color, ski
 		_times.stand = _times.slide + SLIDE_TIME
 		_times.close = _times.stand + SIT_TIME
 		_times.turn = _times.close + (0.0 if _couple else CLOSE_TIME)   # she leaves it open for him
+		if not _couple and str(car.get("passenger_type")) == "STREAMER":
+			_times.pano = _times.turn
+			_times.turn += PANO_TIME
 		_times.ride = _times.turn + TURN_TIME
 		_times.walk = _times.ride + ride
 		_times.belt_stop = _times.walk
@@ -447,8 +476,8 @@ func play_stairs(boarding: bool, spot: Vector3, side: Vector3, shirt: Color, ski
 			for i in _path2.size() - 1:
 				len2 += _path2[i].distance_to(_path2[i + 1])
 			var walk2 := 0.0
-			_times.slide2 = _times.slide + 0.4
-			_times.stand2 = _times.close
+			_times.slide2 = _times.stand + SIT_TIME * 0.6   # waits until she's up off the sill (owner, 2026-12-20)
+			_times.stand2 = _times.slide2 + SLIDE_TIME
 			_times.turn2 = _times.stand2 + SIT_TIME
 			# ... onto the next tread that comes out at the top.
 			var gone := ceilf((_times.turn2 + TURN2 - _times.ride - BELT_START / 2.0) * _ride_speed / _pitch)
@@ -505,6 +534,8 @@ func _stairs_frame() -> void:
 			_as_second(_alight_second)
 	if _tourist:
 		_tourist_frame(get_process_delta_time())
+	if _selfie:
+		_selfie_frame(get_process_delta_time())
 	if not _couple:
 		_carry_frame()
 	elif _shoulder:
@@ -1099,7 +1130,10 @@ func _equip(p: Node3D) -> Dictionary:
 		_carry_kind = "stick"
 	_vip_hold = 1.0
 	_tourist = null
-	if _carry_kind == "backpack":   # both hands: the camera, the rail
+	_selfie = null
+	if not _couple and str(car.get("passenger_type")) == "STREAMER":
+		_carry_kind = "selfie"
+	if _carry_kind in ["backpack", "selfie"]:   # both hands: the camera (the stick), the rail (gestures)
 		holds.phone = {}
 		holds.look = {}
 	elif _carry_kind != "":   # no phone: the prop hangs from that hand, eyes ahead
@@ -1121,6 +1155,11 @@ func _equip(p: Node3D) -> Dictionary:
 		holds.look = {}
 	elif _carry_kind == "":
 		Models.give_phone(p, holds.phone, "L" if _hand == "R" else "R")
+	elif _carry_kind == "selfie":
+		_selfie = SelfieHold.Carry.new(p, "L" if _hand == "R" else "R")
+		for mi: MeshInstance3D in _selfie.stick.find_children("*", "MeshInstance3D", true, false):
+			mi.layers = 1 | CarFx.LAYER_PASSENGER
+		p.add_child(_selfie)
 	elif _carry_kind == "backpack":
 		if _carry:
 			_carry.queue_free()
@@ -1266,6 +1305,51 @@ func _tourist_frame(delta: float) -> void:
 		Models.hold(_person, "gaze", {"Neck": Basis(Vector3.UP, l.x * 0.4) * Basis(Vector3.RIGHT, l.y * 0.4),
 			"Head": Basis(Vector3.UP, l.x * 0.6) * Basis(Vector3.RIGHT, l.y * 0.6)}, 1.0 if on and (not _boarding or _t < float(_times.turn)) else 0.0)
 	_tourist.step(delta)
+
+
+## The Streamer on the stairs (owner, 2026-12-18): streaming all the way. The stick held up in the hand away from the
+## car door, talking to it (head beats) while the free hand gestures to the camera, until it takes the car door; held
+## close and low getting in or out of the seat; getting out they swing round on the top step to show the chat the view.
+func _selfie_frame(delta: float) -> void:
+	var walk0 := float(_times.walk)
+	var talking := false
+	var gesture := false
+	if _boarding:
+		_selfie.mode = "tuck" if _t >= float(_times.turn) - 0.3 else "self"
+		talking = _t >= walk0 and _t < float(_times.open)
+		gesture = talking and _t >= walk0 + 0.4
+	else:
+		_selfie.mode = "tuck" if _t < float(_times.close) + 0.4 else "self"
+		talking = _t >= float(_times.close) + 0.4
+		gesture = _t >= float(_times.ride)
+		_selfie.turn = 0.0
+		var pano := float(_times.get("pano", -1.0))
+		if pano >= 0.0 and _t >= pano and _t < float(_times.turn):   # out round, away from the car, and back
+			var u := (_t - pano) / PANO_TIME
+			var f := _alight_facing()
+			var away := (_top - car.global_position) * Vector3(1, 0, 1)
+			var d := wrapf(atan2(-away.x, -away.z) - atan2(-f.x, -f.z), -PI, PI)
+			_person.rotation.y = atan2(-f.x, -f.z) + signf(d) * PANO_TURN * sin(PI * _ease(u))
+			_selfie.turn = signf(d) * 0.35 * sin(PI * u)
+	_selfie_talk = lerpf(_selfie_talk, 1.0 if talking else 0.0, 1.0 - exp(-delta * 4.0))
+	var s := 1.0 if _selfie.hand == "R" else -1.0
+	var tt := _t * 1.0
+	Models.hold(_person, "gaze", {"Neck": Basis(Vector3.UP, -s * 0.12),
+		"Head": Basis(Vector3.UP, -s * 0.15 + 0.08 * sin(tt * 1.3)) * Basis(Vector3.RIGHT, 0.1 + 0.1 * maxf(0.0, sin(tt * 4.2)))},
+		_selfie_talk)
+	_selfie.step(delta)
+	if gesture and _ik:   # the free hand: open in front of the chest, beating with the words, now and then a wave
+		var f := -s
+		var beat := 0.5 + 0.5 * sin(tt * 6.3) * sin(tt * 2.3 + 1.0)
+		var wave := smoothstep(0.55, 0.75, sin(tt * 0.9))
+		var spot := Vector3(f * 0.2, 1.12 + 0.04 * beat + 0.2 * wave, -0.3) + Vector3(f * 0.06 * sin(tt * 8.0) * wave, 0.0, 0.0)
+		var at := _person.global_transform * spot
+		var w := smoothstep(0.0, 0.4, _t - (walk0 if _boarding else float(_times.ride)))
+		if _boarding and _t >= float(_times.ride):   # (from here the hand goes on to the car door's handle)
+			_person.set_meta("rail_top", at)
+		_ik.influence = maxf(_ik.influence, w)
+		_ik_target.global_position = at
+		_ik_pole.position = Vector3(f * 0.6, -0.2, 0.4)
 
 
 ## Their scene at the car door is longer (PackMoves has the moves).
@@ -1969,7 +2053,9 @@ func _dock_frame() -> void:
 		_show_dock_card(true)
 		(_bars[1].get_child(0) as Label).visible = false   # "Enter: skip": here Enter means yes
 		xf = _idle_on_pad()
-		if _dock_can and (Input.is_action_just_pressed("use") or Input.is_action_just_pressed("confirm")):
+		if _key_wait > 0.0:
+			pass
+		elif _dock_can and (Input.is_action_just_pressed("use") or Input.is_action_just_pressed("confirm")):
 			_dock_choice = 1
 			_show_dock_card(false)
 			if _serve.is_valid():
@@ -2294,6 +2380,18 @@ func finish_custom() -> void:
 	_length = minf(_length, _t)
 
 
+## A red line in the upper black bar ("" = none), cleared when a scene starts.
+func set_alert(text: String) -> void:
+	_alert.text = text
+
+
+## No scene after this one; a custom scene ends now (the stairs play out).
+func cut_to_end() -> void:
+	_pending = Callable()
+	if _kind == "custom":
+		finish_custom()
+
+
 ## Screen fade for custom scenes: 0 clear, 1 black.
 func set_fade(a: float) -> void:
 	_fade.color.a = a
@@ -2379,11 +2477,16 @@ static func _soft_texture() -> Texture2D:
 
 # ---------------------------------------------------------------- shared
 
+const KEY_WAIT := 0.25
+var _key_wait := 0.0                    # no skipping for this long
+
 func _begin(kind: String, done: Callable) -> void:
 	busy = true
 	_kind = kind
 	_prompt.visible = false
 	_t = 0.0
+	_alert.text = ""
+	skipped = false
 	_done = done
 	state.paused = true
 	car.set("scripted", true)
@@ -2468,10 +2571,17 @@ func _end_scene() -> void:
 		d.call()
 
 
+## Back from the pause menu: the press that closed it (Enter, the pad's B) must not skip the scene too.
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_UNPAUSED:
+		_key_wait = KEY_WAIT
+
+
 func _process(delta: float) -> void:
 	if not busy:
 		return
 	_t += delta
+	_key_wait = maxf(0.0, _key_wait - delta)
 	if _kind == "stairs" and not _boarding and stay_aboard.is_valid() and _t > float(_times.slide):
 		# Still talking (or saying goodbye) in the back: they get out once they're done.
 		_held += delta
@@ -2479,7 +2589,7 @@ func _process(delta: float) -> void:
 			_t = float(_times.slide)
 		else:
 			stay_aboard = Callable()
-	if _t > 0.4 and Input.is_action_just_pressed("confirm"):
+	if _t > 0.4 and _key_wait <= 0.0 and Input.is_action_just_pressed("confirm"):
 		if _kind == "stairs":
 			stay_aboard = Callable()
 			_pending = Callable()   # (no cab close-up after a skipped boarding: the line plays on the way)
@@ -2489,6 +2599,7 @@ func _process(delta: float) -> void:
 		elif _kind == "arrive":
 			_t = ARRIVE_END
 		elif _kind == "custom":
+			skipped = true
 			_t = _length
 		elif _kind == "dock":
 			# Gliding in: straight down onto the pad (the choice waits for the next press).

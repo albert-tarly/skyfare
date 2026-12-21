@@ -6,6 +6,7 @@ const BAG_SIZE := Vector3(0.58, 0.38, 0.38)   # long side, height, depth (m)
 const SUNGLASSES := "res://assets/models/props/sunglasses.glb"   # J-Toastie, CC-BY (LICENSES.md)
 const SUNGLASSES_W := 0.808     # the model's width; its lenses face -Z at z 0, the arms run to +Z
 const SUNGLASSES_ROOM := 0.012  # m the lenses sit in front of the eyes
+const FILES := [BRIEFCASE, STICK, CUP, TOOLBOX, SUNGLASSES]   # (warm_up.gd loads them)
 static var _shades_mat: StandardMaterial3D
 const TOOLBOX := "res://assets/models/props/toolbox.glb"   # jeremy, CC-BY (LICENSES.md)
 const TOOLBOX_LONG := 0.45      # m, its long side (the model: 9.93 units along z, origin on its bottom)
@@ -78,7 +79,7 @@ static func bag_top(z: float) -> float:
 static func briefcase() -> Node3D:
 	var holder := Node3D.new()
 	holder.name = "Briefcase"
-	var box: Node3D = (load(BRIEFCASE) as PackedScene).instantiate()
+	var box: Node3D = Models._scene(BRIEFCASE).instantiate()
 	var k := BRIEFCASE_LONG / 14.234
 	box.scale = Vector3.ONE * k
 	box.position = Vector3(0.0075 * k, 0.2675 * k, 0.0)
@@ -90,7 +91,7 @@ static func briefcase() -> Node3D:
 static func walking_stick() -> Node3D:
 	var holder := Node3D.new()
 	holder.name = "WalkingStick"
-	var m: Node3D = (load(STICK) as PackedScene).instantiate()
+	var m: Node3D = Models._scene(STICK).instantiate()
 	var k := STICK_LONG / 1.7534
 	m.transform = Transform3D(Basis(Vector3.UP, Vector3.RIGHT, Vector3.FORWARD).scaled(Vector3.ONE * k), Vector3.UP * 0.8444 * k)
 	holder.add_child(m)
@@ -252,11 +253,95 @@ static func phone() -> Node3D:
 	return root
 
 
+## The Streamer's selfie stick, built here (the picked model's long shaft would hit the cab's partition): a rubber
+## handle, a short silver shaft, a clamp with the phone in it upright and a small ring light clipped on top. Origin in
+## the middle of the handle, the stick along +Y, the screen and the light facing +Z (towards whoever holds it).
+## The handle alone is a child "Handle" (StickShape fits the fingers round it).
+const SELFIE_HANDLE := Vector2(0.013, 0.13)   # m: radius, length
+const SELFIE_SHAFT := 0.2      # m of shaft out of the handle
+const SELFIE_RING := 0.063   # (1.5x: owner, to show in the mirror)
+static func selfie_stick() -> Node3D:
+	var root := Node3D.new()
+	root.name = "SelfieStick"
+	var rubber := _mat(Color(0.05, 0.05, 0.06), 0.85)
+	var steel := _mat(Color(0.7, 0.71, 0.74), 0.3, 0.8)
+	var handle := MeshInstance3D.new()
+	handle.name = "Handle"
+	var hm := CapsuleMesh.new()
+	hm.radius = SELFIE_HANDLE.x
+	hm.height = SELFIE_HANDLE.y
+	hm.radial_segments = 16
+	hm.rings = 4
+	hm.material = rubber
+	handle.mesh = hm
+	root.add_child(handle)
+	var top := SELFIE_HANDLE.y * 0.5
+	var button := MeshInstance3D.new()   # the shutter button, red, on the screen side near the top
+	var bm := SphereMesh.new()
+	bm.radius = 0.0045
+	bm.height = 0.005
+	bm.material = _mat(Color(0.8, 0.12, 0.1), 0.5)
+	button.mesh = bm
+	button.position = Vector3(0, top - 0.035, SELFIE_HANDLE.x - 0.0008)
+	button.rotation.x = PI * 0.5
+	root.add_child(button)
+	var shaft_end := top + SELFIE_SHAFT
+	_bar(root, Vector3(0, top - 0.01, 0), Vector3(0, shaft_end, 0), 0.0065, steel)
+	_bar(root, Vector3(0, top - 0.005, 0), Vector3(0, top + 0.06, 0), 0.0085, steel)   # the thicker first section
+	var knuckle := MeshInstance3D.new()   # the tilt joint
+	var km := SphereMesh.new()
+	km.radius = 0.011
+	km.height = 0.022
+	km.material = rubber
+	knuckle.mesh = km
+	knuckle.position = Vector3(0, shaft_end + 0.006, 0)
+	root.add_child(knuckle)
+	var phone_mid := Vector3(0, shaft_end + 0.012 + 0.075, 0.016)
+	var phone := phone()
+	phone.position = phone_mid
+	root.add_child(phone)
+	# The clamp: a bar behind the phone and two jaws over its sides.
+	_box(root, Vector3(0.088, 0.022, 0.01), phone_mid + Vector3(0, -0.02, -0.011), rubber)
+	for s: float in [-1.0, 1.0]:
+		_box(root, Vector3(0.008, 0.022, 0.024), phone_mid + Vector3(s * 0.0415, -0.02, -0.002), rubber)
+	_box(root, Vector3(0.02, 0.06, 0.012), Vector3(0, shaft_end + 0.04, 0.004), rubber)   # its arm down to the knuckle
+	# The ring light on a clip over the phone's top edge.
+	var ring_mid := phone_mid + Vector3(0, 0.075 + 0.006 + SELFIE_RING, 0.004)
+	_box(root, Vector3(0.016, 0.022, 0.02), phone_mid + Vector3(0, 0.076, 0.0), rubber)
+	var ring := MeshInstance3D.new()
+	ring.name = "Ring"
+	var tm := TorusMesh.new()
+	tm.inner_radius = SELFIE_RING - 0.009
+	tm.outer_radius = SELFIE_RING + 0.009
+	tm.rings = 32
+	tm.ring_segments = 8
+	var glow := StandardMaterial3D.new()
+	glow.albedo_color = Color(1.0, 0.96, 0.9)
+	glow.emission_enabled = true
+	glow.emission = Color(1.0, 0.95, 0.88)
+	glow.emission_energy_multiplier = 1.6
+	tm.material = glow
+	ring.mesh = tm
+	ring.position = ring_mid
+	ring.rotation.x = PI * 0.5   # (a torus lies round Y: stood up to face +Z)
+	root.add_child(ring)
+	_bar(root, ring_mid + Vector3(0, -SELFIE_RING, -0.004), phone_mid + Vector3(0, 0.08, -0.004), 0.003, rubber)
+	var lamp := OmniLight3D.new()   # (soft: lights the face it films)
+	lamp.name = "Lamp"
+	lamp.position = ring_mid + Vector3(0, 0, 0.03)
+	lamp.light_color = Color(1.0, 0.95, 0.88)
+	lamp.light_energy = 0.12
+	lamp.omni_range = 0.7
+	lamp.shadow_enabled = false
+	root.add_child(lamp)
+	return root
+
+
 ## A takeaway coffee cup with its lid at real size: origin in the middle of its bottom.
 static func coffee_cup() -> Node3D:
 	var holder := Node3D.new()
 	holder.name = "CoffeeCup"
-	var cup: Node3D = (load(CUP) as PackedScene).instantiate()
+	var cup: Node3D = Models._scene(CUP).instantiate()
 	var k := CUP_H / 0.962
 	cup.scale = Vector3.ONE * k
 	cup.position = Vector3(0.013 * k, 0.658 * k, 0.0)
@@ -384,7 +469,7 @@ static func wristwatch(model := -1) -> Node3D:
 static func toolbox() -> Node3D:
 	var holder := Node3D.new()
 	holder.name = "Toolbox"
-	var box: Node3D = (load(TOOLBOX) as PackedScene).instantiate()
+	var box: Node3D = Models._scene(TOOLBOX).instantiate()
 	box.scale = Vector3.ONE * (TOOLBOX_LONG / 9.93)
 	box.position.y = 0.02 * box.scale.y
 	holder.add_child(box)
@@ -417,7 +502,7 @@ static func wear_sunglasses(person: Node3D) -> void:
 	var c: Vector3 = fit.mid
 	var half: float = fit.half
 	var k := (half * 2.0 + 0.012) / SUNGLASSES_W
-	var glasses: Node3D = (load(SUNGLASSES) as PackedScene).instantiate()
+	var glasses: Node3D = Models._scene(SUNGLASSES).instantiate()
 	if not _shades_mat:
 		_shades_mat = StandardMaterial3D.new()
 		_shades_mat.albedo_color = Color(0.03, 0.03, 0.035)

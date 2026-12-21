@@ -35,6 +35,9 @@ const BASE := {
 	"TOURIST": {"L": "cam", "R": "lazy", "look": Vector2(-0.12, 0.0), "slump": -0.06},
 	# Each deep in their own phone, half turned away from the other (plan: Couple). (No bag on the lap: "lazy".)
 	"COUPLE": {"L": "scroll", "R": "lapbag", "look": DOWN_PHONE, "slump": 0.05, "turn": -0.15},
+	# Streaming: the selfie stick in the right hand, the phone held up in front of the face, eyes on it (plan:
+	# Streamer). The left hand free for gestures to the camera. ("sf..." = a stick stance: _sf_spot.)
+	"STREAMER": {"L": "lazy", "R": "sfself", "look": "phone", "slump": -0.02},
 }
 const DOWN_PHONE := Vector2(0.05, 0.44)
 const THEIR_HAND := "theirhand"   # the other one's side of the bench
@@ -371,6 +374,39 @@ const ACTS := {
 		# rough flying: an arm thrown over the bag, the other on it, a glare at the mirror
 		"ROUGH": {"at": [[0.0, {"L": "over", "R": "brace", "look": "driver"}], [0.85, {"look": "driver"}]]},
 	},
+	"STREAMER": {
+		# "Hiii chat! We're in a REAL flying cab. | Say hi to the driver! | ...Say hi!": a wave to the camera, then the
+		# phone swung round to film the driver, shaken on the second "say hi"
+		"BOARD_1": {"at": [[0.0, {"L": "wave", "look": "phone"}], [0.45, {"R": "sfshow", "look": "driver"}],
+			[0.8, {"R": "sfshow", "look": "driver", "wiggle": 1.0}]]},
+		# "Can you, like, fly through something? Something dangerous? | Chat is bored.": back to the face, then a lean
+		"BOARD_2": {"at": [[0.0, {"look": "phone", "cock": 0.15}], [0.62, {"look": "driver", "fwd": 0.18}]]},
+		# "Don't worry, I'll blur your face. | Unless you're hot. Are you hot?": the phone at the driver, then leaning
+		# out to see them in the mirror
+		"BOARD_3": {"at": [[0.0, {"R": "sfdriver", "look": "driver"}], [0.5, {"R": "sfshow", "look": "driver", "fwd": 0.22, "side": -0.5}]]},
+		# "Chat wants to know / Chat says ...": reads the phone, then turns it to the driver
+		"TALK1": {"at": [[0.0, {"R": "sfread", "look": "phone"}], [0.6, {"R": "sfshow", "look": "driver"}]]},
+		# "Chat says "ratio". | I don't know what that means either.": stays on the phone, a look up at the driver (owner)
+		"TALK1_5": {"at": [[0.0, {"R": "sfread", "look": "phone"}], [0.5, {"R": "sfread", "look": "driver"}]]},
+		"TALK1_2_D": {"at": [[0.0, {"R": "sfshow", "look": "driver"}]]},
+		"TALK1_4_D": {"at": [[0.0, {"R": "sfshow", "look": "driver"}], [0.5, {"R": "sfread", "look": "phone", "laugh": 0.6}]]},
+		"TALK2_1": {"at": [[0.0, {"R": "sfread", "look": "phone"}], [0.55, {"R": "sfshow", "look": "driver"}]]},
+		"TALK2_2_D": {"at": [[0.0, {"R": "sfshow", "look": "driver"}]]},
+		# "Ha! Chat loves you! | Ten thousand watching! | Wave!"
+		"TALK2_3": {"at": [[0.0, {"R": "sfread", "look": "phone", "laugh": 0.8}], [0.3, {"R": "sfshow", "look": "driver"}],
+			[0.75, {"R": "sfshow", "L": "wave", "look": "driver"}]]},
+		# (driver) "Hi, chat. Tip your driver.": back to the face, laughing
+		"TALK2_4_D": {"at": [[0.0, {"R": "sfshow", "look": "driver"}], [0.5, {"look": "phone", "laugh": 1.0}]]},
+		# "OH MY GOD, did you see that, chat? | Clip it! Clip it!": the phone shaking in the air, the other hand jabbing at it
+		"ROUGH_1": {"at": [[0.0, {"R": "sfrough", "look": "phone", "wiggle": 1.0}], [0.5, {"R": "sfrough", "L": "sftap", "look": "phone", "wiggle": 0.6}]]},
+		# "That was SO real. | Do it again but slower, the stream lagged.": taps the screen
+		"ROUGH_2": {"at": [[0.0, {"look": "phone", "laugh": 0.6}], [0.4, {"R": "sfread", "L": "sftap", "look": "phone"}]]},
+		"ROUGH": {"at": [[0.0, {"R": "sfrough", "look": "phone", "wiggle": 1.0}]]},
+		# a selfie with the driver, two fingers up
+		"GOOD": {"at": [[0.0, {"R": "sfgroup", "look": "phone"}], [0.3, {"R": "sfgroup", "L": "peace", "look": "phone", "cock": 0.2}]]},
+		# reads the verdict, the phone goes down, a look away
+		"BAD": {"at": [[0.0, {"R": "sfread", "look": "phone"}], [0.55, {"R": "sflap", "look": "window"}]]},
+	},
 }
 
 ## Dozing off against the seat (owner 2026-12-12): leaning back only a little, the head tipped back
@@ -406,6 +442,9 @@ const IDLES := {
 	# (plan: arms crossed, each out of their own window; a glance at the other, quickly away; a sigh; a peek at the
 	# other one's phone)
 	"COUPLE": [["sulk", Vector2(5.0, 8.0), 2.0], ["glance", Vector2(2.4, 3.0), 1.5], ["sigh", Vector2(2.8, 3.2), 1.0], ["peek", Vector2(3.0, 3.8), 1.0]],
+	# (plan: talking to the camera, filming out of the window, reading the chat, a peace sign)
+	"STREAMER": [["stream", Vector2(5.0, 8.0), 3.0], ["filmout", Vector2(4.0, 6.0), 1.5], ["chat", Vector2(3.5, 5.0), 2.0],
+		["vsign", Vector2(2.8, 3.6), 1.0]],
 	"": [["window", Vector2(4.0, 7.0), 2.0], ["down", Vector2(2.5, 4.0), 1.0], ["shift", Vector2(1.2, 1.6), 1.0]],
 }
 const STICK_GRIP := Vector3(0.02, 0.034, 0.09)   # a wrist from the crook's middle: out to its side, up, back
@@ -433,7 +472,7 @@ const DRUNK_GAIN := 1.8    # x everyone else's lean (plan: twice)
 const DRUNK_MAX := Vector2(0.34, 0.3)   # rad: to the sides (the door is close), forward
 const KNEES_APART := 0.17  # rad each thigh is turned out (not in the dress: model 7)
 const BEAT := 6.6          # rad/s of the dance (a nod every half turn)
-const EVENTS := {"sick": 4.8, "there": 3.4}   # s (event())
+const EVENTS := {"sick": 4.8, "there": 3.4, "dare": Economy.PAX_STREAMER_DARE_TIME, "dared": 3.0}   # s (event())
 var _drunk := Vector2.ZERO
 var _drunk_v := Vector2.ZERO
 var _loll := 0.0           # rad the head hangs to their left (idle "loll")
@@ -508,6 +547,11 @@ func _laugh_curve(t: float) -> float:
 ## units: measured after the IK (_place_cup) whatever the hand's place, so no correction loop.
 var _ear_reach := Vector2(0.14, 0.0)
 var _ear_lift := 0.0   # the left shoulder up with the arm on the call
+var _selfie: Node3D         # the Streamer's selfie stick, always in SELFIE_HAND (SelfieHold)
+const SELFIE_HAND := "L"    # inboard (they sit on the right): away from the car door, as on the stairs. ACTS write the
+                            # stick hand as "R" and the free one as "L"; pose() swaps them.
+var _sf := {}               # its stance worked out (_sf_spot): phone, screen_n, q_/p_/wb_/pole_/curls_ per hand
+var _sf_wiggle := 0.0       # 0..1 the phone shaken
 var _stick: Node3D          # the Elder's walking stick, its tip on the floor between the feet
 var _stick_lean := 0.0      # 0 upright .. 1 let go of: fallen against the left knee
 var _stick_v := 0.0         # how fast it falls
@@ -790,6 +834,12 @@ func _ready() -> void:
 			mi.layers = 1 | CarFx.LAYER_PASSENGER
 		sling.hold = _cam_in_hand
 		person.add_child(sling)
+	if type == "STREAMER":
+		_give_arms(sk)
+		_selfie = PaxProps.selfie_stick()
+		for mi: MeshInstance3D in _selfie.find_children("*", "MeshInstance3D", true, false):
+			mi.layers = 1 | CarFx.LAYER_PASSENGER
+		person.add_child(_selfie)
 	if type == "ANDROID":
 		_ring = person.get_meta("ring") if person.has_meta("ring") else null
 		if _ring:
@@ -821,12 +871,17 @@ func _unfold_order(want: Dictionary, delta: float) -> void:
 func pose(lean: Vector2, delta: float) -> void:
 	_t += delta
 	var want := _stance(delta)
+	if type == "STREAMER" and SELFIE_HAND == "L":
+		var r: Variant = want.R
+		want.R = want.L
+		want.L = r
 	_unfold_order(want, delta)
 	var k := 1.0 - exp(-delta * (22.0 if _jerk > 0.5 else 5.0))
 	var look: Vector2 = _look_at(want.look)
 	_nod = lerpf(_nod, float(want.get("nod", 0.0)), 1.0 - exp(-delta * 4.0))
 	_shake = lerpf(_shake, float(want.get("shake", 0.0)), 1.0 - exp(-delta * 4.0))
 	look += Vector2(0.14 * _shake * sin(_t * 4.0), 0.13 * _nod * maxf(0.0, sin(_t * 4.2)))
+	_sf_wiggle = lerpf(_sf_wiggle, float(want.get("wiggle", 0.0)), 1.0 - exp(-delta * 6.0))
 	_lamp = str(want.get("lamp", ""))
 	if _ring:
 		_ring.mode = _lamp
@@ -853,6 +908,8 @@ func pose(lean: Vector2, delta: float) -> void:
 			var before := _scoot
 			_scoot = move_toward(_scoot, float(want.get("scoot", 0.0)), along)
 			person.position.x -= side * (_scoot - before)
+		elif type == "STREAMER":   # (the head tilted to the camera)
+			_cock = lerpf(_cock, float(want.get("cock", 0.0)), 1.0 - exp(-delta * 3.5))
 	_slump = lerpf(_slump, float(want.slump), k)
 	_fwd = lerpf(_fwd, float(want.fwd), 1.0 - exp(-delta * 3.0))
 	_twist = lerpf(_twist, float(want.get("twist", 0.0)), 1.0 - exp(-delta * 3.5))
@@ -1143,6 +1200,17 @@ func _event_step(delta: float, s: Dictionary) -> void:
 			s.slump = -0.05
 			s.fwd = 0.12
 			s.look = "window" if t < 1.5 else "driver"
+		"dare":   # the Streamer: filming out of the windscreen past the driver, bouncing in the seat
+			s.R = "sfwind"
+			s.look = "phone"
+			s.fwd = 0.22
+			s.wiggle = 0.25
+			s.laugh = 0.5
+		"dared":   # done: the free arm up, cheering (the stick stays at mid height: up high it went through the roof)
+			s.R = "sfrough"
+			s.L = "whee"
+			s.look = "phone"
+			s.laugh = 1.0
 	if _event_t >= float(EVENTS[_event]):
 		_event = ""
 
@@ -1297,12 +1365,29 @@ func _idle_step(delta: float, s: Dictionary) -> void:
 			s.R = "peace" if u > 0.16 and u < 0.66 else s.R
 			s.look = Vector2(0.3, -0.08) if u < 0.68 else Vector2(0.28, 0.42) if u < 0.86 else s.look
 			s.cock = 0.2 if u > 0.16 and u < 0.68 else 0.0
-		"hiccup":  # three of them, the last with a hand on the chest
-			for at_s: float in [0.5, 1.9, 3.1]:
+		"hiccup":  # on each hiccup of the take (_hiccup_take), the last with a hand on the chest
+			for at_s: float in _hiccups:
 				if _idle_t >= at_s and _idle_t - delta < at_s:
 					_jerk = 0.5
-			s.R = "heart" if _idle_t > 2.2 and u < 0.9 else s.R
-			s.look = "driver" if _idle_t > 3.5 else Vector2(0.06, 0.2)
+			var last: float = _hiccups[-1]
+			s.R = "heart" if _idle_t > last - 0.7 and u < 0.9 else s.R
+			s.look = "driver" if _idle_t > last + 0.4 else Vector2(0.06, 0.2)
+		"stream":  # talking silently to the camera: head beats, the free hand open towards it
+			s.look = "phone"
+			s.nod = 0.6 if sin(_idle_t * 1.7) > 0.2 else 0.0
+			s.cock = 0.12 * sin(_idle_t * 0.9)
+			s.L = "spread" if u > 0.15 and u < 0.8 else s.L
+		"filmout": # the phone turned round to film out of the window, eyes on the screen
+			s.R = "sfwindow" if u > 0.05 and u < 0.85 else s.R
+			s.look = "phone"
+		"chat":    # the phone brought close to read the chat, a laugh
+			s.R = "sfread" if u > 0.05 and u < 0.88 else s.R
+			s.look = "phone"
+			s.laugh = 0.8 if u > 0.45 and u < 0.7 else 0.0
+		"vsign":   # two fingers up for the camera, the head cocked
+			s.L = "peace" if u > 0.1 and u < 0.85 else s.L
+			s.look = "phone"
+			s.cock = 0.2 if u > 0.15 and u < 0.85 else 0.0
 		"dance":
 			s.party = 1.0 if u < 0.92 else 0.0
 			s.roll = 0.6 if u < 0.92 else 0.0
@@ -1377,10 +1462,18 @@ func _idle_step(delta: float, s: Dictionary) -> void:
 			s.slump = float(s.slump) - 0.08 * sin(PI * clampf(u, 0.0, 1.0))
 	if _idle_t >= _idle_len:
 		_idle = ""
-		var gap := IDLE_GAP_ANDROID if type == "ANDROID" else IDLE_GAP_TOURIST if type == "TOURIST" else IDLE_GAP
+		var gap := IDLE_GAP_ANDROID if type == "ANDROID" else IDLE_GAP_TOURIST if type in ["TOURIST", "STREAMER"] else IDLE_GAP
 		_next_idle = _rng.randf_range(gap.x, gap.y)
 		on_call = false
 		_cup_tilt_to = 0.0
+
+
+## The Partier's hiccup takes (owner's, made by hand 2026-12-21: assets/audio/voice/<lang>/hiccup_m|f.mp3):
+## when each hiccup starts in the take, s. The body jerks on them.
+const HICCUPS := {"en_m": [0.14, 0.62, 1.37], "en_f": [0.11, 0.49, 1.65], "uk_m": [0.09, 0.51, 1.44],
+	"uk_f": [0.08, 0.55, 1.2], "ru_m": [0.12, 0.55, 1.28], "ru_f": [0.09, 0.68, 1.31, 2.03]}
+const HICCUP_AT := 0.4      # s into the idle the take starts
+var _hiccups: Array = [0.5, 1.9, 3.1]
 
 
 func _start_idle(what: String, length: float) -> void:
@@ -1388,6 +1481,21 @@ func _start_idle(what: String, length: float) -> void:
 	_idle = what
 	_idle_t = 0.0
 	_idle_len = length
+	if what == "hiccup":
+		_hiccup_take()
+
+
+## Plays the hiccup take in the game's language and the passenger's sex, and times the jerks to it.
+## (Sfx looked up, not named: the acting tools run this script with --script, before the autoload exists.)
+func _hiccup_take() -> void:
+	var sx := "f" if int(person.get_meta("model", 0)) >= 6 else "m"
+	var lang := TranslationServer.get_locale().left(2)
+	if not HICCUPS.has(lang + "_" + sx):
+		lang = "en"
+	_hiccups = (HICCUPS[lang + "_" + sx] as Array).map(func(s: float) -> float: return s + HICCUP_AT)
+	var sfx := get_tree().root.get_node_or_null("Sfx") if is_inside_tree() else null
+	if sfx:
+		get_tree().create_timer(HICCUP_AT, false).timeout.connect(sfx.call.bind("voice", "hiccup_" + sx, -2.0))
 
 
 ## Starts an idle action now (the acting demo shows each one).
@@ -1448,6 +1556,11 @@ func _look_at(look: Variant) -> Vector2:
 			return Vector2(-1.0 * side, 0.05)
 		BELOW:
 			return Vector2(-0.9 * side, 0.34)
+		"phone":   # the Streamer's own screen
+			if not _sf.has("phone"):
+				return Vector2(-0.15, -0.02)
+			var d: Vector3 = (_sf.phone as Vector3) - _eyes_at()
+			return Vector2(-atan2(d.x, -d.z), -atan2(d.y, Vector2(d.x, d.z).length())) * 0.9
 		"kite":   # following the hand up and out
 			return Vector2(-0.35 * side, 0.1).lerp(Vector2(-0.6 * side, -0.32), _kite())
 	return Vector2.ZERO
@@ -1458,7 +1571,7 @@ func _place_hand(h: String, what: String, delta: float) -> void:
 	var ik: SkeletonModifier3D = _ik.get(h)
 	if not ik:
 		return
-	var spot := _anchor(h, what)
+	var spot := _sf_spot(h, what, delta) if what.begins_with("sf") else _anchor(h, what)
 	var talking := _talk_share(h, what)
 	if talking > 0.0:   # talking hands: up off the leg, near the body, elbow bent, beating with the words
 		var amp := float(TALK_HANDS.get(type, 0.8))
@@ -1498,6 +1611,8 @@ func _place_hand(h: String, what: String, delta: float) -> void:
 		_hand["since_" + h] = float(_hand.get("since_" + h, 1.0)) + delta
 		rate *= _set_off(h)
 	_hand["doing_" + h] = what
+	if what.begins_with("sf"):   # (already eased in _sf_spot: the hand keeps up with the stick)
+		rate = 40.0
 	if what == "stick":   # holding it, the hand goes where the stick goes
 		rate = lerpf(rate, 60.0, smoothstep(0.0, STICK_CLOSE, float(_grip_t.get(h, 0.0))))
 	_hand[h] = (_hand[h] as Vector3).lerp(spot, 1.0 - exp(-delta * rate))
@@ -1589,6 +1704,10 @@ func _place_hand(h: String, what: String, delta: float) -> void:
 		# (then: 25 degrees out, not 45, and 10 degrees lower)
 		# (then: 20 degrees lower again)
 		pole = Vector3(s * 0.22, -0.55, 0.15).lerp(Vector3(s * 0.42, -0.72, -0.9), smoothstep(0.0, 0.67, ear_arc))
+	elif what.begins_with("sf"):   # the forearm in line with the hand on the stick (SelfieHold)
+		pole = _sf.get("pole_" + h, pole)
+	elif what == "sftap":
+		pole = Vector3(s * 0.3, -0.6, -0.05)
 	elif what == "lid":
 		# elbow out and up enough for the forearm to lie along the lid (owner, after the longer arms):
 		# per body model (LID_POLE)
@@ -1655,6 +1774,7 @@ const BRACE_AT := Vector2(0.0, 0.16)   # the other hand bracing on the bag (bag 
 
 const HAND_SHAPES := {
 	"knee": Vector3(0.0, 0.0, 0.25),   # just slightly curled: resting, relaxed (owner)
+	"seat": Vector3(0.0, 0.0, 0.2),   # the VIP's finger along the seat: near flat
 	"thigh": Vector3(0.0, 0.0, 0.25),   # (turned by HandAim: _aim_dirs)
 	"lid": Vector3(0.0, 0.0, 0.9),       # fingers hanging over the lid's front edge
 	"toolbox": Vector3(0.0, 0.0, 0.3),
@@ -1721,7 +1841,7 @@ const AIMED := ["knee", "kneepat", "thigh", "toolbox", "lid", "thumb", "case", "
 	"stick", "heart", "hush", "kite", "wag", "collar", "headtap", "flat", "ring",
 	"lazy", "phonelap", "selfie", "arms", "armsphone", "shush", "cover", "wipe", "pane", "knock", "outside", "tower", "atyou", "peace",
 	"fist", "wavewin", "cam", "snap", "camview", "camchest", "camout", "camup", "camr", "whee", "quote",
-	"scroll", "stash", "cross", "thumbat", "pointat", "hisarm", "between", "around", "clap", "throw", "lapbag"]
+	"scroll", "stash", "cross", "thumbat", "pointat", "hisarm", "between", "around", "clap", "throw", "lapbag", "seat"]
 ## The finger on the ring: [fingers, palm] of the left hand, skeleton space (their left +X, forward +Z).
 const RING_AIM := [Vector3(-0.35, 0.74, -0.57), Vector3(-0.86, -0.5, -0.12)]
 const RING_REACH := Vector3(0.072, 0.119, 0.121)   # ... and its index tip from its wrist as drawn (person space, measured after the IK)
@@ -1818,6 +1938,8 @@ func _aim_dirs(h: String, what: String, final := false) -> Array:
 			return [Vector3(-inward.x * 0.35, 0.85, 0.4).normalized(), Vector3(inward.x * 0.4, 0.2, 0.9).normalized()]
 		"lapbag":
 			return [(inward * 0.6 + Vector3(0.0, -0.1, 0.8)).normalized(), Vector3.DOWN]
+		"seat":   # palm down, level, fingers forward and a touch up: the tips on the cushion, never into it (#30)
+			return [Vector3(inward.x * 0.1, 0.06, 1.0).normalized(), Vector3.DOWN]
 		"whee":     # an open hand up in the air
 			return [Vector3(-inward.x * 0.25, 1.0, 0.15).normalized(), Vector3(inward.x * 0.3, 0.0, 1.0).normalized()]
 		"stick":    # palm down over the crook, the fingers forward and round it, crossing a little
@@ -2041,6 +2163,13 @@ func _cross_fit(f: String, bone: int) -> float:
 func _shape_hand(h: String, what: String, delta: float, fingers := "") -> void:
 	var sk := Models._skeleton(person)
 	if not sk:
+		return
+	if what.begins_with("sf") and _aim and _sf.has("wb_" + h):   # on the stick: the owner's grip, the wrist from _sf_spot
+		_aim.aims[sk.find_bone("Wrist." + h)] = [_sf["wb_" + h], 1.0]
+		if not _sf.has("curls_" + h):
+			_sf["curls_" + h] = SelfieHold.curls(person, h)
+		_aim.curls.merge(_sf["curls_" + h], true)
+		SelfieHold.thumb_follow(person, h, _aim, _sf["curls_" + h], float(_sf.get("twist_" + h, 0.0)))
 		return
 	var want: Vector3 = HAND_SHAPES.get(fingers if fingers else what, Vector3(0.0, 0.0, 0.2))
 	if what == "stick" and not _gripped.get(h, false):
@@ -2587,6 +2716,10 @@ func _anchor(h: String, what: String) -> Vector3:
 			return _from("Chest", "watch_" + h) + Vector3(0.0, 0.012 * maxf(0.0, sin(_t * 10.0)), 0.0)
 		"wave":
 			return _from("Chest", "raise_" + h) + Vector3(0.0, 0.05, -0.05)
+		"sftap":   # the Streamer's free hand at the screen, a finger jabbing it
+			var ph: Vector3 = _sf.get("phone", _eyes_at() + Vector3(0.08, -0.1, -0.4))
+			var n: Vector3 = _sf.get("screen_n", Vector3.BACK)
+			return ph + n * (0.06 + 0.025 * maxf(0.0, sin(_t * 9.0))) + Vector3(0.0, -0.1, 0.0)
 	return hip.lerp(knee, 0.55) + Vector3(0.0, 0.08, 0.0)
 
 
@@ -2980,6 +3113,8 @@ func _place_cup() -> void:
 		_place_phone()
 	if _camera:
 		_place_cam()
+	if _selfie and _sf.has("wb_" + SELFIE_HAND):
+		SelfieHold.place(person, SELFIE_HAND, _selfie, float(_sf.get("twist_" + SELFIE_HAND, 0.0)))
 	if _stance_l == "glove" or _stance_r == "show":   # the glove idle: where the tips really are (after the IK)
 		var skg := Models._skeleton(person)
 		var inv := person.global_transform.affine_inverse()
@@ -3087,3 +3222,75 @@ func _bud_top() -> Vector3:
 	var top := body.global_transform * Vector3(0.0, 0.03, 0.0)
 	var inv := person.global_transform.affine_inverse()
 	return inv * top + Vector3(-0.05, 0.008, 0.0)   # (owner: 5 cm out, the hand over the earpiece, not under it)
+
+
+const SF_LIFT := 0.13   # the low stick poses this much higher (person space; owner: 10 cm, the hand sank into the hip)
+## The Streamer's eyes (person space), roughly: the screen is aimed at them.
+func _eyes_at() -> Vector3:
+	return _bone_at("Head") + Vector3(0.0, 0.0, -0.1)   # (+0.09 up put the phone at the top of the head: photos)
+
+
+## A stick stance ("sf..."): where the phone goes and where its screen faces; from that (SelfieHold) the stick's turn,
+## the wrist's turn with the owner's grip, where the wrist goes and where the elbow goes. Eased here (the phone and the
+## stick's turn), so hand, wrist and elbow always agree. Returns the wrist's spot (person space).
+func _sf_spot(h: String, what: String, delta: float) -> Vector3:
+	var s := -1.0 if h == "L" else 1.0
+	var eyes := _eyes_at()
+	var drv := eyes + Vector3(-0.75 if side > 0.0 else 0.3, -0.05, -1.0)   # the driver's head, about
+	var to_drv := (drv - eyes).normalized()
+	var phone := eyes + Vector3(0.15 * s, -0.03, -0.42)
+	var from := Vector3(0.03 * s, -0.4, 0.06)   # the hand from the phone: the stick's lean
+	var screen := eyes
+	match what:
+		"sfread":     # close, low, to read (owner: 10 cm higher, the hand sank into the hip)
+			phone = eyes + Vector3(0.12 * s, -0.17 + SF_LIFT, -0.3)
+			from = Vector3(0.02 * s, -0.36, 0.12)
+		"sfdriver":   # filming the driver (the back camera at them, the screen still at the Streamer)
+			phone = eyes + to_drv * 0.46 + Vector3(0.0, 0.04, 0.0)
+			from = Vector3(0.08 * s, -0.38, 0.08)
+		"sfshow":     # the screen turned to the driver
+			phone = eyes + to_drv * 0.42
+			from = Vector3(0.08 * s, -0.38, 0.1)
+			screen = drv
+		"sfwindow":   # filming out of their window
+			phone = eyes + Vector3(0.34 * s, -0.05 + SF_LIFT, -0.2)
+			from = Vector3(-0.06 * s, -0.38, 0.08)
+		"sfwind":     # out of the windscreen past the driver
+			phone = eyes + Vector3(-0.12 if side > 0.0 else 0.05, 0.07, -0.5)
+		"sfup":       # up in the air
+			phone = eyes + Vector3(0.16 * s, 0.32, -0.22)
+			from = Vector3(0.02 * s, -0.4, 0.04)
+		"sfgroup", "sfrough":   # a selfie with the driver ("going viral"): the hand out on its own side of the body, the
+			# stick leaning in across to the other side, the phone up in front (owner); the rough moments the same
+			phone = eyes + Vector3(-0.04 * s, 0.15, -0.44)
+			from = Vector3(0.22 * s, -0.38, 0.1)
+			# (the screen straight at the eyes: aimed partly at the driver the stick turned 3/4 in the hand, owner)
+		"sflap":      # down on the thigh, screen down: off
+			phone = eyes + Vector3(0.12 * s, -0.6 + SF_LIFT, -0.42)
+			from = Vector3(0.0, -0.08, 0.38)
+			screen = phone + Vector3(0.0, -1.0, -0.15)
+	phone += Vector3(sin(_t * 17.0), sin(_t * 13.0 + 1.0), 0.5 * sin(_t * 11.0 + 2.0)) * 0.03 * _sf_wiggle
+	# The hand holds the stick as with the screen at the eyes; turned any other way the stick spins round its own
+	# length in the fingers, the wrist stays (owner: the wrist broke inwards when the phone turned to the driver).
+	var b0 := SelfieHold.stick_basis(phone, eyes, phone + from)
+	var want := SelfieHold.stick_basis(phone, screen, phone + from)
+	var twist_to := b0.z.signed_angle_to(want.z, b0.y)
+	var q_to := b0.get_rotation_quaternion()
+	var k := 1.0 - exp(-delta * 6.0)
+	var q: Quaternion = (_sf.get("q_" + h, q_to) as Quaternion).slerp(q_to, k)
+	var p: Vector3 = (_sf.get("p_" + h, phone) as Vector3).lerp(phone, k)
+	var twist := lerp_angle(float(_sf.get("twist_" + h, twist_to)), twist_to, k)
+	_sf["q_" + h] = q
+	_sf["p_" + h] = p
+	_sf["twist_" + h] = twist
+	_sf.phone = p
+	_sf.screen_n = Basis(q).rotated(Basis(q).y, twist).z
+	var wb := SelfieHold.wrist_basis(person, h, Basis(q))
+	_sf["wb_" + h] = wb
+	var wrist := SelfieHold.wrist_spot(person, h, wb, p)
+	var fore := (_bone_at("Wrist." + h) - _bone_at("LowerArm." + h)).length()
+	var elbow := wrist - SelfieHold.along(person, wb) * fore
+	# The elbow half where the forearm lines up with the hand, half out to the side and down (owner: room for the arm;
+	# the rest of the forearm's turn is the wrist's).
+	_sf["pole_" + h] = ((elbow - _bone_at("UpperArm." + h)) * 2.0).lerp(SelfieHold.ELBOW * Vector3(s, 1.0, 1.0), SelfieHold.ELBOW_OUT)
+	return wrist

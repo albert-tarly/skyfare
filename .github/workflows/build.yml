@@ -1,0 +1,71 @@
+# Builds the game for Windows, Linux and macOS on every push to main (and by hand: Actions -> Build -> Run
+# workflow), and puts the three files on the release "latest-build" (Releases page, replaced each time).
+# One Linux runner exports all three (cheapest minutes); release files don't count against the
+# private repo's 500 MB artifact storage. Script: tools/ci_build.sh.
+name: Build
+
+on:
+  push:
+    branches: [main]
+    paths-ignore: ["**.md", "docs/**", ".claude/**", "art/**"]
+  workflow_dispatch:
+
+concurrency:
+  group: build
+  cancel-in-progress: true   # a newer push replaces a build still running
+
+permissions:
+  contents: write            # to replace the latest-build release
+
+env:
+  GODOT_VERSION: 4.7.2
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Godot + export templates (cached)
+        id: cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/godot
+            ~/.local/share/godot/export_templates
+          key: godot-${{ env.GODOT_VERSION }}-v1
+
+      - name: Download Godot
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          base=https://github.com/godotengine/godot-builds/releases/download/${GODOT_VERSION}-stable
+          mkdir -p ~/godot && cd ~/godot
+          curl -fsSL -o godot.zip "$base/Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip"
+          unzip -q godot.zip && rm godot.zip
+          mv Godot_v${GODOT_VERSION}-stable_linux.x86_64 godot && chmod +x godot
+          curl -fsSL -o t.tpz "$base/Godot_v${GODOT_VERSION}-stable_export_templates.tpz"
+          dest=~/.local/share/godot/export_templates/${GODOT_VERSION}.stable
+          mkdir -p "$dest"
+          # only the templates we export with (the full set is ~1 GB)
+          unzip -q -j t.tpz "templates/version.txt" "templates/windows_release_x86_64.exe" \
+            "templates/linux_release.x86_64" "templates/macos.zip" -d "$dest"
+          rm t.tpz
+
+      - name: Build Windows, Linux, macOS
+        run: GODOT=~/godot/godot bash tools/ci_build.sh
+
+      - name: Replace the latest-build release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ver=$(sed -n 's/^config\/version="\(.*\)"/\1/p' project.godot)
+          gh release delete latest-build --yes --cleanup-tag || true
+          notes="Automatic build of ${GITHUB_SHA::7} ($(date -u '+%Y-%m-%d %H:%M UTC')): $(git log -1 --format=%s)
+
+          - Windows: run the .exe (SmartScreen: More info -> Run anyway; the exe isn't signed).
+          - Linux: unpack the .tar.gz, run Skyfare.sh.
+          - macOS (Intel and Apple Silicon): unzip, then right-click Skyfare.app -> Open the first time
+            (not notarized; if macOS says it's damaged: xattr -cr Skyfare.app in Terminal)."
+          gh release create latest-build build/* --prerelease --target "$GITHUB_SHA" \
+            --title "Latest build: $ver (${GITHUB_SHA::7})" --notes "$notes"

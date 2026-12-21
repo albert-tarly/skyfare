@@ -25,11 +25,14 @@ const MILESTONES := [25000.0, 50000.0, 75000.0]
 const NeedsScript := preload("res://scripts/needs.gd")
 const DUE_AREA := 180.0              # seconds an area line may wait for a quiet moment
 const REACTIONS := ["SCRAPE", "NEAR_CRASH", "TIP_GOOD", "TIP_NONE", "LOST_COPS", "MONEY", "WATER"]
-const DUE_SMOG := 40.0               # same for going into / coming out of the smog
+const DUE_SMOG := 12.0               # same (short: "down into the soup" is wrong once you're deep in it) for going into / coming out of the smog
 const LOW_Y := 50.0 * World.FLOOR_HEIGHT   # suburb / beach / storm lines only this low (floor 50)
 const SMOG_SETTLE := 4.0             # seconds in (or out of) the smog before it counts as a change
 ## Moments the driver mutters even with a passenger in the back (never over the passenger's own line).
 const WITH_PAX := ["NIGHT", "DAWN", "WATER", "SMOG_IN", "SMOG_OUT", "SMOG_DEEP", "STORM", "BEACH", "SUBURBS", "CROWN", "DEPOT"]
+## Lines about the zone the taxi has just come into: they wait Economy.SELF_ZONE_WAIT (after entering, and after
+## the last line, cut-in or pause; cut-ins pause the game, so this clock stops with them).
+const ZONES := ["SMOG_IN", "SMOG_OUT", "SMOG_DEEP", "STORM", "BEACH", "SUBURBS", "CROWN", "DEPOT"]
 
 var car: CharacterBody3D
 var state: GameState
@@ -47,10 +50,13 @@ var _playing_react := false          # ... and whether it is a reaction
 var _lost_wait := false              # "lost the police" is coming: nothing else before it
 var _area := ""                      # the area the taxi is in (for the area lines)
 var _area_seen := {}                 # area -> time it was last talked about
+var _area_since := 0.0               # _now when the taxi came into _area
+var _busy_end := -1e9                # _now when a line or cut-in was last going on
 var _due := {}                       # area / smog line waiting for a quiet moment -> give up at this time
 var _now := 0.0
 var _smog_t := 0.0
 var _was_smog := false
+var _smog_known := false             # _was_smog holds where the taxi really is
 var _smog_flip := 0.0                # seconds the smog state has differed from _was_smog
 var _deep_said := false
 var _idle_t := 0.0
@@ -87,18 +93,31 @@ func _process(delta: float) -> void:
 	_check = CHECK
 	if state.over or Career.menu:
 		return
+	if talk and talk.busy() or (cutscenes and bool(cutscenes.get("busy"))):
+		_busy_end = _now
 	var p := car.global_position
 	var at_home := home != null and bool(home.get("inside"))
-	if _was_home and not at_home:   # out of the garage: a new shift
+	if _was_home and not at_home and bool(home.get("left_quietly")):   # a new shift (else it was said at the door)
 		_moment("GARAGE", true, 3.0)
 	_was_home = at_home
 	if at_home:
+		_smog_known = false   # home is in the smog: flying out of the garage isn't going into it
+		_due.erase("SMOG_IN")
+		_due.erase("SMOG_OUT")
+		_hour = state.hour()   # time goes by upstairs: the morning line is said there (home.gd)
+		_flags.erase("DAWN")
+		_flags.erase("NIGHT")
 		return
 	var kmh := float(car.call("speed_kmh"))
 
 	# Smog in / deep / out.
 	# Hovering at the smog top flips in/out every second: a change counts after SMOG_SETTLE.
 	var smog := World.in_smog(p)
+	if not _smog_known:   # the first look (game start, out of the garage): no line for where it already is
+		_smog_known = true
+		_was_smog = smog
+		_smog_flip = 0.0
+		_smog_t = 0.0
 	if smog == _was_smog:
 		_smog_flip = 0.0
 	else:
@@ -139,6 +158,7 @@ func _process(delta: float) -> void:
 	if area != _area:
 		_due.erase(_area)
 		_area = area
+		_area_since = _now
 		if area != "":
 			_due[area] = _now + DUE_AREA
 	# An area line waits for a quiet moment while the taxi is still there.
@@ -188,6 +208,19 @@ func _process(delta: float) -> void:
 	_money_seen = money
 
 
+## A morning line (SELF_DAWN_n) that's true today: "six hundred, gone" only when the lease was paid, "same lease"
+## only with a lease; not the one said last (`last`) if there's another.
+static func dawn_line(st: GameState, last := 0) -> int:
+	var fits: Array[int] = [3]
+	if st.rule("lease"):
+		fits.append(2)
+	if st.lease_paid:
+		fits.append(1)
+	if fits.size() > 1:
+		fits.erase(last)
+	return fits[randi() % fits.size()]
+
+
 ## A need line once when it starts (`on`), again only after it went away (`off`).
 func _need(moment: String, on: bool, off: bool) -> void:
 	if off:
@@ -199,6 +232,8 @@ func _need(moment: String, on: bool, off: bool) -> void:
 ## An area's line, once per visit and not again for SELF_AREA_AGAIN. True when done with it (said or
 ## too soon since the last visit).
 func _area_line(area: String) -> bool:
+	if _now - _area_since < Economy.SELF_ZONE_WAIT:
+		return false   # (still due: said once it has been there a moment)
 	if _now - float(_area_seen.get(area, -1e9)) < Economy.SELF_AREA_AGAIN:
 		return true
 	if _moment(area):
@@ -218,6 +253,10 @@ func _moment(moment: String, react := false, delay := 0.0) -> bool:
 		n = n % keys.size() + 1   # never the same line twice running
 	if moment == "LOST_COPS" and n == 1 and not _flags.get("lost_in_smog", false):
 		n = randi_range(2, keys.size())   # "...the smog is bad for you" only after losing them in the smog
+	if moment == "DAWN":
+		n = dawn_line(state, int(_last.get(moment, 0)))
+	if moment == "GARAGE" and n == 2 and not state.rule("lease"):
+		n = 4   # ("another six hundred")
 	if moment == "TIP_NONE" and n == 2 and not _flags.get("low_stars", false):
 		n = 1 if randf() < 0.5 else 3   # "Two stars..." only after a bad rating
 	if delay > 0.0:
@@ -240,6 +279,8 @@ func _may_talk(react: bool, moment := "") -> bool:
 	if talk.busy() and not _cuts_in(moment):
 		return false
 	if talk.quiet() and not react:   # a calm line waits out the quiet spell after the last one
+		return false
+	if moment in ZONES and _now - _busy_end < Economy.SELF_ZONE_WAIT:
 		return false
 	if _lost_wait and moment != "LOST_COPS":
 		return false

@@ -1,0 +1,5 @@
+# Owner (2026-12-18), uk: "weird intonation, a few more takes" (tourist_3 m also "cuts off too early": breath after).
+# Run twice (-Name board_more, -Name board_more2): four new takes per line on the second-pass page.
+# langs | ids | tags | langtag | swaps | swaps for take b | after
+uk | pax_tourist_board_3_b_d_m | | | | | [exhales]
+uk | pax_tourist_board_1_b_d_m,pax_tourist_board_4_b_d_he_f,pax_tourist_board_4_b_d_he_m | | | | |

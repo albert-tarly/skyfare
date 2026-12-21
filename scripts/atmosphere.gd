@@ -8,6 +8,7 @@ extends Node3D
 
 var target: Node3D
 var state: GameState
+var cab_shot := false                      # police.gd: the camera is inside a cruiser in the smog
 var indoor := false                        # the driver's room: no smog fog indoors (the window shows its own)
 var menu_hour := 12.0                      # the time of day without a game clock (menu backdrop)
 
@@ -84,6 +85,7 @@ func _ready() -> void:
 		_env.glow_bloom = 0.04
 		_env.glow_hdr_threshold = 0.85
 		_env.adjustment_enabled = true
+	add_to_group("atmosphere")
 	_env.fog_enabled = true
 	_env.fog_height = World.SMOG_TOP          # the smog layer starts below this height
 	_env.fog_height_density = 0.06
@@ -183,6 +185,8 @@ func _update(y: float, hour: float, smog := 1.0) -> void:
 	# The fog floor seen from above belongs to the city: none over the suburbs (the bank shows the
 	# city's smog from there).
 	_env.fog_height_density = lerpf(0.0, 0.06, t) * smog
+	if cab_shot:   # height fog ignores distance: by the city's edge it filled the cruiser's cab
+		_env.fog_height_density = 0.0
 	if indoor:
 		_env.fog_density = 0.0
 		_env.fog_height_density = 0.0

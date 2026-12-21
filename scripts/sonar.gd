@@ -68,7 +68,9 @@ func _process(delta: float) -> void:
 		state.say(tr(["", "MSG_SONAR_DAMAGED", "MSG_SONAR_FAILING", "MSG_SONAR_BROKEN"][b]), "danger" if b == 3 else "warn", "sonar_down" if b == 3 else "sonar")
 	_band = b
 	if car and Input.is_action_just_pressed("sonar") and _cooldown_left <= 0.0:
-		if b == 3:
+		if World.in_garage(car.global_position) or car.get("scripted"):   # under a roof / in a scene / at home
+			pass
+		elif b == 3:
 			_cooldown_left = cooldown
 			Sfx.play("k/error_004", -10.0, 0.7)   # dead click
 			if state:

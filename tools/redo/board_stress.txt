@@ -1,0 +1,5 @@
+# Owner (2026-12-18): "Is this meant to relax me?" (ru m, uk f+m): "intonation needs to underscore the last word".
+# Both takes: an emphasis tag; take a also writes the last word in capitals (v3 leans on capitals), take b doesn't (zzz = no swap).
+# langs | ids | tags | langtag | swaps | swaps for take b
+ru | pax_android_board_3_b_d_m | [muttering to self] [quietly] [dry] [emphasizing the last word] | | успокоить?>УСПОКОИТЬ? | zzz>zzz
+uk | pax_android_board_3_b_d_f,pax_android_board_3_b_d_m | [muttering to self] [quietly] [dry] [emphasizing the last word] | | заспокоїти?>ЗАСПОКОЇТИ? | zzz>zzz

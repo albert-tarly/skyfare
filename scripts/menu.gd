@@ -102,8 +102,8 @@ func _input(event: InputEvent) -> void:
 	if not pause and not back:
 		return
 	if state and not _root.visible:
-		# In the game: Esc / Start opens the pause menu (not during a cut-in, where Start skips it).
-		if pause and not state.over and not (cutscenes and cutscenes.get("busy")):
+		# In the game: Esc / Start opens the pause menu (a cut-in freezes under it).
+		if pause and not state.over:
 			_open_pause()
 			get_viewport().set_input_as_handled()
 		return
@@ -540,7 +540,6 @@ func _roll_character() -> void:
 	var outfits := _outfit_choices(model)
 	_draft.look = Models.make_look(model, randi() % Models.SKINS.size(), hair, outfits.pick_random())
 	_draft.name = _any_name(Models.is_female(int(_draft.look)))
-	_draft.name_auto = true
 
 
 ## A random name in the current language's spelling that fits a woman's (`female`) or a man's look.
@@ -552,15 +551,6 @@ func _any_name(female := false) -> String:
 		if NAME_SEX[i] == "u" or NAME_SEX[i] == ("f" if female else "m"):
 			fits.append(list[i])
 	return str(fits.pick_random())
-
-
-## Whether a NAMES entry (any language) is only for the other sex than `female`.
-func _name_misfits(name_text: String, female: bool) -> bool:
-	for lang: String in NAMES:
-		var i: int = NAMES[lang].find(name_text)
-		if i >= 0:
-			return NAME_SEX[i] == ("m" if female else "f")
-	return false
 
 
 ## Outfit seeds for `model` that give different clothes, "as drawn" (0) first.
@@ -616,7 +606,6 @@ func _wiz_mode() -> void:
 
 func _set_name(t: String) -> void:
 	_draft.name = t
-	_draft.name_auto = false   # typed: never replaced by a look change
 
 
 func _name_submitted(_t: String) -> void:
@@ -719,10 +708,6 @@ func _look_step(what: String, step: int) -> void:
 			var choices := _outfit_choices(int(p.model))
 			p.outfit = choices[posmod(maxi(0, choices.find(int(p.outfit))) + step, choices.size())]
 	_draft.look = Models.make_look(int(p.model), int(p.skin), int(p.hair), int(p.outfit))
-	# A rolled name follows the look's gender; a typed one stays.
-	var female := Models.is_female(int(_draft.look))
-	if _draft.get("name_auto", false) and _name_misfits(str(_draft.name), female):
-		_draft.name = _any_name(female)
 	_look_last = "%s%d" % [what, step]
 	_show(_wiz_driver)
 
@@ -1049,6 +1034,18 @@ func _screen_settings() -> void:
 		b.pressed.connect(Career.set_fullscreen.bind(full))
 		srow.add_child(b)
 	_gap()
+	_label(tr("SET_CAB_SCENES"), 22, CYAN)
+	var crow := _row()
+	var cgroup := ButtonGroup.new()
+	for skip in [false, true]:
+		var b := Button.new()
+		b.text = tr("SET_CAB_SKIP" if skip else "SET_CAB_SHOW")
+		b.toggle_mode = true
+		b.button_group = cgroup
+		b.button_pressed = Career.skip_cab_setting() == skip
+		b.pressed.connect(Career.set_skip_cab.bind(skip))
+		crow.add_child(b)
+	_gap()
 	_label(tr("SET_SOUND"), 22, CYAN)
 	for key: String in Sfx.VOLUMES:
 		var r := _row()
@@ -1093,7 +1090,7 @@ func _screen_credits() -> void:
 	var col := _scroll_column()
 	for row: Array in Credits.TEAM:
 		_label(tr(row[0]), 18, CYAN, col)
-		_label(row[1], 28, TEXT, col)
+		_label(tr(row[1]), 28, TEXT, col)
 		_space(col, 14)
 	_label(tr("CRED_MODELS"), 18, CYAN, col)
 	_label("Quaternius", 22, TEXT, col)
@@ -1165,6 +1162,27 @@ func _resume() -> void:
 	_root.visible = false
 	get_tree().paused = false
 	Sfx.ui("k/close_001", -4.0)
+
+
+## The first time Enter skips the passenger's hello in the cab (Fares.cab_skipped): always skip those scenes?
+func ask_skip_cab() -> void:
+	_root.visible = true
+	get_tree().paused = true
+	Sfx.ui("k/open_001", -4.0)
+	_show(_screen_skip_cab)
+
+
+func _screen_skip_cab() -> void:
+	_back = _skip_cab_answer.bind(false)
+	_label(tr("ASK_SKIP_CAB"), 24)
+	var row := _row()
+	_button(tr("ASK_SKIP_CAB_YES"), _skip_cab_answer.bind(true), row)
+	_focus_pref = _button(tr("ASK_SKIP_CAB_NO"), _skip_cab_answer.bind(false), row)   # (tapping Enter on changes nothing)
+
+
+func _skip_cab_answer(skip: bool) -> void:
+	Career.set_skip_cab(skip)
+	_resume()
 
 
 func _screen_pause() -> void:

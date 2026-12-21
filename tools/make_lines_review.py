@@ -6,6 +6,9 @@ Every text is editable; a tick marks a row as fine. Copy gives lines to paste ba
     KEY | lang | new text        (only the texts you changed)
     OK KEY                       (rows ticked as fine)
 Run:  python tools/make_lines_review.py [regex ...]   (default: the same-sex couple and partner rows)
+      python tools/make_lines_review.py --draft <file.csv>   (lines not in the game yet: a CSV with
+      key,en,uk,ru,head,why,base,base_label; base = an existing CSV row shown above it as base_label.
+      Draft rows stay out of i18n/strings.csv until approved: Passengers.beats would play any PAX_ row there)
 """
 import csv
 import json
@@ -39,7 +42,25 @@ def note(key, rows):
             "why": "Left: a man talking about his wife. Right: a woman talking about her husband."}
 
 
+def draft(path, rows):
+    data = []
+    for r in csv.DictReader(open(path, encoding="utf-8")):
+        b = rows.get(r.get("base") or "")
+        now = {"en": r["en"], "uk": r["uk"], "ru": r["ru"]}
+        data.append({"k": r["key"], "now": now, "head": r["head"], "why": r["why"],
+                     "split": any("|" in v for v in now.values()),
+                     "base": {"k": b[0], "en": b[1], "uk": b[2], "ru": b[3], "label": r.get("base_label") or "Now"} if b else None})
+    return data
+
+
 def main():
+    if len(sys.argv) > 2 and sys.argv[1] == "--draft":
+        rows = {r[0]: r for r in csv.reader(open(os.path.join(ROOT, "i18n", "strings.csv"), encoding="utf-8"))}
+        data = draft(sys.argv[2], rows)
+        with open(OUT, "w", encoding="utf-8", newline="\n") as f:
+            f.write(PAGE.replace("__DATA__", json.dumps(data, ensure_ascii=False)))
+        print("wrote", OUT, "(%d rows)" % len(data))
+        return
     pats = [re.compile(p) for p in (sys.argv[1:] or DEFAULT)]
     rows = {r[0]: r for r in csv.reader(open(os.path.join(ROOT, "i18n", "strings.csv"), encoding="utf-8"))}
     data = []
@@ -98,7 +119,7 @@ for (const d of D) {
   okb.append(cb, document.createTextNode("fine")); box.querySelector(".head").appendChild(okb);
   if (d.base) {
     const b = document.createElement("div"); b.className = "base";
-    b.innerHTML = `Man + woman line (${d.base.k}):<br>EN: ${esc(d.base.en)}<br>UK: ${esc(d.base.uk)}<br>RU: ${esc(d.base.ru)}`;
+    b.innerHTML = `${esc(d.base.label || "Man + woman line")} (${d.base.k}):<br>EN: ${esc(d.base.en)}<br>UK: ${esc(d.base.uk)}<br>RU: ${esc(d.base.ru)}`;
     box.appendChild(b);
   }
   const g = document.createElement("div"); g.className = "grid" + (d.split ? "" : " one");

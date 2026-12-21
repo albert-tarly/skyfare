@@ -1,0 +1,17 @@
+# Owner (2026-12-21), lines_1221 round 1 retakes. "Cuts off too early" = a breath after the line ([exhales]) so v3 clips
+# the breath, not the word. Specific groups first (a take already made within one letter is skipped).
+# langs | ids | tags | langtag | swaps | swaps for take b | after
+en | pax_streamer_talk1_2_r35_d_m | [sad] [resigned] [dry] [tired cab driver] | | | | [exhales]
+en | pax_partier_bad_3_f,pax_partier_bad_3_m,pax_shady_bad_3_m,pax_streamer_talk1_2_r35_d_f,pax_streamer_talk1_2_r36_d_m,pax_streamer_talk1_2_r47_d_m,pax_streamer_talk1_3_high_f,pax_streamer_talk1_3_low_f,pax_streamer_talk1_3_low_m | | | | | [exhales]
+# ru: overdrive / weird intonation = plain retakes; the Partier drunker with a real hiccup (b: one before "Ох" too)
+ru | pax_exec_board_1_f,pax_streamer_talk1_2_r37_d_f | | | | |
+ru | pax_partier_bad_3_f,pax_partier_bad_3_m | [annoyed] [extremely drunk] [slurring heavily] [hiccuping] | | | Ох.>[hiccups] Ох... | [exhales]
+ru | pax_streamer_talk1_2_r40_d_f | [quickly] [dry] [deadpan] [tired cab driver] | | | | [exhales]
+ru | pax_vip_board_3_f | | | Узнаете>УзнАете | Узнаете>Узна+ете |
+ru | pax_shady_bad_4_f,pax_shady_bad_4_m,pax_streamer_talk1_2_low_d_m,pax_streamer_talk1_2_r35_d_f,pax_streamer_talk1_2_r38_d_f,pax_streamer_talk1_2_r39_d_f,pax_streamer_talk1_2_r40_d_m,pax_streamer_talk1_2_r41_d_f,pax_streamer_talk1_2_r44_d_m,pax_streamer_talk1_2_r47_d_m,pax_streamer_talk1_2_r48_d_f,pax_streamer_talk1_2_r48_d_m,pax_streamer_talk1_2_r50_d_f,pax_streamer_talk1_2_r50_d_m,pax_tourist_good_3_f,pax_tourist_good_3_m | | | | | [exhales]
+# uk
+uk | pax_shady_bad_4_f | [grumpy] [ominous] [low voice] [menacing] | | | |
+uk | pax_streamer_talk1_2_r37_d_f | [quickly] [dry] [deadpan] [tired cab driver] | | | | [exhales]
+uk | pax_streamer_talk1_2_r36_d_f,pax_streamer_talk1_2_r38_d_f,pax_streamer_talk1_2_r39_d_f,pax_streamer_talk1_2_r42_d_f | [quickly] [dry] [deadpan] [tired cab driver] | | | |
+uk | pax_vip_board_3_f | | | Гальціон>ГальціОн | Гальціон>Гальціо+н |
+uk | pax_shady_bad_4_m,pax_streamer_talk1_2_r35_d_f,pax_streamer_talk1_2_r41_d_f,pax_streamer_talk1_2_r48_d_m,pax_streamer_talk1_3_high_f,pax_streamer_talk1_3_high_m,pax_streamer_talk1_3_low_f | | | | | [exhales]

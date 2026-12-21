@@ -1,0 +1,5 @@
+# Owner's review of the driver's boarding replies (2026-12-18): "cuts off too early". Breath after, then a soft fade.
+# (ru android_1 m: also "denoise": both new takes get tools/denoise.py before the page)
+# langs | ids | tags | langtag | swaps | swaps for take b | after
+en | pax_android_board_3_b_d_m,pax_tourist_board_3_b_d_m,pax_tourist_board_4_b_d_he_m,pax_tourist_board_4_b_d_m | | | | | [exhales]
+ru | pax_android_board_1_b_d_f,pax_android_board_1_b_d_m,pax_android_board_3_b_d_f,pax_tourist_board_1_b_d_f,pax_tourist_board_1_b_d_m,pax_tourist_board_1_c_d_m,pax_tourist_board_3_b_d_m,pax_tourist_board_4_b_d_f,pax_tourist_board_4_b_d_he_f,pax_worker_board_3_b_d_f,pax_worker_board_3_b_d_m,pax_worker_board_4_b_d_f,pax_worker_board_4_b_d_m | | | | | [exhales]

@@ -29,7 +29,12 @@ static func build(body: Node3D, roots: Array) -> Array[Node3D]:
 ## z_front, z_back (hinge at z_front), y_bottom, y_top, x_min, hinge_x, open_angle, and "slope" =
 ## [z0, y0, z1, y1]: the door also stays below the line through those points (a raked pillar), and
 ## "glass": true = the model's window glass ignores that slope (the whole side window goes with the
-## door) and the door's glass gets an inside face.
+## door) and the door's glass gets an inside face. "lean" = [y, x_top]: above height y the inner cut
+## leans in, from x_min at y to x_top at y_top (a window that leans in towards the roof: all of it, and
+## its frame, go with the door; the cruiser, #35 follow-up). "sliver" = a strip that thin along the front or
+## back edge stays on the body. "inner" = [depth, material]: the door gets a body: an inner panel that
+## follows its own skin `depth` metres in, and walls along its cut edges joining the two (the open door
+## was one thin skin).
 static func build_outline(body: Node3D, roots: Array, o: Dictionary) -> Array[Node3D]:
 	var cut := {"z_front": Z_FRONT, "z_back": Z_BACK, "y_bottom": Y_BOTTOM, "y_top": Y_TOP,
 		"x_min": X_MIN, "hinge_x": HINGE_X, "open_angle": OPEN_ANGLE}
@@ -57,6 +62,58 @@ static func build_outline(body: Node3D, roots: Array, o: Dictionary) -> Array[No
 
 
 ## 0 = shut, 1 = fully open, up to 1.3 = swung wide (108 degrees, for somebody loading a big bag: LoadMoves).
+## The inside of a cut door (`o` = its build_outline options, with "inner"): a window sill cap along the
+## belt line, an armrest on a fillet, a pull handle, a map pocket and a speaker, on the inner panel. Call it
+## with the door shut. Each piece sits against the inner panel where it is: the skin is measured by a ray at
+## the piece's top (car sides narrow towards the window: one flat plane put the upper ones through the paint).
+## `trim` = the panel colour, `accent` = handle and grille.
+static func furnish(body: Node3D, pivot: Node3D, o: Dictionary, trim: Material, accent: Material) -> void:
+	var side := float(pivot.get_meta("side", 1.0))
+	var depth := float((o.inner as Array)[0])
+	var z_front := float(o.z_front)
+	var length := float(o.z_back) - z_front
+	var belt := float((o.lean as Array)[0]) if o.has("lean") else (float(o.y_top) + float(o.y_bottom)) / 2.0
+	var low := float(o.y_bottom)
+	var tris := PackedVector3Array()
+	for mi: MeshInstance3D in body.find_children("*", "MeshInstance3D", true, false):
+		if mi.mesh == null or mi.mesh is PrimitiveMesh:
+			continue
+		var xf := Models._local_xform(mi, body)
+		for p: Vector3 in mi.mesh.get_faces():
+			tris.append(xf * p)
+	var skin_at := func(z: float, y: float) -> float:   # the paint's |x| there (outermost hit from outside)
+		var best := 0.0
+		for k in range(0, tris.size(), 3):
+			var hit = Geometry3D.ray_intersects_triangle(Vector3(side * 3.0, y, z), Vector3(-side, 0.0, 0.0),
+				tris[k], tris[k + 1], tris[k + 2])
+			if hit != null:
+				best = maxf(best, side * (hit as Vector3).x)   # (the ray crosses the far side too)
+		return best
+	# [size (x = out of the panel), height, along the door (share), material]
+	for part: Array in [
+			[Vector3(0.05, 0.025, length * 0.9), belt - 0.0125, 0.5, trim],    # sill cap under the glass
+			[Vector3(0.08, 0.045, length * 0.42), belt - 0.2, 0.58, trim],     # armrest
+			[Vector3(0.045, 0.08, length * 0.3), belt - 0.26, 0.58, trim],     # its fillet down to the panel
+			[Vector3(0.03, 0.028, 0.15), belt - 0.12, 0.3, accent],            # pull handle
+			[Vector3(0.045, 0.1, length * 0.52), low + 0.17, 0.55, trim],      # map pocket
+			[Vector3(0.012, 0.14, 0.14), low + 0.2, 0.13, accent]]:            # speaker grille
+		var size: Vector3 = part[0]
+		var y := float(part[1])
+		var z := z_front + length * float(part[2])
+		var top := y + size.y / 2.0
+		var panel := minf(skin_at.call(z - size.z * 0.4, top), skin_at.call(z + size.z * 0.4, top)) - depth
+		var bm := BoxMesh.new()
+		bm.size = size
+		var mi := MeshInstance3D.new()
+		mi.name = "DoorTrim"
+		mi.mesh = bm
+		mi.material_override = part[3]
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		# body space (door shut) -> the pivot's space
+		mi.position = pivot.transform.affine_inverse() * Vector3(side * (panel - size.x / 2.0 + 0.004), y, z)
+		pivot.add_child(mi)
+
+
 static func open(pivot: Node3D, amount: float) -> void:
 	pivot.rotation.y = float(pivot.get_meta("side", 1.0)) * float(pivot.get_meta("open_angle", OPEN_ANGLE)) \
 		* clampf(amount, 0.0, 1.3)
@@ -85,6 +142,22 @@ static func _cut(mi: MeshInstance3D, body: Node3D, pivots: Array[Node3D], o: Dic
 	var glass_mode: bool = o.get("glass", false)
 	if glass_mode and o.has("slope"):
 		glass_sets = [plane_sets[0].slice(0, 5), plane_sets[1].slice(0, 5)]   # the 5 box planes only
+	# "lean": above lean[0] the first plane (the inner cut) tilts in to lean[1] at y_top.
+	var lean_y := INF
+	var lean_k := 0.0
+	if o.has("lean"):
+		lean_y = float(o.lean[0])
+		lean_k = (float(o.x_min) - float(o.lean[1])) / (float(o.y_top) - lean_y)
+	var leaned := func(sets: Array) -> Array:
+		var out := []
+		for d in 2:
+			var sgn := 1.0 if d == 0 else -1.0
+			var ps: Array = (sets[d] as Array).duplicate()
+			ps[0] = [Vector3(sgn, lean_k, 0.0), float(o.x_min) + lean_k * lean_y]
+			out.append(ps)
+		return out
+	var lean_planes: Array = leaned.call(plane_sets) if o.has("lean") else plane_sets
+	var lean_glass: Array = leaned.call(glass_sets) if o.has("lean") else glass_sets
 	var xf := Models._local_xform(mi, body)
 	var src := mi.mesh
 	var keep := ArrayMesh.new()
@@ -92,6 +165,10 @@ static func _cut(mi: MeshInstance3D, body: Node3D, pivots: Array[Node3D], o: Dic
 	var keep_map := {}          # original surface -> new surface index (for override materials)
 	var door_maps := [{}, {}]
 	var touched := false
+	var inner: Array = o.get("inner", [])
+	var inner_poly := [_Poly.new(true, true), _Poly.new(true, true)]
+	var edges := [{}, {}]   # "a|b" (rounded body-space ends) -> [a, b, count]: walls go on edges used once
+	var inv := xf.affine_inverse()
 	for s in src.get_surface_count():
 		var arrays := src.surface_get_arrays(s)
 		var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
@@ -99,6 +176,7 @@ static func _cut(mi: MeshInstance3D, body: Node3D, pivots: Array[Node3D], o: Dic
 		var src_mat := src.surface_get_material(s)
 		var is_glass := glass_mode and src_mat != null and src_mat.resource_name == "Windows"
 		var sets: Array = glass_sets if is_glass else plane_sets
+		var sets_up: Array = lean_glass if is_glass else lean_planes
 		var uvs: Variant = arrays[Mesh.ARRAY_TEX_UV]
 		var idx: Variant = arrays[Mesh.ARRAY_INDEX]
 		var order := PackedInt32Array()
@@ -126,20 +204,57 @@ static func _cut(mi: MeshInstance3D, body: Node3D, pivots: Array[Node3D], o: Dic
 			if d < 0:
 				out_keep.add(poly)
 				continue
-			# Peel off the parts outside each edge of the door outline; what's left is the door.
-			var rest := poly
-			for plane: Array in sets[d]:
-				var split := _split(rest, plane[0], float(plane[1]))
-				if split[1].size() >= 3:
-					out_keep.add(split[1])
-				rest = split[0]
+			# Peel off the parts outside each edge of the door outline; what's left is the door. With "lean"
+			# the part above lean_y is peeled with the leaning inner cut.
+			var pieces := [[poly, sets[d]]]
+			if lean_y < INF:
+				var by_y := _split(poly, Vector3.UP, lean_y)
+				pieces = [[by_y[0], sets_up[d]], [by_y[1], sets[d]]]
+			for piece: Array in pieces:
+				var rest: Array = piece[0]
 				if rest.size() < 3:
-					break
-			if rest.size() >= 3:
-				out_door[d].add(rest)
-				if is_glass:
-					out_door[d].add_back(rest)   # seen from the cab too
-				touched = true
+					continue
+				for plane: Array in piece[1]:
+					var split := _split(rest, plane[0], float(plane[1]))
+					if split[1].size() >= 3:
+						out_keep.add(split[1])
+					rest = split[0]
+					if rest.size() < 3:
+						break
+				# `sliver`: a strip that thin along the door's front or back edge stays on the body (#35: the
+				# cruiser's dark trim left a thin curved "whisker" on the door that swung out with it).
+				if rest.size() >= 3 and o.has("sliver"):
+					var z0 := INF
+					var z1 := -INF
+					for v: Dictionary in rest:
+						z0 = minf(z0, (v.w as Vector3).z)
+						z1 = maxf(z1, (v.w as Vector3).z)
+					if z1 < float(o.z_front) + float(o.sliver) or z0 > float(o.z_back) - float(o.sliver):
+						out_keep.add(rest)
+						rest = []
+				if rest.size() >= 3:
+					out_door[d].add(rest)
+					if is_glass:
+						out_door[d].add_back(rest)   # seen from the cab too
+					elif not inner.is_empty():
+						var shift := Vector3(-float(inner[0]) * (1.0 if d == 0 else -1.0), 0.0, 0.0)
+						var copy := []
+						for v: Dictionary in rest:
+							var c2 := v.duplicate()
+							c2.w = (v.w as Vector3) + shift
+							c2.p = inv * (c2.w as Vector3)
+							copy.append(c2)
+						inner_poly[d].add_back(copy)
+						for i in rest.size():
+							var a: Dictionary = rest[i]
+							var b: Dictionary = rest[(i + 1) % rest.size()]
+							var ka := str((a.w as Vector3).snappedf(0.002))
+							var kb := str((b.w as Vector3).snappedf(0.002))
+							var key := ka + "|" + kb if ka < kb else kb + "|" + ka
+							var e: Array = edges[d].get(key, [a, b, 0, shift])
+							e[2] = int(e[2]) + 1
+							edges[d][key] = e
+					touched = true
 		var mat := src.surface_get_material(s)
 		var over := mi.get_surface_override_material(s)
 		if out_keep.count() > 0:
@@ -155,6 +270,28 @@ static func _cut(mi: MeshInstance3D, body: Node3D, pivots: Array[Node3D], o: Dic
 				door_maps[d][s] = [dm.get_surface_count() - 1, over]
 	if not touched:
 		return
+	for d in 2:   # the walls: every edge used by one door polygon only (the cut outline, mostly)
+		if inner.is_empty():
+			break
+		for e: Array in edges[d].values():
+			if int(e[2]) != 1:
+				continue
+			var a: Dictionary = e[0]
+			var b: Dictionary = e[1]
+			var sh: Vector3 = e[3]
+			var quad := []
+			for w: Vector3 in [a.w, b.w, (b.w as Vector3) + sh, (a.w as Vector3) + sh]:
+				quad.append({"p": inv * w, "w": w, "n": Vector3.ZERO, "uv": Vector2.ZERO})
+			var n := ((b.w as Vector3) - (a.w as Vector3)).cross(sh).normalized()
+			for v: Dictionary in quad:
+				v.n = n
+			inner_poly[d].add(quad)
+			inner_poly[d].add_back(quad)   # (either way round: both faces)
+		var ip: _Poly = inner_poly[d]
+		if ip.count() > 0:
+			var dm: ArrayMesh = door_meshes[d]
+			dm.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, ip.arrays())
+			dm.surface_set_material(dm.get_surface_count() - 1, inner[1])
 	var overrides := []
 	for s in src.get_surface_count():
 		overrides.append(mi.get_surface_override_material(s))
@@ -170,12 +307,16 @@ static func _cut(mi: MeshInstance3D, body: Node3D, pivots: Array[Node3D], o: Dic
 		part.mesh = dm
 		part.layers = mi.layers
 		part.cast_shadow = mi.cast_shadow
-		part.material_override = mi.material_override
 		# Same vertices as before: the part sits where the source mesh was, seen from the pivot.
 		part.transform = pivots[d].transform.affine_inverse() * xf
 		pivots[d].add_child(part)
 		for s in door_maps[d]:
 			part.set_surface_override_material(door_maps[d][s][0], door_maps[d][s][1])
+		if inner.is_empty():
+			part.material_override = mi.material_override
+		elif mi.material_override:   # (an override would paint the inner panel too: per surface instead)
+			for s in door_maps[d]:
+				part.set_surface_override_material(door_maps[d][s][0], mi.material_override)
 
 
 ## Splits a convex polygon by a plane (measured on the body-space point "w"). Returns

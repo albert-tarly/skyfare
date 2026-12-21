@@ -64,8 +64,8 @@ const PAD_BUTTONS := {
 	"pick_2": JOY_BUTTON_DPAD_DOWN,
 	"pick_3": JOY_BUTTON_DPAD_RIGHT,
 	"pick_4": JOY_BUTTON_DPAD_UP,
-	"confirm": JOY_BUTTON_START,
-	"pause": JOY_BUTTON_START,   # skips a cut-in while one plays (confirm), otherwise opens the pause menu
+	"confirm": JOY_BUTTON_B,      # skips a cut-in (like Enter)
+	"pause": JOY_BUTTON_START,
 }
 
 

@@ -249,6 +249,12 @@ func _refresh_bank() -> void:
 	var out := _tabs("bank") + "\n[color=%s][font_size=15]%s[/font_size][/color]" % [acc, _esc(tr("BANK_TITLE"))]
 	if st:
 		out += "\n[font_size=24]%s[/font_size]" % _esc(tr("BANK_BALANCE") % Economy.money(st.money))
+		if st.rule("goal"):
+			var saved := st.money - st.debt
+			var lit := clampi(ceili(saved / Economy.GOAL * 30.0 - 0.01), 0, 30)
+			out += "\n[font_size=14][color=%s]%s[/color][color=#3a4048]%s[/color]  [color=%s]%s[/color][/font_size]" % [
+				"#" + HudKit.GOOD.to_html(false), "▬".repeat(lit), "▬".repeat(30 - lit), dim,
+				_esc(tr("HUD_GOAL") % [Economy.money(saved), Economy.money(Economy.GOAL)])]
 		if st.debt > 0.0:   # owed to the leasing company: pay it off early here
 			var warn := "#" + HudKit.WARN.to_html(false)
 			out += "\n[color=%s]%s[/color]" % [warn, _esc(tr("BANK_DEBT_LINE") % Economy.money(st.debt))]
@@ -303,7 +309,7 @@ func _refresh() -> void:
 	var job := "#" + HudKit.JOB.to_html(false)
 	var dim := "#" + HudKit.DIM.to_html(false)
 	var out := _tabs("hailr") + "\n[color=%s][font_size=15]%s[/font_size][/color]" % [job, _esc(tr("PHONE_TITLE")
-		+ ("  ·  " + tr("PHONE_DRIVER") % Career.shown_name(st.driver_name) if st else ""))]
+		+ ("  ·  " + tr("PHONE_DRIVER") % Career.shown_name(st.driver_name) + "  ★ %.2f" % st.rating() if st else ""))]
 	if stage != 0:   # on a ride: the ride itself, no offers until the drop-off
 		var fare: Dictionary = fares.get("fare")
 		if not fare.is_empty():
@@ -312,6 +318,8 @@ func _refresh() -> void:
 			out += "\n" + _esc(StopNames.display_name(fare.pickup_info) + "  →  " + StopNames.display_name(fare.dropoff_info))
 			out += "\n" + _esc(Economy.money(float(fare.price)))
 		out += "\n\n[color=%s]%s[/color]" % [dim, _esc(tr("PHONE_ON_RIDE_NOTE"))]
+		if stage == 1:
+			out += "\n[color=%s]%s[/color]" % [dim, _esc(tr("PHONE_CALL_OFF") % Economy.money(Economy.CALL_OFF_FEE))]
 		out += "\n\n[color=%s]%s[/color]" % [dim, _esc(tr("PHONE_HINT_RIDE"))]
 		_show_photo(fare if stage == 2 else {})
 		if out != _text.text:

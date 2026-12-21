@@ -1,0 +1,5 @@
+# Owner (2026-12-21), lines_1221 round 1: uk Exec hello "more grumpy and requesting", her пОверх had the wrong stress;
+# "few more takes probably with the same prompt" -> run with -Takes 4 (a/c = capital vowel, b/d = stress mark for her).
+# langs | ids | tags | langtag | swaps | swaps for take b | after
+uk | pax_exec_board_1_f | [grumpy] [demanding] [impatient] [businesslike] | | поверх>пОверх | поверх>по+верх |
+uk | pax_exec_board_1_m | [grumpy] [demanding] [impatient] [businesslike] | | | |

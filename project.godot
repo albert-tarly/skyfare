@@ -12,11 +12,14 @@ config_version=5
 
 config/name="Skyfare: Neon Dispatch"
 config/description="Flying-cab survival sim in a 600-floor smog megacity."
-config/version="0.7.1"
-run/main_scene="res://scenes/main.tscn"
+config/version="0.7.2"
+run/main_scene="res://scenes/boot.tscn"
 config/use_custom_user_dir=true
 config/custom_user_dir_name="Godot/app_userdata/Skyfare"
 config/features=PackedStringArray("4.7", "Forward Plus")
+config/icon="res://assets/ui/icon.png"
+boot_splash/bg_color=Color(0, 0, 0, 1)
+boot_splash/show_image=false
 
 [autoload]
 
@@ -26,6 +29,10 @@ Sfx="*res://scripts/sfx.gd"
 
 window/size/viewport_width=1600
 window/size/viewport_height=900
+
+[gui]
+
+theme/custom_font="res://assets/ui/fonts/ui_font.tres"
 
 [internationalization]
 
@@ -37,6 +44,14 @@ anti_aliasing/quality/msaa_3d=2
 
 [shader_globals]
 
+doorway_pos={
+"type": "vec3",
+"value": Vector3(0, -10000, 0)
+}
+doorway_out={
+"type": "vec3",
+"value": Vector3(0, 0, 1)
+}
 sonar_origin={
 "type": "vec3",
 "value": Vector3(0, -10000, 0)

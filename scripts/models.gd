@@ -247,7 +247,7 @@ static var _mats := {}
 
 
 static func _scene(path: String) -> PackedScene:
-	if not _scenes.has(path):
+	if not _scenes.has(path):   # (kept: a prop dropped after each use was read from the disk every time)
 		_scenes[path] = load(path)
 	return _scenes[path]
 

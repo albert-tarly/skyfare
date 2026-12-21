@@ -149,7 +149,8 @@ $SMOG_SOFT = (Cyr 0x441, 0x43C, 0x43E, 0x433) + ">" + (Cyr 0x441, 0x43C, 0x43E, 
 $HAND = @("uk/pax_couple_talk2_4_d_m", "uk/pax_streamer_talk1_4_d_m", "uk/pax_tourist_talk1_6_d_m", "ru/pax_exec_talk2_1_m",
     "uk/self_fuel_2_m", "uk/self_fuel_2_f", "uk/self_idle_5_m", "uk/self_idle_5_f",
     "uk/pax_partier_talk2_5_m", "uk/pax_partier_talk2_5_f", "ru/pax_partier_talk2_5_m", "ru/pax_partier_talk2_5_f",   # retching by hand (2026-12-11)
-    "uk/pax_exec_talk1_2_d_f")   # owner by hand 2026-12-12 (accent; tools/redo/exec_uk_f*.txt)
+    "uk/pax_exec_talk1_2_d_f",   # owner by hand 2026-12-12 (accent; tools/redo/exec_uk_f*.txt)
+    "uk/pax_android_board_3_b_d_f", "uk/pax_android_board_3_b_d_m", "uk/pax_tourist_board_1_b_d_m")   # by hand 2026-12-18 (tools/redo/board_redo3.txt)
 $OVER = @{
     "driver_rage_1_m"  = @{ uk = @{ langtag = "accent" } }
     "driver_rage_1_f"  = @{ uk = @{ langtag = "accent" } }
@@ -241,6 +242,9 @@ $PAX_ACT = @{
 }
 $PART_ACT = @{ ROUGH = "[startled] "; BAD = "[annoyed] "; GOOD = "" ; BOARD = ""; TALK1 = ""; TALK2 = "" }
 $DRIVER_REPLY = "[dry] [deadpan] [tired cab driver] "
+# Replies the driver mutters to themself, not to the rider (owner, 2026-12-18: "quietly to themselves")
+$DRIVER_ASIDE = "[muttering to self] [quietly] [dry] "
+$ASIDE_KEYS = @("PAX_ANDROID_BOARD_1_B_D", "PAX_ANDROID_BOARD_2_B_D", "PAX_ANDROID_BOARD_3_B_D", "PAX_WORKER_BOARD_3_B_D")
 $SELF_ACT = @{
     CROWN = "[ironic] [muttering to self] "; SUBURBS = "[wistful] [dreamy] "; BEACH = "[dreamy] [quiet] "
     STORM = "[nervous] "; SMOG_IN = "[bracing] [muttering to self] "; SMOG_DEEP = "[uneasy] [quiet] "
@@ -250,11 +254,21 @@ $SELF_ACT = @{
     WATER = "[shivering] [wry] "
     LOST_COPS = "[relieved] [out of breath] "; TIP_GOOD = "[delighted] "; TIP_NONE = "[sarcastic] "; MONEY = "[proud] [wry] "
 }
+# Lines that play another line's takes (Passengers.SHARED_TAKES in scripts/passengers.gd): no takes of their own.
+$SHARED = @{}
+$inShared = $false
+foreach ($l in (Get-Content -Path (Join-Path $root "scripts/passengers.gd"))) {
+    if ($l -match '^const SHARED_TAKES') { $inShared = $true; continue }
+    if (-not $inShared) { continue }
+    if ($l -match '^\}') { break }
+    foreach ($m in [regex]::Matches($l, '"(PAX_\w+)":')) { $SHARED[$m.Groups[1].Value] = 1 }
+}
 $CSV_KEYS = @{}
 foreach ($row in (Import-Csv -Path (Join-Path $root "i18n/strings.csv") -Encoding UTF8)) { $CSV_KEYS[$row.keys] = 1 }
 foreach ($row in (Import-Csv -Path (Join-Path $root "i18n/strings.csv") -Encoding UTF8)) {
     $k = $row.keys
     if ($k -match '^PAX_COUPLE_.*_(FF|MM)$') { continue }   # same-sex couple word changes: made with their base row
+    if ($SHARED.Contains($k)) { continue }   # plays another line's takes
     if ($k -match '^SELF_(.+)_\d+$') {
         foreach ($g in @(@("m", $DRIVER_M), @("f", $DRIVER_F))) {
             $lines["$($k.ToLower())_$($g[0])"] = @{ key = $k; voice = $g[1]; form = $g[0]; style = 0.4; model = "eleven_v3"
@@ -265,10 +279,10 @@ foreach ($row in (Import-Csv -Path (Join-Path $root "i18n/strings.csv") -Encodin
     if ($k -notmatch '^PAX_([A-Z]+)_([A-Z]+\d?)_') { continue }
     $type = $Matches[1]; $part = $Matches[2]; $act = $PAX_ACT[$type]
     $st = if ($act.Contains("stability")) { $act.stability } else { 0.5 }
-    if ($k -match '_D$') {
+    if ($k -match '_D(_HE)?$') {   # _HE = the reply when the rider's partner is a husband (Passengers.line)
         foreach ($g in @(@("m", $DRIVER_M), @("f", $DRIVER_F))) {
             $lines["$($k.ToLower())_$($g[0])"] = @{ key = $k; voice = $g[1]; form = $g[0]; style = 0.4; model = "eleven_v3"
-                stability = 0.5; tags = $DRIVER_REPLY }
+                stability = 0.5; tags = $(if ($ASIDE_KEYS -contains $k) { $DRIVER_ASIDE } else { $DRIVER_REPLY }) }
         }
     } elseif ($type -eq "COUPLE") {
         $her = $k -match '_P2$'
@@ -372,7 +386,7 @@ foreach ($id in $lines.Keys) {
         } else {
             $settings = @{ stability = 0.45; similarity_boost = 0.8; style = $spec.style; use_speaker_boost = $true }
         }
-        $lead = if ($Tags -ne "-") { $Tags } elseif ($o -and $o.tags) { $o.tags } else { $spec.tags }
+        $lead = if ($Tags -ne "-") { $(if ($Tags) { $Tags.TrimEnd() + " " } else { "" }) } elseif ($o -and $o.tags) { $o.tags } else { $spec.tags }
         $tail = if ($After -ne "-") { $After } elseif ($o -and $o.Contains("after")) { $o.after } else { $spec.after }
         $full = "$lead$spoken$tail".Replace("{ARGH}", $ARGH[$lang])
         if ($model -eq "eleven_v3") {

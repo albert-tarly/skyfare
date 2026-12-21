@@ -29,6 +29,10 @@ var garage_prompt: Dictionary = {}   # set by main on the garage pad: {key, text
 const M := 20.0                      # screen margin
 const TOP_W := 540.0                 # top centre column and job card width (= the mirror's)
 const CAREER_W := 440.0
+const GOAL_W := 200.0
+const DELTA_SHOWN := 2
+const DELTA_TIME := 3.0               # s a money move stays next to the balance
+const PENALTIES := ["BANK_FINES", "BANK_IMPOUND"]   # the only money out shown in red (owner, 2026-12-20)
 const FEED_TIME := 5.0
 const FEED_MAX := 3
 const FEED_Y := 0.34                 # notices end this far down the screen (above the car)
@@ -44,7 +48,10 @@ const MIRROR_INSET_BOTTOM := 205.0   # rear_view.gd INSET rect bottom + frame
 var _career: VBoxContainer
 var _day: Label
 var _money: Label
-var _delta: Label
+var _delta: HBoxContainer            # money moves: "-$12 Fuel", one label each
+var _goal_row: HBoxContainer
+var _goal_bar: HudKit.Meter
+var _goal_text: Label
 var _rating: Label
 var _toll: Label
 var _lease: Label
@@ -53,8 +60,7 @@ var _debt: Label
 var _fines: Label
 var _needs_card: Control
 var _meters := {}                    # "fatigue" / "hunger" / "rage" -> HudKit.NeedGauge
-var _money_seen := 0.0
-var _deltas: Array[Dictionary] = []  # {amount, time}
+var _deltas: Array[Dictionary] = []  # {amount, key, time, label}
 # D feed
 var _feed_box: VBoxContainer
 var _feed: Array[Dictionary] = []    # {label, time}
@@ -79,6 +85,9 @@ var _job_info: Label
 var _patience_row: HBoxContainer
 var _patience_label: Label
 var _patience: HudKit.Meter
+var _challenge_row: VBoxContainer
+var _challenge_label: Label
+var _challenge: HudKit.Meter
 # H, J, I
 var _tape: HudKit.Tape
 var _cluster: PanelContainer
@@ -116,12 +125,15 @@ func _ready() -> void:
 	add_child(_tape)
 	_build_cluster()
 	_prompts = HudKit.hbox(14, self)
-	_money_seen = state.money
+	state.moved.connect(_on_moved)
 	state.message.connect(_on_message)
 	state.game_over.connect(_on_game_over)
 
 
 # ---------------------------------------------------------------- building
+
+const NEEDS_GAP := 8.0   # px more between the lease / debt line and the needs card
+
 
 func _build_career() -> void:
 	_career = HudKit.vbox(4, self)
@@ -129,14 +141,25 @@ func _build_career() -> void:
 	var r1 := HudKit.hbox(16, _career)
 	_day = HudKit.label(20, HudKit.INFO, r1)
 	_money = HudKit.label(22, HudKit.INFO, r1)
-	_delta = HudKit.label(20, HudKit.GOOD, r1)
 	_rating = HudKit.label(20, HudKit.INFO, r1)
 	_toll = HudKit.label(17, HudKit.DANGER, r1)
+	# Money moves fly in right under the money: their own line, kept even when empty (nothing jumps), which is
+	# also the gap between the main line and the goal; the lease / debt line sits under the goal, then a gap
+	# before the needs card (owner, 2026-12-21).
+	_delta = HudKit.hbox(14, _career)
+	_delta.custom_minimum_size.y = 22.0
+	_goal_row = HudKit.hbox(10, _career)   # the way to the goal
+	_goal_bar = HudKit.Meter.new(GOAL_W, 6.0, 50)
+	_goal_row.add_child(_goal_bar)
+	_goal_text = HudKit.label(15, HudKit.INFO, _goal_row)   # (white: grey was hard to read, owner 2026-12-21)
 	var r2 := HudKit.hbox(16, _career)
-	_lease = HudKit.label(16, HudKit.DIM, r2)
+	_lease = HudKit.label(16, HudKit.INFO, r2)
 	_strikes = HudKit.label(16, HudKit.DANGER, r2)
 	_debt = HudKit.label(16, HudKit.WARN, r2)
 	_fines = HudKit.label(16, HudKit.DANGER, r2)
+	var gap := Control.new()
+	gap.custom_minimum_size.y = NEEDS_GAP
+	_career.add_child(gap)
 	# The driver's needs sit in the same dark card as the flight cluster, with the same bars.
 	var needs_card := HudKit.panel(HudKit.BG, Color(1, 1, 1, 0.12), 1, 12.0)
 	_needs_card = needs_card
@@ -188,6 +211,11 @@ func _build_job() -> void:
 	_patience_label = HudKit.label(15, HudKit.DIM, _patience_row)
 	_patience = HudKit.Meter.new(240.0)
 	_patience_row.add_child(_patience)
+	_challenge_row = HudKit.vbox(2, v)   # a passenger's open challenge (Shady tail, Streamer dare) until done
+	_challenge_label = HudKit.label(16, HudKit.WARN, _challenge_row)
+	_challenge = HudKit.Meter.new(TOP_W - 40.0)
+	_challenge_row.add_child(_challenge)
+	_challenge_row.visible = false
 
 
 func _build_cluster() -> void:
@@ -290,24 +318,23 @@ func _update_career(now: float) -> void:
 	_money.add_theme_color_override("font_color", HudKit.DANGER if state.money < 0.0 else HudKit.INFO)
 	_rating.text = tr("HUD_RATING") % state.rating()
 
-	# Money changes fly in next to the balance; the toll's and the pump's trickle doesn't.
-	var d := state.money - _money_seen
-	_money_seen = state.money
-	if absf(d) >= 1.0:
-		if not _deltas.is_empty() and now - float(_deltas[-1].time) < 0.5 and signf(d) == signf(float(_deltas[-1].amount)):
-			_deltas[-1].amount = float(_deltas[-1].amount) + d
-			_deltas[-1].time = now
-		else:
-			_deltas.append({"amount": d, "time": now})
-	_deltas = _deltas.filter(func(e: Dictionary) -> bool: return now - float(e.time) < 3.0)
-	var parts: Array[String] = []
-	for e in _deltas:
+	for e in _deltas.duplicate():
+		var left := DELTA_TIME - (now - float(e.time))
+		var l: Label = e.label
+		if left <= 0.0:
+			l.queue_free()
+			_deltas.erase(e)
+			continue
 		var a := float(e.amount)
-		parts.append(("+" if a > 0.0 else "−") + Economy.money(absf(a)))
-	_delta.text = "  ".join(parts)
-	if not _deltas.is_empty():
-		_delta.add_theme_color_override("font_color", HudKit.GOOD if float(_deltas[-1].amount) > 0.0 else HudKit.DANGER)
-		_delta.modulate.a = clampf((3.0 - (now - float(_deltas[-1].time))) / 0.6, 0.0, 1.0)
+		l.visible = absf(a) >= 1.0 and _deltas.find(e) >= _deltas.size() - DELTA_SHOWN
+		l.text = ("+" if a > 0.0 else "−") + Economy.money(absf(a)) + " " + tr(str(e.key))
+		l.modulate.a = clampf(left / 0.6, 0.0, 1.0)
+
+	# What counts towards the goal: the balance less the debt (GameState.earn).
+	_goal_row.visible = state.rule("goal")
+	var saved := state.money - state.debt
+	_goal_bar.set_value(clampf(saved / Economy.GOAL * 100.0, 0.0, 100.0), HudKit.GOOD)
+	_goal_text.text = tr("HUD_GOAL") % [Economy.money(saved), Economy.money(Economy.GOAL)]
 
 	var crown := needs != null and bool(needs.call("in_crown"))
 	_toll.visible = crown
@@ -318,7 +345,7 @@ func _update_career(now: float) -> void:
 	_lease.visible = due > 0.0
 	_lease.text = tr("HUD_LEASE") % [Economy.money(due), "%d:%02d" % [int(left_min / 60.0), int(left_min) % 60]]
 	var short := state.money < due
-	_lease.add_theme_color_override("font_color", (HudKit.DANGER if left_min < 120.0 else HudKit.WARN) if short else HudKit.DIM)
+	_lease.add_theme_color_override("font_color", (HudKit.DANGER if left_min < 120.0 else HudKit.WARN) if short else HudKit.INFO)
 	_lease.modulate.a = HudKit.pulse() if short and left_min < 120.0 else 1.0
 	_strikes.visible = state.strikes > 0
 	_strikes.text = tr("HUD_STRIKES_SHORT") % ("●".repeat(state.strikes) + "○".repeat(maxi(0, Economy.MAX_STRIKES - state.strikes)))
@@ -333,6 +360,22 @@ func _update_career(now: float) -> void:
 			(_meters[n] as HudKit.NeedGauge).set_state(float(needs.get(n)), needs.call("level_of", n))
 			(_meters[n] as HudKit.NeedGauge).visible = state.rule(n)
 		_needs_card.visible = state.rule("fatigue") or state.rule("hunger") or state.rule("rage")
+
+
+## Money moved: it flies in next to the balance with what it was for. Several quick ones of a kind (the pump)
+## add up; the Crown toll has its own line.
+func _on_moved(amount: float, what: String) -> void:
+	if what == "BANK_TOLL":
+		return
+	for e in _deltas:
+		if str(e.key) == what and _now - float(e.time) < 0.5:
+			e.amount = float(e.amount) + amount
+			e.time = _now
+			return
+	var color := HudKit.GOOD if amount > 0.0 else (HudKit.DANGER if what in PENALTIES else HudKit.INFO)
+	var l := HudKit.label(17, color, _delta)
+	l.visible = false
+	_deltas.append({"amount": amount, "key": what, "time": _now, "label": l})
 
 
 # ---------------------------------------------------------------- D feed, C banners
@@ -544,6 +587,7 @@ func _update_job() -> bool:
 			_job_info.text = tr("NAVI_PANEL_2") % [away, _floors_arrow(t, p)]
 		_job_info.add_theme_color_override("font_color", HudKit.INFO)
 		_patience_row.visible = false
+		_challenge_row.visible = false
 		return true
 	t = fares.call("target")
 	var stop: Dictionary = fares.call("target_info")
@@ -554,21 +598,32 @@ func _update_job() -> bool:
 	_job_addr.text = StopNames.format_address(stop.address) + ", " + tr("FLOOR") % World.floor_at(t.y)
 	if stage == 1:
 		var wait := float(fares.get("wait_left"))
-		_job_head.text = tr("JOB_PICKUP")
+		_job_head.text = tr("JOB_PICKUP") + _rider(fare)
 		_job_info.text = tr("RIDE_PICKUP_2") % [dist, _floors_arrow(t, p), int(wait)]
 		_job_info.add_theme_color_override("font_color", HudKit.WARN if wait < 20.0 else HudKit.INFO)
 		_patience_row.visible = false
 	else:
 		var pat := float(fares.get("patience"))
-		_job_head.text = tr("JOB_DROPOFF")
+		_job_head.text = tr("JOB_DROPOFF") + _rider(fare)
 		_job_info.text = tr("RIDE_DROPOFF_2") % [dist, _floors_arrow(t, p), Economy.money(fare.price)]
 		_job_info.add_theme_color_override("font_color", HudKit.INFO)
 		_patience_row.visible = true
 		_patience_label.text = tr("RIDE_PATIENCE")
-		var c := HudKit.JOB if pat > 50.0 else (HudKit.WARN if pat > 25.0 else HudKit.DANGER)
+		var c := HudKit.JOB if pat > float(Economy.STAR_FROM[3]) else (HudKit.WARN if pat > float(Economy.STAR_FROM[2]) else HudKit.DANGER)   # yellow: 4 stars or more
 		_patience.set_value(pat, c)
-		_patience.modulate.a = HudKit.pulse() if pat <= 25.0 else 1.0
+		_patience.modulate.a = HudKit.pulse() if pat <= float(Economy.STAR_FROM[2]) else 1.0
+	var ch: Dictionary = fares.call("challenge") if fares.has_method("challenge") else {}
+	_challenge_row.visible = not ch.is_empty()
+	if not ch.is_empty():
+		_challenge_label.text = str(ch.text)
+		_challenge.set_value(clampf(float(ch.share), 0.0, 1.0) * 100.0, HudKit.WARN)
 	return true
+
+
+## "  ·  Olena K.": the rider's name from the Hailr offer (the caller's, for a couple), after the job card's head.
+func _rider(fare: Dictionary) -> String:
+	var n := Passengers.name_text(fare.get("name", {})) if fare.has("name") else ""
+	return "  ·  " + n if n != "" else ""
 
 
 func _floors_arrow(t: Vector3, p: Vector3) -> String:

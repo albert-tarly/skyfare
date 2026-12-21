@@ -32,6 +32,8 @@ const ACCEL := 45.0
 const LANE := 9.0                    # street half-width the cruisers keep to
 const FLOOR_Y := World.SMOG_TOP + 15.0   # they never go into the smog ...
 const LOW_Y := 25.0                  # ... but past the smog bank they come down to over the suburb roofs
+const YARD_Y := 3.0                  # ... and right down to the ground beside a taxi hiding between the houses
+const YARD_NEAR := Vector2(16.0, 40.0)   # m sideways from the taxi: down at its height .. still over the roofs
 const SMOG_DIVE := 160.0             # chasers: how far down into the smog they follow you
 const SMOG_SPEED := 40.0             # m/s: their top speed in the smog (the taxi: 55, ~99 boosted)
 const SMOG_LOOK := 6.0               # m: how far ahead they see an obstacle in the smog
@@ -61,6 +63,7 @@ const STOP_KMH := 20.0
 const STOP_RANGE := 20.0                # the cruiser pulls up 12 m off the taxi
 const LOSE_TIME := [0.0, 0.0, 20.0, 30.0]
 const BUST_RANGE := 14.0
+const SCENE_GAP := 9.0               # m, how close the chasers come while a passenger gets in or out
 const BUST_TIME := [0.0, 0.0, 5.0, 4.0]
 const MANHUNT_AFTER := 60.0          # seconds of chase in their sight before more units come (heat 3)
 const GRACE := 60.0                  # after a stop or losing them: no new stop for this long
@@ -88,6 +91,7 @@ var _timer := 0.0                    # heat 1: seconds left to pull over
 var _unseen := 0.0                   # chase: seconds out of their sight
 var _chase_time := 0.0
 var _bust := 0.0
+var _caught := false                # the arrest timer ran out during a passenger's scene
 var _grace := 0.0
 var _damage_grace := 0.0
 var _sight_timer := 0.0
@@ -144,11 +148,17 @@ func _ready() -> void:
 	for a in args:
 		if a.begins_with("--police-scene="):
 			_test_scene = a.get_slice("=", 1)
+		if a.begins_with("--police-from="):   # (tests: start the list at this step, its time given after a comma)
+			_test_step = a.get_slice("=", 1).get_slice(",", 0).to_int()
+			_test_time = a.get_slice(",", 1).to_float()
 
 
 # ---------------------------------------------------------------- per frame
 
 func _physics_process(delta: float) -> void:
+	if heat >= 2 and not state.over and not _stopped and _ride_scene():
+		_chase_in_scene(delta)
+		return
 	if state.over or state.paused or _stopped:
 		return
 	if (home and home.get("inside")) or (needs and needs.get("at_home")):
@@ -181,6 +191,9 @@ func _physics_process(delta: float) -> void:
 		_run_test(delta)
 		if _stopped or state.paused:   # a test step opened a stop or a cut-in
 			return
+	if _caught and heat >= 2:   # the time ran out during a passenger's scene
+		_busted()
+		return
 	_grace -= delta
 	_damage_grace -= delta
 	_siren_lead -= delta
@@ -265,6 +278,13 @@ func stopped() -> bool:
 	return _stopped
 
 
+## The loudspeaker cuts off whoever is talking in the cab (owner, 2026-12-20).
+func _hush_cab() -> void:
+	var talk := fares.get("talk") as RideTalk if fares else null
+	if talk:
+		talk.cut()
+
+
 ## Adds an offence (and its fine, doubled in the Crown) and raises the heat to at least `level`.
 func _offend(reason: String, amount: float, level := 1) -> void:
 	var crown := car.global_position.y >= World.CROWN_BOTTOM
@@ -289,6 +309,7 @@ func _set_heat(h: int) -> void:
 			# the loudspeaker right after the whoop, if they still want you to stop by then
 			get_tree().create_timer(1.2, false).timeout.connect(func() -> void:
 				if heat == 1 and not _stopped:
+					_hush_cab()
 					Sfx.voice("cop_pull_over", 0.0, "Megaphone"))
 		2:
 			_unseen = 0.0
@@ -337,14 +358,59 @@ func _chase(delta: float, p: Vector3) -> void:
 		return
 	if heat == 2 and _chase_time >= MANHUNT_AFTER:
 		_set_heat(3)
+	_count_bust(delta, p)
+	if _bust >= float(BUST_TIME[heat]):
+		_busted()
+
+
+## The arrest timer: fills while a chaser is close (twice as fast under 40 km/h), else drains.
+func _count_bust(delta: float, p: Vector3) -> void:
 	var c := _nearest_chaser(p)
 	var close := not c.is_empty() and (c.node as Node3D).global_position.distance_to(p) < BUST_RANGE
 	if close and _head_start <= 0.0:
 		_bust += delta * (2.0 if _flat_kmh() < 40.0 else 1.0)
 	else:
 		_bust = maxf(0.0, _bust - delta * 0.7)
-	if _bust >= float(BUST_TIME[heat]):
-		_busted()
+
+
+## A passenger getting in or out, or their hello in the cab (Fares), is playing.
+func _ride_scene() -> bool:
+	return cutscenes != null and fares != null and bool(cutscenes.get("busy")) \
+		and (str(cutscenes.get("_kind")) == "stairs" or bool(fares.call("in_cab_scene")))
+
+
+## A chase during a passenger's scene (owner, 2026-12-18): the chasers close in and the arrest timer runs on.
+## The escape and manhunt clocks wait. Once it's full, the stairs play out, the cab close-up is dropped,
+## and the arrest follows (_physics_process).
+func _chase_in_scene(delta: float) -> void:
+	_head_start -= delta
+	_flash += delta
+	var p := car.global_position
+	_seer = _find_seer(p)
+	if not _seer.is_empty():
+		_last_seen = p
+	for c in _cruisers:
+		if str(c.mode) == "wreck":
+			_wreck_move(c, delta, p)
+		elif str(c.mode) == "chase":
+			var node := c.node as Node3D
+			var was := node.global_position
+			_chase_move(c, delta, p)
+			var d := node.global_position.distance_to(p)
+			if d < SCENE_GAP and d < was.distance_to(p):   # clear of the stairs and whoever is on them
+				node.global_position = was
+				c.vel = Vector3.ZERO
+	car.velocity = Vector3.ZERO
+	if not _caught:
+		_count_bust(delta, p)
+		_caught = _bust >= float(BUST_TIME[heat])
+	if _caught:
+		cutscenes.call("cut_to_end")
+	_lights()
+	_siren_follow()
+	var left := maxf(float(BUST_TIME[heat]) - _bust, 0.0) / 2.0   # (standing still: it fills twice as fast)
+	var text := "" if _bust <= 0.05 else "%s %.1f" % [tr("HUD_JAIL_IN" if heat >= 3 else "HUD_BUSTED_IN"), left]
+	cutscenes.call("set_alert", "★".repeat(heat) + "   " + text if text != "" else "")
 
 
 ## They lost you: the fine becomes a warrant. `scene`: show them giving up (a cut-in: in the smog or up here).
@@ -374,6 +440,7 @@ func _clear() -> void:
 	fine = 0.0
 	reasons.clear()
 	_bust = 0.0
+	_caught = false
 	_timer = 0.0
 	_unseen = 0.0
 	_chase_time = 0.0
@@ -474,6 +541,11 @@ func _on_crashed(_strength: float) -> void:
 ## it), down to the roofs past it (suburbs, beach; a chaser also in the smog bank past the last towers).
 func _floor_y(at: Vector3, deep := false) -> float:
 	if at.z > World.CITY_EDGE_Z + BANK_CLEAR or (deep and at.z > World.CITY_EDGE_Z - 10.0):
+		if deep:   # a chaser comes down between the houses once it's next to the taxi (owner, 2026-12-20:
+			# over the roofs at LOW_Y it never got within BUST_RANGE of a taxi in a yard)
+			var p := car.global_position
+			var low := clampf(p.y, YARD_Y, LOW_Y)
+			return lerpf(low, LOW_Y, smoothstep(YARD_NEAR.x, YARD_NEAR.y, Vector2(at.x - p.x, at.z - p.z).length()))
 		return LOW_Y   # chasers follow you down into the thin smog bank past the last towers
 	return World.SMOG_TOP - SMOG_DIVE if deep else FLOOR_Y
 
@@ -690,6 +762,8 @@ func _chase_move(c: Dictionary, delta: float, p: Vector3) -> void:
 		goal = _last_seen   # search where they saw you last
 	else:
 		goal = p + formation_slot(c)
+		if p.y < LOW_Y and _out_there(p) and not _clear_line(p, goal):   # a house is in the way: right above the taxi
+			goal = p + Vector3.UP * (6.0 + 5.0 * _chase_rank(c))
 		# Keep the slot inside the taxi's street, or the grid route sends it round the block.
 		var sx := World.street_centre(p.x)
 		var sz := World.street_centre(p.z)
@@ -735,16 +809,22 @@ func _chase_move(c: Dictionary, delta: float, p: Vector3) -> void:
 		node.rotation.y = lerp_angle(node.rotation.y, car.rotation.y, 1.0 - exp(-4.0 * delta))
 
 
-## Chasers that have you in sight fly in a box behind the taxi: the 1st and 2nd at the upper corners
-## close behind (inside BUST_RANGE: they're the ones that bust you), the 3rd and 4th at the lower
-## corners further back. Offset from the taxi, along its flight direction.
-func formation_slot(c: Dictionary) -> Vector3:
+## Which of the chasers this one is (0 = the first).
+func _chase_rank(c: Dictionary) -> int:
 	var k := 0
 	for o in _cruisers:
 		if o == c:
 			break
 		if str(o.mode) == "chase":
 			k += 1
+	return k
+
+
+## Chasers that have you in sight fly in a box behind the taxi: the 1st and 2nd at the upper corners
+## close behind (inside BUST_RANGE: they're the ones that bust you), the 3rd and 4th at the lower
+## corners further back. Offset from the taxi, along its flight direction.
+func formation_slot(c: Dictionary) -> Vector3:
+	var k := _chase_rank(c)
 	var head := Vector3(car.velocity.x, 0.0, car.velocity.z)
 	if head.length() < 5.0:
 		head = -car.global_transform.basis.z
@@ -1049,6 +1129,7 @@ func nap_found() -> bool:
 	_timer = PULL_OVER_TIME
 	_lights()
 	state.say(tr("MSG_NAP_POLICE"), "warn")
+	_hush_cab()
 	Sfx.voice("cop_nap_f" if Models.is_female(Career.look) else "cop_nap_m", 0.0, "Megaphone")   # "Sir! Hey, sir!..."
 	print("[police] caught napping, fine %s" % Economy.money(fine))
 	_open_stop()
@@ -1071,6 +1152,12 @@ const SCREEN_TURN := Vector3(-0.25, -0.45, 0.0)   # tipped up a little, turned t
 const CAB_FROM := 6.0                # smog cut-in: the cab shot starts ...
 const TAPS := [6.75, 7.05]           # ... the driver taps the monitor twice ...
 const SAY_AT := 7.45                 # ... then says his line
+## The front door's cut (TaxiDoors.build_outline): the whole side window leans in with the glass above the
+## belt line ("lean"), so all of it and its frame swing out with the door; thin trim strips stay on the body.
+const CRUISER_DOOR := {"z_front": -0.85, "z_back": 0.28, "y_bottom": -0.46, "y_top": 0.535, "x_min": 0.7,
+	"hinge_x": 1.1, "open_angle": 1.15, "slope": [-0.2, 0.535, -0.9, 0.16], "glass": true, "sliver": 0.04,
+	"lean": [0.15, 0.55]}
+const CRUISER_DOOR_DEPTH := 0.08       # the door's thickness (its inner panel stays clear of the cab lining)
 const SIGN_Y := -0.06                # height of the SKY / PATROL lettering on the doors
 const OFFICER_LEAN := 0.75            # rad: the officer's torso out of the door (left)
 const OFFICER_SCALE := 0.76          # seated in the low cruiser cab
@@ -1137,6 +1224,7 @@ func _scene_smog(lead: Dictionary, msg: String) -> void:
 			Sfx.play_at("k/tick_002", pos, 0.0, 0.6, "World", 60.0)
 		var in_cab := t >= CAB_FROM and t < 10.0
 		cab.visible = in_cab
+		get_tree().set_group("atmosphere", "cab_shot", in_cab)   # no smoke in the cab by the city's edge
 		(rig.get_child(0).get_node("Housing") as Node3D).visible = not in_cab   # it'd sit inside the cab
 		(lead.model as Node3D).visible = not in_cab
 		for bar: Node3D in lead.bars:
@@ -1159,6 +1247,7 @@ func _scene_smog(lead: Dictionary, msg: String) -> void:
 		cutscenes.call("set_fade", clampf((t - 13.2) / 0.8, 0.0, 1.0))
 	var done := func() -> void:
 		cutscenes.call("set_fade", 0.0)
+		get_tree().set_group("atmosphere", "cab_shot", false)
 		rig.queue_free()
 		cab.queue_free()
 		cam.queue_free()
@@ -1461,19 +1550,21 @@ func _cruiser_doors(c: Dictionary) -> Array[Node3D]:
 	if c.has("doors"):
 		return c.doors
 	var model := c.model as Node3D
-	var doors := TaxiDoors.build_outline(model, [model], {"z_front": -0.85, "z_back": 0.28, "y_bottom": -0.46,
-		"y_top": 0.535, "x_min": 0.7, "hinge_x": 1.1, "open_angle": 1.15, "slope": [-0.2, 0.535, -0.9, 0.16], "glass": true})
-	c.doors = doors
 	var trim := StandardMaterial3D.new()
 	trim.albedo_color = Color(0.08, 0.085, 0.1)
 	trim.roughness = 0.8
+	var accent := StandardMaterial3D.new()
+	accent.albedo_color = Color(0.3, 0.31, 0.33)
+	accent.metallic = 0.7
+	accent.roughness = 0.4
+	var cut := CRUISER_DOOR.duplicate()
+	cut["inner"] = [CRUISER_DOOR_DEPTH, trim]
+	var doors := TaxiDoors.build_outline(model, [model], cut)
+	c.doors = doors
 	for pivot in doors:
 		var side := float(pivot.get_meta("side", 1.0))
-		# The door's inside: a trim panel up to the window and an armrest (the cut skin is one-sided).
-		# The hinge sits outside the paint: keep the panel just inside the skin (else it hides "SKY").
-		var skin := 1.1 - _side_x(model, DOOR_CENTRE_Z, SIGN_Y)
-		_cab_box(pivot, Vector3(0.04, 0.6, 1.02), Vector3(-side * (skin + 0.07), -0.15, 0.57), trim)
-		_cab_box(pivot, Vector3(0.09, 0.05, 0.45), Vector3(-side * (skin + 0.13), 0.02, 0.6), trim)
+		# The door's inside: build_outline gave it a body (inner panel + edges); the fittings go on that.
+		TaxiDoors.furnish(model, pivot, cut, trim, accent)
 		var word := (c.signs as Dictionary).get(side) as Node3D
 		if word:
 			word.reparent(pivot, true)   # the front-door word swings open with its door
@@ -2127,6 +2218,9 @@ func _run_test(delta: float) -> void:
 ## a patrol finds (stop, paid).
 func _run_scene_test() -> void:
 	var lanes := Vector3(35.0, 1300.0, 35.0)
+	if _test_scene == "yard":
+		_run_yard_test()
+		return
 	if _test_step == 0 and _test_time > 0.5:
 		_park(lanes)
 		if _test_scene == "nap":
@@ -2137,6 +2231,8 @@ func _run_scene_test() -> void:
 	elif _test_step == 1 and _test_time > 4.0:
 		if _test_scene == "smog":
 			_park(Vector3(35.0, 700.0, 105.0))
+		elif _test_scene == "edge":   # the same cut-in in the cloud bank at the city's edge
+			_park(Vector3(35.0, 700.0, World.CITY_EDGE_Z + 60.0))
 		if heat > 0 and _test_scene in ["arrest", "jail"]:
 			_busted()
 		elif heat > 0:
@@ -2146,6 +2242,40 @@ func _run_scene_test() -> void:
 	elif _test_step == 2 and _test_time > 6.0:
 		_log("scene over")
 		_test_step = 3
+
+
+## `--police-scene=yard`: parked low beside a suburb house, off the street: the chasers must come down and bust it.
+func _run_yard_test() -> void:
+	if _test_step == 0 and _test_time > 0.5:
+		_park(Vector3(35.0, 40.0, World.SUBURB_Z + 400.0))   # (the houses stream in)
+		_test_step = 1
+	elif _test_step == 1 and _test_time > 5.0:
+		var from := car.global_position
+		var space := get_world_3d().direct_space_state
+		for i in 400:
+			var at := Vector3(from.x + _rng.randf_range(-100, 100), 2.0, from.z + _rng.randf_range(-100, 100))
+			if absf(at.x - World.street_centre(at.x)) < LANE + 3.0 or absf(at.z - World.street_centre(at.z)) < LANE + 3.0:
+				continue
+			var q := PhysicsShapeQueryParameters3D.new()
+			var ball := SphereShape3D.new()
+			ball.radius = 1.6
+			q.shape = ball
+			q.transform.origin = at
+			q.collision_mask = World.LAYER_WORLD
+			q.exclude = [car.get_rid()]
+			if space.intersect_shape(q, 1).is_empty() and not _clear_line(at, at + Vector3(0, 0, -20)):
+				_park(at)
+				break
+		_offend("POLICE_HIT", Economy.FINE_HIT_COP, 2)
+		_log("chase on, in a yard at %v" % car.global_position)
+		_test_step = 2
+	elif _test_step >= 2 and _test_step < 30 and _test_time > 5.0 + _test_step:
+		var c := _nearest_chaser(car.global_position)
+		if not c.is_empty():
+			var cp := (c.node as Node3D).global_position
+			_log("yard: nearest cruiser %.0f m away at %.0f m up, seen %s, bust %.1f s" % [
+				cp.distance_to(car.global_position), cp.y, not _seer.is_empty(), _bust])
+		_test_step += 1
 
 
 func _park(pos: Vector3) -> void:

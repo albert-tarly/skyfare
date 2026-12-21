@@ -1,0 +1,6 @@
+# Owner's second pass on the driver's boarding replies (2026-12-18):
+# uk android_3 f+m "neither # це мало мене _заспокоїти_?": the weight on заспокоїти. a = a beat before it, b = the beat + capitals.
+# uk tourist_1 b m "neither # sadder. Ну, приїхали...": spoken with a comma and a trailing ellipsis (subtitle unchanged).
+# langs | ids | tags | langtag | swaps | swaps for take b | after
+uk | pax_android_board_3_b_d_f,pax_android_board_3_b_d_m | [muttering to self] [quietly] [sarcastic] [stressing one word] | | мене заспокоїти?>мене... заспокоїти? | мене заспокоїти?>мене... ЗАСПОКОЇТИ? |
+uk | pax_tourist_board_1_b_d_m | [sighs] [sad] [resigned] [quietly] | | Ну приїхали.>Ну, приїхали... | | [exhales]

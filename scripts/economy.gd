@@ -18,9 +18,16 @@ const CROWN_MULTIPLIER := 2.2
 const SUBURB_MULTIPLIER := 1.3       # long trips out to the coast (they also pay by distance)
 const SUBURB_OFFER_SHARE := 0.125    # share of city offers that go out to the suburbs
 const TIP_MAX := 0.3                 # up to +30% for a very happy passenger
+const TIP_FROM := 61.0               # no tip at this patience or less (a ride of ~0.85 x the estimate)
+
+# Stars (owner, 2026-12-20): on time (the estimate) = 4, a third faster = 5, 3 only when late by well over half.
+const PATIENCE_SPAN := 2.2           # patience runs out after this many times the estimated ride time
+const STAR_FROM := [0.0, 5.0, 15.0, 30.0, 70.0]   # patience left for 1, 2, 3, 4, 5 stars
 
 const CRASH_PATIENCE := 15.0         # patience lost per hard crash (scaled by crash strength)
 const RATING_FIRE_BELOW := 3.5
+const RATING_WARN_BELOW := 3.8       # a warning after each ride from here down
+const RATING_WARN_RIDES := 5         # ... once there are this many rides
 const RATING_MIN_RIDES := 10         # no firing for rating before this many rides
 const RATING_WINDOW := 20            # rating = average of the last N rides
 
@@ -54,6 +61,7 @@ const CROWN_TOLL_PER_SECOND := 1.0   # Crown airspace toll (Sky-Tier Permit come
 const FATIGUE_FLYING := 0.16         # ~10 minutes of flying to exhaustion
 const FATIGUE_IDLE := 0.07
 const HUNGER_RATE := 0.12            # ~14 minutes from full to starving
+const HOME_NEEDS_PACE := 0.5         # in the driver's room hunger and fatigue grow at half speed (owner, 2026-12-20)
 const RAGE_DECAY := 0.35
 const RAGE_BREATHE := 9.0            # holding "breathe"
 const RAGE_NO_TIP := 10.0
@@ -104,6 +112,7 @@ const CROWN_DROPOFF_SHARE := 0.12
 const PAX_TALK_AFTER := 20.0         # seconds of flight before the passenger starts a conversation
 const TALK_QUIET := 10.0            # silence after any spoken line/exchange before a calm line (RideTalk.quiet)
 const PAX_ROUGH_GAP := 20.0          # at most one rough-ride reaction per this many seconds
+const PAX_ROUGH_PAUSE := 2.0         # silence after a crash before the reaction (owner, 2026-12-21: lines overlapped)
 const PAX_BYE_PAUSE := 0.9          # seconds of quiet between the last words of a conversation and the goodbye
 const PAX_COUPLE_MM := 0.1          # share of couples who are two men (owner: 10 %)
 const PAX_COUPLE_FF := 0.1          # ... two women (the rest: a man and a woman)
@@ -119,6 +128,7 @@ const PAX_VIP_PERFECT := 2.0         # Crown resident: tip x2 with no bumps, non
 const PAX_PARTIER_NO_PAY := 0.15     # Partier: chance of not paying / of paying triple
 const PAX_PARTIER_TRIPLE := 0.1
 const PAX_PARTIER_SICK := 0.35       # chance per rough moment that they throw up (cleaning fee)
+const CALL_OFF_FEE := 25.0             # dropping an accepted ride on the way to the pickup (key 0)
 const PAX_CLEANING_FEE := 150.0
 const PAX_PARTIER_REROUTE := 0.6     # share of partier rides that change the destination once
 const PAX_SHADY_PAY := 1.6           # Shady: big cash
@@ -135,6 +145,8 @@ const PAX_STREAMER_DARE_DIVE := 100.0   # metres down
 const PAX_WORKER_TIP := 0.2          # Night-shift worker: tips a fifth as often (as much)
 const PAX_WORKER_CALM := 8.0         # rage taken off after a ride with no bumps
 # Driver self-talk (self_talk.gd)
+const SELF_ZONE_WAIT := 5.0          # a zone line (an area, the smog) waits this long after entering it and after any
+                                     # line, cut-in or pause, so it doesn't run on from them (owner, 2026-12-21)
 const SELF_AREA_AGAIN := 600.0       # an area's lines wait this long before another visit counts
 const OFFER_REFRESH := 40.0          # seconds between new sets of ride offers
 const PICKUP_WAIT_EXTRA := 45.0      # seconds a passenger waits on top of the expected travel time

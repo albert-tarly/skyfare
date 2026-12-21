@@ -24,6 +24,7 @@ var fuel := Economy.FUEL_TANK
 var fatigue := 0.0
 var hunger := 0.0
 var rage := 0.0
+var _stomach_t := 0.0                # seconds to the next growl
 var strength := ""
 var flaw := ""
 var at_home := false                 # in the driver's room (home.gd does the actions there)
@@ -39,6 +40,9 @@ const BREATH_HALF := 1.0             # holding V: in for this long, out for this
 const BREATH_DB := -10.0             # owner: half as loud as the first try (-4)
 const RAGE_CHATTER := 70.0           # rage from which the driver rages out loud ...
 const CHATTER_GAP := Vector2(8.0, 15.0)   # ... every this many seconds after a line
+const STOMACH_FROM := 70.0           # hunger from which the stomach growls ...
+const STOMACH_GAP := Vector2(30.0, 50.0)   # ... every so many seconds
+const STOMACH_DB := 6.0              # a quiet recording (peaks at -12 dB)
 const RAGE_LINES := 10               # DRIVER_RAGE_1..10
 var _chatter_t := 2.0
 var _chatter_last := 0
@@ -88,8 +92,19 @@ func _physics_process(delta: float) -> void:
 	if float(car.get("damage")) >= 100.0:
 		_totalled()
 
-	# A banner when a need crosses into danger (again only after it has come back down); the HUD
-	# meter stays red while it lasts.
+	_warn_needs(delta)
+
+
+## Upstairs in the driver's room (home.gd): the clock runs, hunger and fatigue grow at half speed; nothing else does.
+func home_tick(delta: float) -> void:
+	_tick_body(delta, false, Economy.HOME_NEEDS_PACE)
+	_rules_off()
+	_warn_needs(delta)
+
+
+## A banner when a need crosses into danger (again only after it has come back down); the HUD
+## meter stays red while it lasts.
+func _warn_needs(delta: float) -> void:
 	_warn_timer -= delta
 	if _warn_timer <= 0.0:
 		_warn_timer = 1.0
@@ -155,7 +170,7 @@ func _altitude_factor(y: float) -> float:
 	return lerpf(1.0, Economy.FUEL_CROWN_FACTOR, smoothstep(World.CROWN_BOTTOM - 150.0, World.CROWN_BOTTOM, y))
 
 
-func _tick_body(delta: float, moving: bool) -> void:
+func _tick_body(delta: float, moving: bool, pace := 1.0) -> void:
 	var f_rate := Economy.FATIGUE_FLYING if moving else Economy.FATIGUE_IDLE
 	var h := state.hour()
 	if strength == "NIGHT_OWL" and (h >= 20.0 or h < 6.0):
@@ -163,11 +178,11 @@ func _tick_body(delta: float, moving: bool) -> void:
 	f_rate *= _trait_mult("INSOMNIAC", 1.3)
 	if hunger > 70.0:
 		f_rate *= 1.5
-	fatigue = minf(100.0, fatigue + f_rate * delta)
-	hunger = minf(100.0, hunger + Economy.HUNGER_RATE * _trait_mult("IRON_STOMACH", 0.6) * _trait_mult("BIG_APPETITE", 1.4) * delta)
+	fatigue = minf(100.0, fatigue + f_rate * pace * delta)
+	hunger = minf(100.0, hunger + Economy.HUNGER_RATE * _trait_mult("IRON_STOMACH", 0.6) * _trait_mult("BIG_APPETITE", 1.4) * pace * delta)
 	if hunger > 70.0:
 		add_rage(0.3 * delta)
-	if Input.is_action_pressed("breathe"):
+	if Input.is_action_pressed("breathe") and not at_home:
 		rage = maxf(0.0, rage - Economy.RAGE_BREATHE * delta)
 	else:
 		rage = maxf(0.0, rage - Economy.RAGE_DECAY * delta)
@@ -199,6 +214,7 @@ func _apply_effects(delta: float) -> void:
 		rage = 70.0
 		car.set("damage", minf(100.0, float(car.get("damage")) + 5.0))
 		state.say(tr("MSG_PUNCH"), "warn")
+		Sfx.play("own/driver_panel_hit", -3.0)
 	if at_home:
 		_blink = 0.0   # no micro-sleeps on the way through the room
 	_blink = maxf(0.0, _blink - delta)
@@ -208,6 +224,7 @@ func _apply_effects(delta: float) -> void:
 		car.set("thrust_scale", 0.3 if breathing else 1.0)
 	_breathe(delta, breathing and not at_home)
 	_rage_chatter(delta)
+	_stomach(delta)
 	# Screen: darker edges when tired, black during blinks, red tint when furious.
 	var dark := clampf((fatigue - 60.0) / 40.0, 0.0, 1.0) * 0.35
 	if _blink > 0.0:
@@ -258,6 +275,20 @@ func _rage_chatter(delta: float) -> void:
 	var take := Sfx.voice_stream(line)
 	Sfx.voice(line, -2.0)
 	_chatter_t = randf_range(CHATTER_GAP.x, CHATTER_GAP.y) + (take.get_length() if take else 0.0)
+
+
+## Hungry (the HUNGRY line's threshold): the stomach growls at once, then every STOMACH_GAP seconds.
+## Not over somebody talking, in a cut-in or at home.
+func _stomach(delta: float) -> void:
+	if hunger <= STOMACH_FROM:
+		_stomach_t = 0.0
+		return
+	if at_home or car.get("scripted") or (talk and talk.call("busy")):
+		return
+	_stomach_t -= delta
+	if _stomach_t <= 0.0:
+		_stomach_t = randf_range(STOMACH_GAP.x, STOMACH_GAP.y)
+		Sfx.play("own/driver_stomach", STOMACH_DB)
 
 
 ## The driver's look is a woman's (Models.PEOPLE file names start with F_).
@@ -384,7 +415,7 @@ func _offer(st: Dictionary) -> Dictionary:
 		Stations.Type.POD:
 			title = tr("SIGN_PODS")
 			if int(fares.get("stage")) != 0:
-				text = tr("MSG_NO_SLEEP_RIDE")
+				text = tr("MSG_NO_SLEEP_RIDE" if int(fares.get("stage")) == 2 else "DOCK_NO_SLEEP_CALL")
 				can = false
 			elif state.money < Economy.POD_PRICE:
 				text = tr("MSG_NO_MONEY")
@@ -461,7 +492,10 @@ func _eat(st: Dictionary) -> void:
 
 func _sleep() -> void:
 	if int(fares.get("stage")) != 0:
-		state.say(tr("MSG_NO_SLEEP_RIDE"))
+		if int(fares.get("stage")) == 2:
+			state.say(tr("MSG_NO_SLEEP_RIDE"))
+		else:   # only on the way to the pickup: nobody on board yet
+			state.say(tr("MSG_NO_SLEEP_CALL") % Economy.money(Economy.CALL_OFF_FEE))
 		return
 	var p := car.global_position
 	if car.call("is_at_garage") or _on_station(p, Stations.Type.POD):
@@ -523,7 +557,7 @@ func home_tv() -> void:
 
 
 ## The car is parked in the home garage while the driver is upstairs: fill it up (as far as the
-## money goes). The clock stands still at home, so the pump can't run on its own there.
+## money goes). The car is out of reach from upstairs, so the pump can't run on its own.
 func refuel_full() -> void:
 	var units := minf(Economy.FUEL_TANK - fuel, maxf(state.money, 0.0) / Economy.FUEL_PRICE)
 	if units < 0.5:

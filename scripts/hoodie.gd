@@ -65,7 +65,8 @@ static func wear(person: Node3D, color := Color(0, 0, 0, 0), hood_up := true) ->
 		mi.skin = top.skin
 		mi.layers = body.layers
 		body.name = "Casual_Body_Old"
-		body.queue_free()
+		sk.remove_child(body)
+		body.free()
 		sk.add_child(mi)
 		mi.skeleton = NodePath("..")
 		body = mi
@@ -104,7 +105,7 @@ static func _surface(mi: MeshInstance3D, mat_name: String) -> int:
 static func _long_hoodie(sk: Skeleton3D) -> Dictionary:
 	if not _long_top.is_empty():
 		return _long_top
-	var src: Node3D = (load(HOODIE_FILE) as PackedScene).instantiate()
+	var src: Node3D = Models._scene(HOODIE_FILE).instantiate()
 	var body := src.find_child("Casual_Body", true, false) as MeshInstance3D
 	var src_sk := body.get_parent() as Skeleton3D
 	var skin_in := body.skin

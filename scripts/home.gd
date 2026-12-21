@@ -4,7 +4,8 @@ extends Node3D
 ## panoramic window full of flowing smog (shaders/home_smog.gdshader).
 ##
 ## The game starts here, and flying up to the home garage (no passenger) plays a cut-in of the
-## car backing in, then fades into the room. In the room the clock stands still: A/D picks a thing
+## car backing in, then fades into the room. In the room the clock runs (hunger and fatigue at half
+## speed, no offers, no police); the cut-in scenes add their own time instead. A/D picks a thing
 ## (the camera turns to it), G (or Enter) uses it, each with a short cut-in scene:
 ## bed = sleep 8 h, teapot = tea, fridge = a snack, TV = calms the rage, door = back to the car
 ## (the leave-the-garage scene). At the door with a damaged car, W/S picks between going down as it
@@ -83,6 +84,10 @@ var _sub_token := 0
 var _scene_id := 0                      # delayed lines are dropped if their scene was skipped
 var _in_scene := false
 var _tv_voice: AudioStreamPlayer
+var _dawn := false                      # 06:00 struck upstairs: the lease line at the next quiet moment
+var _dawn_last := 0
+var left_quietly := false               # nothing was said at the door: the garage line may play (self_talk.gd)
+const QUIET_LEAVE := 0.34               # how often that is
 
 var _me: Node3D                         # the driver in the scenes (a Models.person)
 var _me_root: Node3D
@@ -122,6 +127,7 @@ func _ready() -> void:
 	add_child(_cam)
 	_build_ui()
 	_test = "--test-home" in OS.get_cmdline_user_args()
+	state.morning.connect(func() -> void: _dawn = inside)
 
 # ---------------------------------------------------------------- coming and going
 
@@ -162,13 +168,16 @@ func _first_enter_line() -> int:
 ## The door: the driver walks out, the screen goes black, then the car floats out of the garage.
 func _leave() -> void:
 	_ui.visible = false
-	_say("door")
+	# One line on the way to work: here at the door, or (said nothing here) out of the garage.
+	left_quietly = _sub_layer.visible or randf() < QUIET_LEAVE
+	if not left_quietly:
+		_say("door")
 	var from := Vector3(-6.7, 0.0, 10.9)
 	var to := Vector3(-4.95, 0.0, 9.75)
 	_show_me(from, _yaw_towards(to - from))
 	_play_anim("Walk")
 	Sfx.play("el/home_steps", -4.0)
-	get_tree().create_timer(0.25).timeout.connect(func() -> void: Sfx.play("el/home_door_open", -3.0))
+	get_tree().create_timer(0.25, false).timeout.connect(func() -> void: Sfx.play("el/home_door_open", -3.0))
 	cutscenes.call("play_custom", 2.2, _cam, func(t: float) -> void:
 		_cam_at(Vector3(-7.6, 1.6, 11.7), Vector3(-4.8, 1.05, 9.9))
 		_me_root.position = from.lerp(to, clampf(t / 1.6, 0.0, 1.0))
@@ -183,6 +192,7 @@ func _leave() -> void:
 func _out_of_room() -> void:
 	inside = false
 	visible = false
+	_dawn = false
 	_armed = false
 	atmosphere.set("indoor", false)
 	needs.set("at_home", false)
@@ -219,8 +229,15 @@ func _process(delta: float) -> void:
 	_ui.visible = not busy and not get_tree().paused
 	if busy:
 		return
-	# Upstairs: the world waits (no clock, no offers), the car sits in the garage.
+	# Upstairs: the city waits (no offers, no police), the car sits in the garage, but time goes by.
 	state.paused = true
+	state.advance_minutes(delta * state.time_scale * Economy.GAME_MINUTES_PER_SECOND)
+	if state.over:
+		return
+	needs.call("home_tick", delta)
+	if _dawn and not _sub_layer.visible:
+		_dawn = false
+		_say_dawn()
 	car.set("scripted", true)
 	for o: Node in overlays:
 		o.set("visible", false)
@@ -440,11 +457,21 @@ func _say(group: String, n := 0) -> void:
 	_subtitle(text, Color(1.0, 0.9, 0.72), _take_length(line, text))
 
 
+## The morning line, when 06:00 finds the driver at home (the same takes as out in the car).
+func _say_dawn() -> void:
+	_dawn_last = SelfTalk.dawn_line(state, _dawn_last)
+	var f := Models.is_female(Career.look)
+	var l := Passengers.line("SELF_DAWN_%d" % _dawn_last, f, f)
+	print("[home] says ", l.voice)
+	Sfx.voice(str(l.voice), -2.0)
+	_subtitle(str(l.text), Color(1.0, 0.9, 0.72), _take_length(str(l.voice), str(l.text)))
+
+
 ## A line `delay` seconds into the scene about to start (call it right before _scene); dropped if
 ## the scene was skipped by then.
 func _say_later(delay: float, group: String, n := 0) -> void:
 	var id := _scene_id + 1
-	get_tree().create_timer(delay).timeout.connect(func() -> void:
+	get_tree().create_timer(delay, false).timeout.connect(func() -> void:
 		if _in_scene and _scene_id == id:
 			_say(group, n))
 
@@ -455,7 +482,7 @@ func _subtitle(text: String, color: Color, length: float) -> void:
 	_sub.text = text
 	_sub.add_theme_color_override("font_color", color)
 	_sub_layer.visible = true
-	get_tree().create_timer(length + 0.5).timeout.connect(func() -> void:
+	get_tree().create_timer(length + 0.5, false).timeout.connect(func() -> void:
 		if _sub_token == token:
 			_sub_layer.visible = false)
 
