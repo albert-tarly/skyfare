@@ -21,7 +21,7 @@ const STRAP_AT := 0.085            # m each strap runs from the middle of the bo
 const STRAP_PTS := 14
 const HOOK := 5                    # the point of a strap that lies on the arm it hangs on
 const SLING_W := 0.022             # the camera's neck strap
-const SLING_LEN := 0.27            # m it hangs the camera below the collar
+const SLING_LEN := 0.21            # m it hangs the camera below the collar
 const COLLAR := 0.07
 static var _photo: ImageTexture
 static var _fits := {}             # body model -> _fit()

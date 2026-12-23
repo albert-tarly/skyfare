@@ -297,6 +297,7 @@ func _ready() -> void:
 	var car_audio: CarAudio = car.get("audio")
 	car_audio.needs = needs
 	car_audio.home = _home
+	car.set("home", _home)
 
 	for a in args:   # `-- --sound-demo=<case>`: a scripted scene for one sound case (see sound_demo.gd)
 		if a.begins_with("--sound-demo="):

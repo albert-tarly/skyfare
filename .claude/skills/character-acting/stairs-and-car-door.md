@@ -2,6 +2,27 @@
 
 Part of the `character-acting` skill. `scripts/cutscenes.gd`; the Partier's own scene is `scripts/tipsy_body.gd`.
 
+## Everybody's way in and out: SitMoves (sit_moves.gd, owner 2026-12-22)
+
+- **Nobody ever leans to the door** (owner, three rounds): they walk upright, or in their usual stoop, until the handle is within the hand's reach. The spot is
+  computed from their own arm (`TipsyBody._reach_spot`), the handle `REACH_OUT` to the side of the shoulder (straight ahead, a low handle folds the forearm
+  through the belly). When the handle was too low for that, the landing went down (`LAND_Y`), not the back. Check: `--door-lean`; the back stays under ~5 degrees.
+- The door starts moving only once the hand has closed on the handle.
+- **Getting out is its own scene, never boarding backwards** (owner: "flies out of the seat like a magician"): swing round on the seat's edge, legs over the sill
+  one at a time, a beat with both feet down, up with the hands off the thighs, walk clear of the door's swing, turn back, shut it, go.
+- **They sit down properly** (owner 2026-12-23: "only the very edge of their bum touches the edge of the seat"): hips at `sit_x` 0.52 (the cushion ends at x 0.63), the same getting out.
+- **Nothing through the car door** (owner 2026-12-23). Measure with `--door-poke`: a door is a thin shell, `--hand-check` can't see an arm that passes through it.
+  What helped: the door opens wider (`SitMoves.WIDE` 1.3; its window leans back over the opening), they step back out of its swing opening and shutting it
+  (`_back_off`, `CLEAR` 1.42 m from the hinge), a case is held back from the taxi's side meanwhile (`aside`), the hand on the outside of the edge is flat
+  (curled fingers went through the glass), the inner grip is under the window line and lets go before the door is shut.
+- **A hand takes the door at the person's own waist** (owner 2026-12-23: relaxed, proportionate to their height): `TipsyBody.waist` (their Abdomen bone, lower for the
+  Old-Timers) is the height of the "handle" and "edge" grips. An arm too short for its target only points at it, which lifts the hand to the chest: `_level_with` keeps the
+  height, and nobody reaches before the door has swung into reach (`half` 0.75 in SitMoves.sit_out).
+- **Someone sinks to the floor for no reason = a planted foot is somewhere else** (`TipsyBody._height` lowers the hips until both feet reach). The Partier did the splits at the
+  car door: a leftover clamp kept his feet on the stairs' top after the door scene moved to the landing (removed 2026-12-23). A pose that drops shows in `--door-poke` as "trunk shell".
+- Bags are thrown in from the landing, bending down inside, before sitting down (Worker, Tourist, Shady).
+- Numbers: `Cutscenes.board_fit` (tools/stairs_studio.gd moves them live). Look from the tail: `--cut-cam-tail`.
+
 ## Without poking through the taxi
 
 - Between the roof and the open door there's only a narrow gap. Each fix by eye moved the problem: upright = through the
@@ -10,11 +31,9 @@ Part of the `character-acting` skill. `scripts/cutscenes.gd`; the Partier's own 
   head's centre to each head vertex (posed), intersects it with the taxi's and the door's triangles, and prints the
   depth in cm per phase. Headless with `--fixed-fps 30` it takes ~40 s, so sweep the constants (16 runs, 4 at a time),
   then film the winner once. It covers only the vertices you give it: check hands, knees and props on film.
-- Levers (`_door_pose`, `_step_back`, `_diag`): `STEP_BACK_BY` (step to the rear while turning), `SILL_ELDER` /
-  `SILL_DEEPER` (where they sit on the edge), `ELDER_AHEAD` (how far they face forward; out and slightly back keeps the
-  head off the door), `ELDER_DUCK` (only while sliding in), `Car.SEAT_SHIFT` (final seat; + is towards the RIGHT side,
-  which is the near door when seated on the right, so "deeper" for that seat is negative).
-- Getting out is the same poses in reverse: check both directions and both bodies.
+- Levers: `board_fit` lean (the back bowed out under the roof), sit_x / sit_z (the seat's edge), gap_x / gap_z (standing in the opening), `Car.SEAT_SHIFT`
+  (final seat; + is towards the RIGHT side, which is the near door when seated on the right, so "deeper" for that seat is negative).
+- Check both directions and both bodies.
 
 ## Hand-overs between grips
 
@@ -62,7 +81,7 @@ Part of the `character-acting` skill. `scripts/cutscenes.gd`; the Partier's own 
 
 - **An arm that holds something while walking** (Tourist.Carry): keep its IK on all the time, the target in the Chest bone's space. Fading the
   IK in and out over the walk's own arm swing is what looks like a rag doll.
-- **The dot on the door panel** while they bend in is usually a knee (look at its colour), not the prop: sit deeper (`SILL_DEEPER`/`SILL_ELDER`). Getting
+- **The dot on the door panel** while they bend in is usually a knee (look at its colour), not the prop: sit deeper (`board_fit` sit_x). Getting
   out facing the car's nose while ducking puts a tall man's head through the roof edge: face out (`_diag()`), duck with `_tipsy_duck`, turn to
   `_alight_facing()` while shutting the door.
 - **A bag never glides from the shoulder to the seat** (owner). `PackMoves` (pack_moves.gd, on TipsyBody's engine with `unsteady` 0.12) = strap
@@ -93,3 +112,13 @@ Part of the `character-acting` skill. `scripts/cutscenes.gd`; the Partier's own 
   rail throughout; the head and the prop turn to the side the usual camera is on, or nobody sees it.
 - **Thin slivers on a cut door** (#35): the door cut can leave a 1-2 cm strip of trim on the door's front or back edge; when the door opens it hangs off it like a whisker. `TaxiDoors.build_outline` option `sliver` (metres; the cruiser uses 0.04) keeps such strips on the body. Look for it on the free (back) edge first: doors hinge at the front.
 - **A window that leans in (the cruiser)**: a straight inner cut (`x_min`) cuts the glass where it leans in past that x, so the top of the window stayed in the frame when the door opened. `build_outline` option `lean` = [y, x_top] tilts the inner cut above height y; `inner` = [depth, material] gives the door a body (inner panel + walls on the cut edges) and `TaxiDoors.furnish` adds sill, armrest, handle, pocket and speaker, each placed by a ray against the skin at its own height (car sides narrow towards the window: on one flat plane the sill and handle poked through the paint). Check the door shut from outside too.
+- **The car door's spot is not the stairs' top** (`_stand` vs `_top`, ~0.6 m apart since the wide landing). Whoever rides down must first walk over to `_top`: the Tourist and the Shady rode from `_stand` and went down outside the rail (`LoadMoves.leave` = the way over, set in `_pack_times`).
+- **A carried bag needs its place set on every frame before its own moves start**: `_bench_move` returned early when getting in, and the Shady came out of the building empty-handed (the bag only appeared at the car door). Film from the building door, not from the car.
+- **A bag held by a score of keys can drift out of the hand**: its handles were 0.79 m from a shoulder whose arm and hand reach 0.58. `BagMoves._lifted` raises it into reach (`inF` / `inN` = which hand holds it); pulling it in sideways would put it in the leg.
+- **Hand on the rail, both ways, for everyone with a free hand** (owner 2026-12-23). Not: the Exec (case + cup), the Android (arms at the sides), the couple's woman (bag strap). The Streamer gestures only while walking; the Tourist takes the rail coming down once the first strap is on. Riding down, 0.2 m ahead is also lower and 14 cm out of reach: `_rail_reach` slides the grip back along the rail until the arm gets there. The usual camera hides such a gap: measure the knuckles to the rail (about 5 cm = held).
+- **One long stride back from the door makes them dip** (the hips drop until both feet reach): several short steps instead.
+- **"Leans metres into the void and glides back"** (owner 2026-12-23; Shady, Tourist, Partier): two causes. (a) A score of moves must START where the
+  person really is: the bag carriers' began at the door spot, 0.56 m from the stairs' end, and jumped there in one frame (`LoadMoves.come_from` / `come_th`).
+  (b) A held spot out of reach pulls the body after the hand: `TipsyBody.DRAG` caps it; put the feet nearer, let go before sitting.
+  Check: `--body-glide` (30 fps headless) then `python tools/body_glide.py <logs>`.
+- **The taxi hovers 10 cm lower at the stairs for the Old-Timers** (`Cutscenes.ELDER_LOW`, owner's idea): `_land_y()` instead of `fit.top_y` everywhere.

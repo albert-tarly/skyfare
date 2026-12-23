@@ -42,6 +42,8 @@ var mirror_y := 0.95                 # rear-view camera height inside the cab
 var plate := ""                      # rear number plate text (Plates); a new car gets a new one
 var scripted := false                # a cut-in scene moves the car: no physics, no input
 var driver: Node3D                   # the driver, seen only in the mirror (placed by rear_view.gd)
+var driver_out: Node3D               # the same driver at the wheel facing forward, seen from outside (not in the mirror)
+var home: Node                       # the driver's room (set by main): driver_out is hidden while they are upstairs
 var fx: CarFx                        # sparks, stains, cracks, blood
 ## How the people inside lean (radians; see _update_sway).
 var lean := Vector2.ZERO
@@ -85,13 +87,19 @@ const LEAN_UPRIGHT := 0.8            # share of the body's bank/pitch they lean 
 const LEAN_MAX := 0.32
 const PASSENGER_RECLINE := 0.4       # leaning back against the backrest
 const DRIVER_RECLINE := 0.25
+## The outside driver's feet origin on the Skyfare taxi's front-left seat (measured: cushion x -0.68..-0.16, top
+## y -0.09, backrest's foot at z 0.08; the same hips-to-backrest spacing as PASSENGER_SEAT on the bench).
+const DRIVER_SEAT := Vector3(-0.42, -0.76 - TaxiInterior.BENCH_DROP, 0.0)   # (front seats lowered with the bench: tools/logo_taxi3d.gd SEAT_DROP)
+## Knees of everyone seated in the taxi (Models.pose meta "knees"): thighs up, shins forward, rad. The seats sit
+## 10 cm lower since 2026-12-22 (heads under the roof), the feet stay on the cab floor (owner).
+const SEAT_KNEES := Vector2(0.45, 0.45)
 const PASSENGER_SCALE := 0.72                         # people are small next to the cab; 0.72 sits right on the bench
 ## Feet origin of the seated passenger: hips on the cushion (TaxiInterior bench), far enough forward
 ## that the head stays under the roof (behind z ~0.9 it slopes down into the rear window).
-const PASSENGER_SEAT := Vector3(0.37, -0.75, 0.92)
+const PASSENGER_SEAT := Vector3(0.37, -0.75 - TaxiInterior.BENCH_DROP, 0.92 + TaxiInterior.BENCH_BACK)
 ## Per passenger type, how far along the bench (towards the right door, +x) they sit instead (owner:
 ## the Exec in the middle left the briefcase jammed against the middle armrest).
-const SEAT_SHIFT := {"EXEC": 0.12, "SHADY": 0.15, "ELDER": -0.1, "TOURIST": 0.1}   # (the Elder: 10 cm in from
+const SEAT_SHIFT := {"EXEC": 0.12, "SHADY": 0.15, "ELDER": -0.1, "TOURIST": 0.03}   # (the Elder: 10 cm in from
 										# the door, the stooped head went through its window)
 const ELDER_FORWARD := 0.05   # m nearer the edge: with their short legs (ElderBody.LEGS) the knees stay over it
 static func seat_for(pax_type: String) -> Vector3:
@@ -376,17 +384,76 @@ func _update_sway(delta: float) -> void:
 				Models.pose(p, 1.0, 0.0, 0.3, "Idle_Neutral", PASSENGER_RECLINE, sway)
 	if driver:
 		# He holds the wheel and braces; his head is right at the mirror, so a little goes a long way.
-		Models.pose(driver, 1.0, 0.0, 0.3, "Idle_Neutral", DRIVER_RECLINE, lean * 0.15, breath,
-			Jolt.compose(_driver_acting.extra(delta, passenger() != null), jolt.turns(0.7)))
+		var acting := Jolt.compose(_driver_acting.extra(delta, passenger() != null), jolt.turns(0.7))
+		Models.pose(driver, 1.0, 0.0, 0.3, "Idle_Neutral", DRIVER_RECLINE, lean * 0.15, breath, acting)
+		if driver_out:
+			driver_out.visible = not (home != null and bool(home.get("inside")))
+			if driver_out.visible:
+				Models.pose(driver_out, 1.0, 0.0, 0.3, "Idle_Neutral", DRIVER_RECLINE, lean * 0.15, breath, acting)
+
+
+## The Skyfare taxi (tools/logo_taxi3d.gd "game", the logo's car) instead of the Quaternius one. Its cab is
+## lined up with the old one's (door sill, floor, roof over the bench), so the passengers' seats, the
+## stairs and every hand spot on the door still fit: the model sits TAXI_AT from the body's origin.
+const SKYFARE_TAXI := true
+const TAXI_GLB := "res://assets/models/cars/skyfare_taxi.glb"
+const TAXI_AT := Vector3(0.0, -0.88, -0.30)
+## Its collider: nose -3.01, tail 2.15, pods' feet -0.96, roof 0.70 (the sign above it is left out).
+const TAXI_BOX := Vector3(2.2, 1.66, 5.16)
+const TAXI_BOX_AT := Vector3(0.0, -0.13, -0.43)
+## Its rear doors (TaxiDoors.build_outline, car body space): the owner's marks (2026-12-22, tools/door_marker.gd)
+## traced onto the model: from the B-pillar (z 0.07) to the window frame at z 1.18, sill to the crease where the
+## side turns into the roof (`top_line`, measured on the model, 3 mm under it). The door's part of the side window
+## goes with it and leans in with it; the door's body is 5 cm deep.
+const TAXI_DOOR := {"z_front": 0.07, "z_back": 1.18, "y_bottom": -0.426, "y_top": 0.66, "x_min": 0.62,
+	"hinge_x": 0.9, "open_angle": 1.15, "top_line": [[0.0, 0.653], [0.2, 0.649], [0.4, 0.615], [0.6, 0.577],
+	[0.8, 0.533], [1.0, 0.459], [1.2, 0.389]], "glass": true, "sliver": 0.0,
+	"lean": [0.08, 0.55], "fittings": ["sill", "armrest", "handle"]}
+## Model parts that stay on the body when the doors are cut (by name: the GLB names its meshes by part).
+const TAXI_FIXED := ["lamp", "glass_dark", "screen", "roof", "pod", "drum", "arch", "underside", "floor",
+	"seat", "trim", "taxi_letters"]
 
 
 func _build_collider() -> void:
 	var shape := BoxShape3D.new()
-	shape.size = Vector3(2.4, 1.4, 4.8)
+	shape.size = TAXI_BOX if SKYFARE_TAXI and USE_MODELS else Vector3(2.4, 1.4, 4.8)
 	var col := CollisionShape3D.new()
 	col.shape = shape
-	col.position.y = 0.2
+	col.position = TAXI_BOX_AT if SKYFARE_TAXI and USE_MODELS else Vector3(0, 0.2, 0)
 	add_child(col)
+
+
+## The Skyfare taxi under `_body`, named "Model": everything on render layer 2 (hidden from the mirror,
+## which sits inside) except the dark inner lining and the floor, which the mirror shows as the back cab.
+func _skyfare_taxi() -> Node3D:
+	var holder := Node3D.new()
+	holder.name = "Model"
+	var model: Node3D = Models._scene(TAXI_GLB).instantiate()
+	model.rotation.y = PI          # built with the nose to +z
+	model.position = TAXI_AT
+	holder.add_child(model)
+	for mi: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
+		var nm := str(mi.name)
+		mi.layers = 1 if nm.begins_with("lining") or nm.begins_with("floor") else 2
+		if nm.begins_with("glass") and not nm.begins_with("glass_dark"):
+			for s in mi.mesh.get_surface_count():
+				var m := mi.mesh.surface_get_material(s)
+				if m:
+					m.resource_name = "Windows"   # TaxiDoors: the side window goes with the door
+	return holder
+
+
+## The meshes TaxiDoors cuts the rear doors out of.
+func _door_roots(model: Node3D) -> Array:
+	var out := []
+	for mi: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
+		var keep := true
+		for f: String in TAXI_FIXED:
+			if str(mi.name).begins_with(f):
+				keep = false
+		if keep:
+			out.append(mi)
+	return out
 
 
 func _build_visual() -> void:
@@ -413,11 +480,14 @@ func _build_visual() -> void:
 
 	if USE_MODELS:
 		# Quaternius taxi (CC0) without wheels, on hover pads, the same size as the collider.
-		var model := Models.car("taxi", Vector3(2.4, 1.4, 4.8), Models.paint(Color(1.0, 0.76, 0.1)))
-		model.position.y = 0.2
-		_body.add_child(model)
-		for mi in model.find_children("*", "MeshInstance3D", true, false):
-			(mi as MeshInstance3D).layers = 2   # hidden from the rear-view mirror (it sits inside)
+		if SKYFARE_TAXI:
+			_body.add_child(_skyfare_taxi())
+		else:
+			var model := Models.car("taxi", Vector3(2.4, 1.4, 4.8), Models.paint(Color(1.0, 0.76, 0.1)))
+			model.position.y = 0.2
+			_body.add_child(model)
+			for mi in model.find_children("*", "MeshInstance3D", true, false):
+				(mi as MeshInstance3D).layers = 2   # hidden from the rear-view mirror (it sits inside)
 		mirror_y = 0.4  # the model's roof (0.66) is lower than the old glass box
 	else:
 		_add_part(Vector3(2.4, 0.8, 4.8), Vector3(0, 0, 0), yellow)          # hull
@@ -453,8 +523,21 @@ func _build_passenger() -> void:
 		(m as BaseMaterial3D).shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED   # readable in the dark cab
 	if USE_MODELS:
 		# Back cabin for the mirror (taxi_interior.gd); the person model is made in set_passenger.
-		TaxiInterior.build(_body, _body.get_node("Model"))
-		doors = TaxiDoors.build(_body, [_body.get_node("Model"), _body.get_node("CabShell"), _body.get_node("CabGlass")])
+		if SKYFARE_TAXI:
+			TaxiInterior.build(_body, _body.get_node("Model"), true)
+			var cut := TAXI_DOOR.duplicate()
+			var trim := StandardMaterial3D.new()
+			trim.albedo_color = Color(0.05, 0.05, 0.055)
+			trim.roughness = 0.6
+			cut["inner"] = [0.05, trim]
+			var roots := _door_roots(_body.get_node("Model"))
+			roots.append(_body.get_node("CabGlass"))
+			doors = TaxiDoors.build_outline(_body, roots, cut)
+			for pivot in doors:
+				TaxiDoors.furnish(_body, pivot, cut, trim, trim)
+		else:
+			TaxiInterior.build(_body, _body.get_node("Model"))
+			doors = TaxiDoors.build(_body, [_body.get_node("Model"), _body.get_node("CabShell"), _body.get_node("CabGlass")])
 		set_passenger(false)
 		return
 	_add_part(Vector3(1.8, 0.25, 0.6), Vector3(0, 0.45, 1.15), seat)       # seat cushion
@@ -481,6 +564,7 @@ func set_passenger(on: bool, shirt := Color.WHITE, skin := Color(0.85, 0.65, 0.5
 			# Same character as the one who waited at the pickup (picked from the fare's shirt colour).
 			var p := Models.person(Models.pick_for(shirt), "Idle")
 			p.scale = Vector3.ONE * PASSENGER_SCALE * Models.size_of(p)
+			p.set_meta("knees", SEAT_KNEES)
 			p.position = seat_for(passenger_type)   # seated: hips on the cushion, feet on the floor, facing forward
 			for mi in p.find_children("*", "MeshInstance3D", true, false):
 				(mi as MeshInstance3D).layers = 1 | CarFx.LAYER_PASSENGER   # blood decals hit only them
@@ -494,6 +578,7 @@ func set_passenger(on: bool, shirt := Color.WHITE, skin := Color(0.85, 0.65, 0.5
 			if passenger2_look >= 0:   # the couple: the other one behind the driver
 				var q := Models.person(passenger2_look, "Idle")
 				q.scale = Vector3.ONE * PASSENGER_SCALE * Models.size_of(q)
+				q.set_meta("knees", SEAT_KNEES)
 				q.position = PASSENGER_SEAT * Vector3(-1, 1, 1)
 				for mi in q.find_children("*", "MeshInstance3D", true, false):
 					(mi as MeshInstance3D).layers = 1 | CarFx.LAYER_PASSENGER
@@ -510,7 +595,7 @@ func set_passenger(on: bool, shirt := Color.WHITE, skin := Color(0.85, 0.65, 0.5
 
 ## A prop on the free half of the back bench, beside the passenger on the right (PaxActing.BENCH:
 ## the Worker's toolbox); "" takes it away. Real size, shrunk like the people (PASSENGER_SCALE).
-const BENCH_SPOT := Vector3(-0.27, 0.935, -0.02)  # on the cushion (SEAT_SIDE) near its front, close to the leg (owner 2026-12-13); person space of the seated passenger
+const BENCH_SPOT := Vector3(-0.27, 0.935, -0.1)  # on the cushion (SEAT_SIDE) near its front, close to the leg (owner 2026-12-13); person space of the seated passenger
 ## The middle of the Exec's briefcase lying on the cushion (same space as BENCH_SPOT).
 const CASE_SPOT := Vector3(-0.36, 0.935, 0.0)   # (-0.42 had the arm straight and the shoulder up)
 ## The middle of the bottom of the Shady's sports bag standing on the cushion, long side front to back.
@@ -578,14 +663,28 @@ func _build_driver() -> void:
 	driver.set_meta("head_standing", driver.get_meta("head"))
 	Models.pose(driver, 1.0, 0.0, 0.3, "Idle_Neutral", DRIVER_RECLINE)
 	driver.set_meta("head_seated", driver.get_meta("head"))
+	if SKYFARE_TAXI:   # its glass shows the cab: the same driver at the wheel, facing forward, for every camera but the mirror
+		driver_out = Models.person(Career.look, "Idle")
+		driver_out.name = "DriverOut"
+		driver_out.scale = Vector3.ONE * PASSENGER_SCALE * Models.size_of(driver_out)
+		driver_out.position = DRIVER_SEAT
+		driver_out.set_meta("knees", SEAT_KNEES)
+		for mi in driver_out.find_children("*", "MeshInstance3D", true, false):
+			(mi as MeshInstance3D).layers = CarFx.LAYER_DRIVER_OUT
+		_body.add_child(driver_out)
+		Models.pose(driver_out, 1.0, 0.0, 0.3, "Idle_Neutral", DRIVER_RECLINE)
 
 
 ## Number plates under the boot and on the front bumper (render layer 2: hidden from the mirror,
 ## which sits inside). Both show the same number.
 func _build_plate() -> void:
 	_plate_labels.clear()
-	_plate_at("Plate", Vector3(0, -0.02, 2.43), 0.0)
-	_plate_at("PlateFront", Vector3(0, FRONT_PLATE_Y, FRONT_PLATE_Z), PI)
+	if SKYFARE_TAXI and USE_MODELS:   # on the rounded tail and the nose's lower face (measured)
+		_plate_at("Plate", Vector3(0, -0.36, 2.165), 0.0)
+		_plate_at("PlateFront", Vector3(0, -0.38, -3.025), PI)
+	else:
+		_plate_at("Plate", Vector3(0, -0.02, 2.43), 0.0)
+		_plate_at("PlateFront", Vector3(0, FRONT_PLATE_Y, FRONT_PLATE_Z), PI)
 
 
 const FRONT_PLATE_Y := -0.16

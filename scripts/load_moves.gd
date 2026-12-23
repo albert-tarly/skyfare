@@ -12,6 +12,11 @@ const LAND := 0.32           # m, how much longer the landing at the top of the 
 							 # (owner 2026-12-17: not down a tread and up again). The moves' origin is its inner end.
 const BACK_A := -0.3         # ... its outer end, where they come up, take their time with the bag, and go down from
 const BACK_B := 0.13
+const APPROACH := 1.15        # s: off the stairs and up to the car door first, on their feet (owner 2026-12-22: they stood where the stairs
+							 # end and tipped the whole body over to the handle). The rest of the score runs from there.
+var come_from := Vector2(-LAND, 0.0)   # where the stairs let them off, from the moves' origin (a, b; Cutscenes) ...
+var come_th := 0.0           # ... and the way they face there, degrees
+var door_at := Vector2(0.18, -0.05)   # ... where they open it from: the handle within their own arm's reach (Cutscenes, _reach_spot), upright
 
 var pack: Node3D
 var n := 1.0
@@ -19,7 +24,8 @@ var fly_time := 0.5          # s from the hands to the seat
 var settle := 0.35           # s rocking back
 var board_time := 4.7        # s from the hand on the car door's handle to sitting down
 var throw_at := 3.2          # ... the bag leaves the hands
-var close_time := 2.0        # getting out: the door shut, turned to the stairs
+var close_time := 2.25       # getting out: the door shut, over to the stairs' top and turned down them
+var leave := Vector2(-LAND, 0.0)   # ... where that top is from the spot at the car door (a, b along the stairs: Cutscenes)
 var _gone := false           # ... out of the hands
 var top := Vector3.ZERO      # the loop or handle it is dragged by (the bag's space)
 var _time := 0.0
@@ -47,6 +53,33 @@ func pack_xf() -> Transform3D:
 
 func stow(_o: float, _out_th: float) -> void:
 	pass
+
+
+## From the stairs' end to the car door (`o` = s they start), facing it 3/4, the hand going out to the handle.
+## Returns when the hand goes to the handle: what follows in stow() is counted from there.
+func approach(o: float) -> float:
+	# (from where the stairs really end: they started half a metre along the car from there, a jump in one frame. owner 2026-12-23)
+	key(o - 1.0, {"on": 0.0})
+	key(o, {"a": come_from.x, "b": come_from.y, "th": come_th, "f": 0.0, "s": 0.0, "sag": 0.0, "hx": 0.0, "hy": 0.0})
+	grab("N", o - 1.0, "rail", 1.0, 0.1)
+	grab("N", o + 0.1, "rail", 0.0, 0.35)
+	var d := o + APPROACH
+	var way := func(k: float, side: float) -> Dictionary:
+		return {"a": lerpf(come_from.x, door_at.x, k), "b": lerpf(come_from.y, door_at.y, k) + side, "dy": 0.0, "th": lerpf(come_th, 30.0, k)}
+	step(o + 0.38, "N", 0.32, way.call(0.4, 0.08))
+	step(o + 0.74, "F", 0.32, way.call(0.8, -0.08))
+	step(o + 1.06, "N", 0.28, way.call(1.0, 0.08))
+	step(o + 1.32, "F", 0.24, way.call(1.0, -0.08))
+	key(d, {"a": door_at.x, "b": door_at.y, "th": 30.0, "f": 0.0})
+	grab("N", d - 0.1, "handle", 1.0, 0.4)
+	key(d + 0.42, {"a": door_at.x, "b": door_at.y, "th": 30.0})   # (off in good time: they shot back from the door)
+	key(d + 0.6, {"door": 0.0, "f": 0.0, "hx": 0.0})
+	# (back in short steps: half a metre in one stride made them dip)
+	step(d + 0.52, "F", 0.24, {"a": lerpf(door_at.x, BACK_A, 0.45), "b": door_at.y - 0.08, "dy": 0.0, "th": 25.0})
+	key(d + 0.88, {"door": 0.16})   # (slowly at first: they step back from it)
+	key(d + 1.35, {"door": WIDE_OPEN})
+	key(d + 0.8, {"a": lerpf(door_at.x, BACK_A, 0.55)})   # (away from it as it comes)
+	return d
 
 
 func fetch(_c: float, _ride: float, _off: float, _facing: float) -> void:

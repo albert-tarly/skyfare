@@ -484,6 +484,9 @@ static func _stretched_mesh(mesh: ArrayMesh, skin: Skin, sk: Skeleton3D) -> Arra
 	out.blend_shape_mode = mesh.blend_shape_mode
 	for si in mesh.get_surface_count():
 		var arrays := mesh.surface_get_arrays(si)
+		if arrays.is_empty() or arrays[Mesh.ARRAY_VERTEX] == null:   # (seen in a few headless runs: the engine gives no data back; the next person tries again)
+			push_warning("no mesh data for %s" % mesh.resource_path)
+			return mesh
 		var fmt := mesh.surface_get_format(si)
 		var per := 8 if fmt & Mesh.ARRAY_FLAG_USE_8_BONE_WEIGHTS else 4
 		var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
@@ -623,6 +626,7 @@ static func pose(person_node: Node3D, sit: float, duck := 0.0, together := 0.0, 
 	var x := Vector3.RIGHT
 	var z := Vector3.BACK
 	var spread := 0.07 * together
+	var knees: Vector2 = person_node.get_meta("knees", Vector2.ZERO) * sit   # (x: thighs up, y: shins forward, rad; Car.SEAT_KNEES: the low seats)
 	var bend := 0.25 * sit + 0.35 * duck - recline
 	var inward := Vector3.FORWARD   # model -Z: rolls the arms in towards the body
 	var turns := {   # model-space rotation for each bone, about its own joint
@@ -631,10 +635,10 @@ static func pose(person_node: Node3D, sit: float, duck := 0.0, together := 0.0, 
 		"UpperArm.R": Basis(x, -0.4 * sit) * Basis(inward, -0.15 * sit),
 		"LowerArm.L": Basis(x, -0.4 * sit),
 		"LowerArm.R": Basis(x, -0.4 * sit),
-		"UpperLeg.L": Basis(x, -1.45 * sit) * Basis(z, -spread),   # thighs hang off the body root, not the hips: knees stay
-		"UpperLeg.R": Basis(x, -1.45 * sit) * Basis(z, spread),
-		"LowerLeg.L": Basis(z, 0.6 * lean.x) * Basis(x, 1.5 * sit),
-		"LowerLeg.R": Basis(z, 0.6 * lean.x) * Basis(x, 1.5 * sit),
+		"UpperLeg.L": Basis(x, -1.45 * sit - knees.x) * Basis(z, -spread),   # thighs hang off the body root, not the hips: knees stay
+		"UpperLeg.R": Basis(x, -1.45 * sit - knees.x) * Basis(z, spread),
+		"LowerLeg.L": Basis(z, 0.6 * lean.x) * Basis(x, 1.5 * sit + knees.x - knees.y),
+		"LowerLeg.R": Basis(z, 0.6 * lean.x) * Basis(x, 1.5 * sit + knees.x - knees.y),
 		"Abdomen": Basis(x, bend - 0.5 * lean.y),
 		"Chest": Basis(x, bend - 0.5 * lean.y - BREATH_OPEN * breath),
 		"Shoulder.L": Basis(z, BREATH_SHRUG * breath),
@@ -764,6 +768,25 @@ static func hold(person_node: Node3D, group: String, turns: Dictionary, weight :
 		tw.groups[group] = {"bones": bones, "w": weight}
 	else:
 		tw.groups[group].w = weight
+
+
+## As hold(), but `turns` are each bone's own turn from its relaxed (neutral) pose, as the slider tools set them.
+static func hold_local(person_node: Node3D, group: String, turns: Dictionary, weight := 1.0) -> void:
+	var sk := _skeleton(person_node)
+	if not sk:
+		return
+	var tw := sk.get_node_or_null("BoneTweak") as BoneTweak
+	if not tw:
+		tw = BoneTweak.new()
+		tw.name = "BoneTweak"
+		sk.add_child(tw)
+	var base_pose := neutral(person_node)
+	var bones := {}
+	for bone_name: String in turns:
+		var b := sk.find_bone(bone_name)
+		if b >= 0:
+			bones[b] = base_pose[b].basis.get_rotation_quaternion() * (turns[bone_name] as Basis).get_rotation_quaternion()
+	tw.groups[group] = {"bones": bones, "w": weight}
 
 
 ## Changes how much of a hold() group shows (0 = off).

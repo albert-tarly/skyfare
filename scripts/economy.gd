@@ -111,6 +111,7 @@ const CROWN_DROPOFF_SHARE := 0.12
 # Passenger types (passengers.gd, fares.gd; rules approved in docs/voice_scripts_decisions.md)
 const PAX_TALK_AFTER := 20.0         # seconds of flight before the passenger starts a conversation
 const TALK_QUIET := 10.0            # silence after any spoken line/exchange before a calm line (RideTalk.quiet)
+const TALK_ETA_SHARE := 0.5          # a conversation starts only if the drop-off is at least this share of its length away
 const PAX_ROUGH_GAP := 20.0          # at most one rough-ride reaction per this many seconds
 const PAX_ROUGH_PAUSE := 2.0         # silence after a crash before the reaction (owner, 2026-12-21: lines overlapped)
 const PAX_BYE_PAUSE := 0.9          # seconds of quiet between the last words of a conversation and the goodbye
@@ -145,6 +146,7 @@ const PAX_STREAMER_DARE_DIVE := 100.0   # metres down
 const PAX_WORKER_TIP := 0.2          # Night-shift worker: tips a fifth as often (as much)
 const PAX_WORKER_CALM := 8.0         # rage taken off after a ride with no bumps
 # Driver self-talk (self_talk.gd)
+const SELF_SCRAPE_GAP := 20.0        # the driver's own crash line: at most one per this many seconds
 const SELF_ZONE_WAIT := 5.0          # a zone line (an area, the smog) waits this long after entering it and after any
                                      # line, cut-in or pause, so it doesn't run on from them (owner, 2026-12-21)
 const SELF_AREA_AGAIN := 600.0       # an area's lines wait this long before another visit counts

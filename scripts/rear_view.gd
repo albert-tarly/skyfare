@@ -39,7 +39,8 @@ func _ready() -> void:
 	_cam.fov = 62.0
 	_cam.near = 0.02   # the driver's face is very close
 	_cam.far = 1500.0
-	_cam.cull_mask = 0xFFFFF & ~2   # skip render layer 2 (the taxi's own body, roof sign and plate)
+	_cam.cull_mask = 0xFFFFF & ~2 & ~CarFx.LAYER_DRIVER_OUT   # skip render layer 2 (the taxi's own body, roof sign and
+	# plate) and the driver seen from outside (the mirror has its own, turned to it)
 	_viewport.add_child(_cam)
 	# Dim dashboard glow on the driver's face (lights only the mirror-only driver layer).
 	var face_light := OmniLight3D.new()

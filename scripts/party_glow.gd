@@ -219,6 +219,8 @@ static func _skinned(mi: MeshInstance3D, sk: Skeleton3D, globals: Array[Transfor
 	var out := PackedVector3Array()
 	for s in mi.mesh.get_surface_count():
 		var arr := mi.mesh.surface_get_arrays(s)
+		if arr.is_empty() or arr[Mesh.ARRAY_VERTEX] == null:   # (a headless run sometimes gets no mesh data)
+			continue
 		var vs: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
 		var bones: PackedInt32Array = arr[Mesh.ARRAY_BONES]
 		var ws: PackedFloat32Array = arr[Mesh.ARRAY_WEIGHTS]

@@ -12,6 +12,12 @@ const SHRINK_CENTRE := Vector3(0, 0.25, 0.3)    # shrink towards the middle of t
 const SKIP_SURFACES := ["Windows", "Headlights", "TailLights"]
 
 
+## The Skyfare taxi's back bench (base, seats, headrests, armrest; not the box behind it or the parcel shelf) sits this much further
+## back than these outlines say (owner 2026-12-22: 20 cm deeper, the doors moved forward); Car.PASSENGER_SEAT follows.
+const BENCH_DROP := 0.1   # bench lower, m (owner 2026-12-22, with BENCH_BACK: men's heads under the roof)
+const GLASS_DROP := 0.1   # the partition glass reaches this much lower (owner: knees and hands in the mirror)
+const BENCH_BACK := -0.12   # bench AND partition, m (+ = back). 0.2 on 2026-12-22, undone the same day (no room for the head under the rear window); -0.12 the same day: men's heads poked through the roof (owner: try 10-15 cm forward before raising the roof)
+
 ## Side outline of a back seat (z back, y up; car body space), swept across its width by _sweep: under
 ## the front roll, the roll, the cushion dipping to the crease, the backrest with a lumbar bulge leaning
 ## back with the passenger, the rounded top, down its back.
@@ -37,13 +43,25 @@ const DOOR_REST := [Vector2(0.8, 0.02), Vector2(0.735, 0.025), Vector2(0.705, 0.
 	Vector2(0.74, 0.125), Vector2(0.8, 0.13)]
 
 
-## `exterior`: the taxi model from Models.car() (already added under `parent`).
-static func build(parent: Node3D, exterior: Node3D) -> void:
-	_build_shell(parent, exterior)
-	_build_glass(parent, exterior)
+## `exterior`: the taxi model from Models.car() (already added under `parent`). `skyfare`: the Skyfare taxi
+## (Car.SKYFARE_TAXI): it has its own dark lining, so no shell copy and no headliner; its long rear doors
+## have their own armrests (no wings or door rests, they stood in the doorway), and its cab is narrower
+## up top (partition and the box behind the bench a little narrower).
+static func build(parent: Node3D, exterior: Node3D, skyfare := false) -> void:
+	if skyfare:
+		_build_skyfare_glass(parent, exterior)
+	else:
+		_build_shell(parent, exterior)
+		_build_glass(parent, exterior)
 
 	var leather := _mat(Color(0.34, 0.12, 0.1), 0.45)
 	var leather_dark := _mat(Color(0.2, 0.07, 0.06), 0.5)
+	if skyfare:   # gray, like the taxi's front seats (owner)
+		leather = _mat(Color(0.2, 0.2, 0.21), 0.5)
+		leather_dark = _mat(Color(0.12, 0.12, 0.13), 0.55)
+	# the Skyfare cab is narrower: seats 10 cm narrower each, closer together, clear of the doors (owner)
+	var seat_x := 0.34 if skyfare else 0.37
+	var seat_w := 0.29 if skyfare else 0.34
 	var trim := _mat(Color(0.13, 0.12, 0.15), 0.7)
 	var carpet := _mat(Color(0.07, 0.07, 0.08), 1.0)
 	var chrome := _mat(Color(0.75, 0.75, 0.78), 0.2, 0.9)
@@ -62,38 +80,48 @@ static func build(parent: Node3D, exterior: Node3D) -> void:
 	# passenger's head clears the roof (it slopes down into the rear window behind z ~0.9);
 	# Car.PASSENGER_SEAT sits on it. The base also hides the passenger's legs.
 	_box(parent, Vector3(1.5, 0.04, 2.0), Vector3(0, -0.42, 0.5), carpet)
-	_box(parent, Vector3(1.48, 0.24, 0.44), Vector3(0, -0.28, 0.84), leather_dark)       # bench base (shallow: shins hang clear)
-	for x: float in [-0.37, 0.37]:
+	var bench := Node3D.new()   # (everything of the bench, shifted back as one)
+	bench.name = "Bench"
+	bench.position.z = BENCH_BACK if skyfare else 0.0
+	bench.position.y = -BENCH_DROP if skyfare else 0.0
+	parent.add_child(bench)
+	var rests := Node3D.new()   # the headrests: 4 cm lower in the Skyfare taxi, under its rear window once moved back
+	rests.position.y = 0.0   # (-0.04 while the bench sat 0.2 further back)
+	bench.add_child(rests)
+	_box(bench, Vector3(1.24 if skyfare else 1.48, 0.24, 0.44), Vector3(0, -0.28, 0.84), leather_dark)       # bench base (shallow: shins hang clear)
+	for x: float in [-seat_x, seat_x]:
 		# One stuffed seat (owner 2026-12-12: the boxes were no place to doze): cushion with a front roll,
 		# a backrest that follows the passenger's back (Car.PASSENGER_SEAT, PASSENGER_RECLINE) with a
 		# lumbar bulge and a rounded top, all one swept shape with soft sides; a headrest above it at
 		# the nape, so a sleeper's head tips back over it.
-		_sweep(parent, SEAT_SIDE, x - 0.34, x + 0.34, 0.04, leather)
-		_sweep(parent, HEADREST_SIDE, x - 0.14, x + 0.14, 0.03, leather)
+		_sweep(bench, SEAT_SIDE, x - seat_w, x + seat_w, 0.04, leather)
+		_sweep(rests, HEADREST_SIDE, x - 0.14, x + 0.14, 0.03, leather)
 		for px: float in [-0.08, 0.08]:   # its two posts into the top of the backrest
-			var post := _cyl(parent, 0.008, 0.07, Vector3(x + px, 0.31, 1.115), Vector3.UP, chrome)
+			var post := _cyl(rests, 0.008, 0.07, Vector3(x + px, 0.31, 1.115), Vector3.UP, chrome)
 			post.rotation.x = -0.25
 	# Behind the backrest, filling the gap down to the parcel shelf.
-	_box(parent, Vector3(1.4, 0.5, 0.3), Vector3(0, 0.0, 1.3), leather_dark)
+	var fill := minf(BENCH_BACK, 0.0) if skyfare else 0.0   # (bench forward: this fills the gap behind it, its back face kept)
+	_box(parent, Vector3(1.3 if skyfare else 1.4, 0.5, 0.3 - fill), Vector3(0, 0.0, 1.3 + fill * 0.5), leather_dark)   # (not moved back with the bench: it poked out over the rear window; the moved seat still covers it)
 	# Armrests and side wings, stuffed like the seats (owner: the capsules looked primitive).
-	for sx: float in [-1.0, 1.0]:
+	for sx: float in ([] if skyfare else [-1.0, 1.0]):
 		var wing: Array = []
 		var door: Array = []
 		for q: Vector2 in DOOR_REST:
 			door.append(Vector2(q.x * sx, q.y))
 		_sweep(parent, WING_SIDE, sx * 0.79 if sx < 0.0 else 0.69, sx * 0.69 if sx < 0.0 else 0.79, 0.025, leather_dark)
 		_sweep(parent, door, 0.58, 1.12, 0.035, leather_dark, true)
-	_sweep(parent, CENTRE_REST, -0.055, 0.055, 0.03, leather_dark)                    # fold-down armrest
+	_sweep(bench, CENTRE_REST, -0.055, 0.055, 0.03, leather_dark)                    # fold-down armrest
 
 	# Parcel shelf under the rear window, with round speakers.
-	_box(parent, Vector3(1.2, 0.03, 0.16), Vector3(0, 0.29, 1.42), trim)
+	_box(parent, Vector3(1.2, 0.03, 0.16), Vector3(0, 0.29, 1.42), trim)   # (not moved back: it poked out of the rear window)
 	for x in [-0.4, 0.4]:
 		_cyl(parent, 0.06, 0.015, Vector3(x, 0.305, 1.42), Vector3.UP, carpet)
 
 	# Headliner closing the roof (the shell is cut at its height), with a dome light.
 	var lining := _mat(Color(0.55, 0.52, 0.5), 0.95)
-	_box(parent, Vector3(1.25, 0.02, 1.1), Vector3(0, 0.625, 0.3), lining)
-	_cap(parent, 0.03, 0.24, Vector3(0, 0.605, 0.5), Vector3.RIGHT, dome)
+	if not skyfare:
+		_box(parent, Vector3(1.25, 0.02, 1.1), Vector3(0, 0.625, 0.3), lining)
+		_cap(parent, 0.03, 0.24, Vector3(0, 0.605, 0.5), Vector3.RIGHT, dome)
 	var lamp := OmniLight3D.new()
 	lamp.position = Vector3(0, 0.5, 0.65)
 	lamp.light_color = Color(1.0, 0.85, 0.65)
@@ -103,14 +131,56 @@ static func build(parent: Node3D, exterior: Node3D) -> void:
 	parent.add_child(lamp)
 
 	# Taxi partition: lower panel with a payment tray, rounded chrome frame, plexiglass window.
-	_box(parent, Vector3(1.48, 0.47, 0.04), Vector3(0, -0.185, 0.35), trim)
-	_box(parent, Vector3(0.22, 0.025, 0.07), Vector3(0.3, 0.06, 0.39), trim)              # payment tray
-	_cyl(parent, 0.02, 1.36, Vector3(0, 0.58, 0.35), Vector3.RIGHT, chrome)               # top rail
-	_cyl(parent, 0.018, 1.48, Vector3(0, 0.06, 0.35), Vector3.RIGHT, chrome)              # sill
+	var k := 0.9 if skyfare else 1.0   # (the Skyfare cab is 65 cm wide at the rail's height)
+	var screen := Node3D.new()   # (moved with the bench)
+	screen.name = "Partition"
+	screen.position.z = BENCH_BACK if skyfare else 0.0
+	parent.add_child(screen)
+	var low := GLASS_DROP if skyfare else 0.0
+	_box(screen, Vector3(1.48, 0.47 - low, 0.04), Vector3(0, -0.185 - low * 0.5, 0.35), trim)
+	_box(screen, Vector3(0.22, 0.025, 0.07), Vector3(0.3, 0.06 - low, 0.39), trim)              # payment tray
+	_cyl(screen, 0.02, 1.36 * k, Vector3(0, 0.58, 0.35), Vector3.RIGHT, chrome)           # top rail
+	_cyl(screen, 0.018, 1.48, Vector3(0, 0.06 - low, 0.35), Vector3.RIGHT, chrome)              # sill
 	for side in [-1.0, 1.0]:
-		var post := _cyl(parent, 0.018, 0.53, Vector3(side * 0.71, 0.32, 0.35), Vector3.UP, chrome)
+		var post := _cyl(screen, 0.018, 0.53 + low, Vector3(side * 0.71 * k, 0.32 - low * 0.5, 0.35), Vector3.UP, chrome)
 		post.rotation.z = side * 0.12   # follows the inward lean of the doors
-	_box(parent, Vector3(1.38, 0.5, 0.01), Vector3(0, 0.32, 0.35), plexi)
+	_box(screen, Vector3(1.38 * k, 0.5 + low, 0.01), Vector3(0, 0.32 - low * 0.5, 0.35), plexi)
+
+
+## The Skyfare taxi's windows seen from inside (the mirror): its outer glass is nearly black and hidden
+## from the mirror (layer 2), so a lighter copy 1.5 cm inside lets the mirror see the road behind.
+static func _build_skyfare_glass(parent: Node3D, exterior: Node3D) -> void:
+	var glass := StandardMaterial3D.new()
+	glass.albedo_color = Color(0.02, 0.035, 0.05, 0.47)
+	glass.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	glass.cull_mode = BaseMaterial3D.CULL_DISABLED
+	glass.metallic = 0.3
+	glass.roughness = 0.04
+	glass.resource_name = "Windows"   # TaxiDoors: goes with the door
+	var mesh := ArrayMesh.new()
+	for mi: MeshInstance3D in exterior.find_children("*", "MeshInstance3D", true, false):
+		if not str(mi.name).begins_with("glass"):
+			continue
+		var xf: Transform3D = Models._local_xform(mi, parent)
+		var nb := xf.basis.inverse().transposed()
+		for s in mi.mesh.get_surface_count():
+			var arrays := mi.mesh.surface_get_arrays(s)
+			var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+			var normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
+			for i in verts.size():
+				var n := (nb * normals[i]).normalized()
+				verts[i] = xf * verts[i] - n * 0.015
+				normals[i] = n
+			arrays[Mesh.ARRAY_VERTEX] = verts
+			arrays[Mesh.ARRAY_NORMAL] = normals
+			arrays[Mesh.ARRAY_TANGENT] = null
+			mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+			mesh.surface_set_material(mesh.get_surface_count() - 1, glass)
+	var pane := MeshInstance3D.new()
+	pane.name = "CabGlass"
+	pane.mesh = mesh
+	pane.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(pane)
 
 
 ## Copies the taxi body (minus windows and lights) into car-body space, shrunk a little, drawn

@@ -7,7 +7,9 @@ extends Node
 ## lines in turn, the idle actions, a bump; then the drop-off cut-in. Prints [acting] lines.
 
 const CAB_CAM := Vector3(-0.32, 0.36, -0.42)     # car body space: by the driver's headrest, through the partition
-const CAB_LOOK := Vector3(0.22, -0.02, 0.92)     # the passenger's middle
+const CAB_LOOK := Vector3(0.22, -0.02, 0.92)     # the passenger's middle (before SEAT_MOVE)
+## The bench moved since the shots were framed (TaxiInterior): every cab camera and its aim move with it.
+const SEAT_MOVE := Vector3(0.0, -TaxiInterior.BENCH_DROP, TaxiInterior.BENCH_BACK)
 const BEAT := 2.2                                # seconds of silence after each line
 
 var refs := {}
@@ -16,6 +18,7 @@ var _steps: Array = []                           # [what, arg] still to do
 var _wait := 0.0
 var _started := false
 var _ending := false
+var _getting_out := false
 ## `--acting-still=<idle>` (doze_back, neck, window...): no lines; skips the pickup cut-in, holds that
 ## idle and takes a few camera shots of it (render with --write-movie), then quits.
 var _still := ""
@@ -24,8 +27,8 @@ var _frames := ""        # --acting-frames=<idle>: one camera (--acting-shots), 
 var _frames_len := 7.0   # (--acting-frames-len=<s>), frames for tools/acting_frames.ps1 (frame-by-frame review)
 var _tour: Array = []    # --acting-tour (tools/acting_tour.py): every gesture of the type's lines and idles held
 var _tour_t := 0.0       # in turn and photographed from TOUR_SHOTS: [name, "pose" | "idle", stance | idle name]
-const TOUR_HOLD := 2.4   # s per pose: settling, then the photos
-const TOUR_SHOTS := [12, 1]
+static var TOUR_HOLD := 1.7 if "--hand-check-tour" in OS.get_cmdline_user_args() else 2.4   # s per pose: settling, then the photos
+static var TOUR_SHOTS := [14, 15] if "--acting-cam=14" in OS.get_cmdline_user_args() else [12, 1]   # (14, 15: as the frame pages)
 const HAND_SHOTS := [Vector3(-0.08, 0.12, -0.3), Vector3(0.02, 0.32, -0.04), Vector3(-0.3, 0.08, 0.04), Vector3(0.28, 0.1, -0.08)]   # from
 	# the hand in --acting-tour-hand=L|R: front, above, from the car's middle, from the window (grips)
 var _tour_hand := ""
@@ -69,6 +72,22 @@ func _ready() -> void:
 			var watch: Node = (load("res://tools/clash_watch.gd") as GDScript).new()
 			watch.set("refs", refs)
 			add_child(watch)
+		if a == "--door-lean":   # how upright they open the car door (tools/door_lean.gd)
+			var lean: Node = (load("res://tools/door_lean.gd") as GDScript).new()
+			lean.set("refs", refs)
+			add_child(lean)
+		if a == "--body-glide":   # how the body travels on the stairs and to the door (tools/body_glide.gd)
+			var glide: Node = (load("res://tools/body_glide.gd") as GDScript).new()
+			glide.set("refs", refs)
+			add_child(glide)
+		if a == "--hand-check":   # how deep hands and arms are inside legs, seat, bags (tools/hand_check.gd)
+			var hands: Node = (load("res://tools/hand_check.gd") as GDScript).new()
+			hands.set("refs", refs)
+			add_child(hands)
+		if a == "--door-poke":   # hands, props, heads through the car door or its body (tools/door_poke.gd)
+			var poke: Node = (load("res://tools/door_poke.gd") as GDScript).new()
+			poke.set("refs", refs)
+			add_child(poke)
 		if a.begins_with("--pax-acting="):
 			type = a.get_slice("=", 1).to_upper()
 		if a.begins_with("--acting-still="):
@@ -91,6 +110,14 @@ func _ready() -> void:
 						if str(e[0]).contains(o):
 							return true
 					return false)
+		if a.begins_with("--acting-tour-part="):   # "2/3": only every third pose (three runs side by side)
+			var part := int(a.get_slice("=", 1).get_slice("/", 0)) - 1
+			var of := int(a.get_slice("/", 1))
+			var some: Array = []
+			for i in _tour.size():
+				if i % of == part:
+					some.append(_tour[i])
+			_tour = some
 		if a == "--acting-tune":
 			_still = "window"
 			for shot in [6, 1]:   # both arms from the front; the profile across the bench (back/forward shows)
@@ -188,6 +215,11 @@ func _physics_process(delta: float) -> void:
 				_acting().pinned = {"speaking": true, "look": "driver"}
 			elif _still == "thumb":
 				_acting().pinned = {"R": "thumb", "look": "driver"}
+			elif _still.begins_with("hands:"):   # both hands: --acting-still=hands:lap (knees: leaning forward, as on the line)
+				var both := _still.trim_prefix("hands:")
+				_acting().pinned = {"L": both, "R": both, "look": "driver"}
+				if both == "knees":
+					_acting().pinned.merge({"fwd": 0.42, "slump": -0.1})
 			elif _still.begins_with("hand:"):   # one hand pose held: --acting-still=hand:mask
 				_acting().pinned = {"R": _still.trim_prefix("hand:"), "look": "driver"}
 			elif _frames != "":   # sitting looking ahead until the idle starts
@@ -208,7 +240,9 @@ func _physics_process(delta: float) -> void:
 		var left := TOUR_HOLD - fmod(_tour_t - delta, TOUR_HOLD)
 		var e: Array = _tour[k]
 		var act := _acting()
+		Engine.set_meta("tour_settled", left < 0.36)   # (tools/hand_check.gd --hand-check-tour)
 		if first:
+			print("[tour] pose ", e[0])
 			act.pinned = (e[2] as Dictionary).duplicate() if e[1] == "pose" else {}
 			act.idle_at = -1.0 if e[1] == "pose" else 0.5
 			act.force_idle("still" if e[1] == "pose" else str(e[2]), 999.0 if e[1] == "pose" else 6.0)
@@ -222,7 +256,7 @@ func _physics_process(delta: float) -> void:
 					_cam.near = 0.02
 					_cam.transform = Transform3D(Basis.looking_at(-HAND_SHOTS[i], Vector3.FORWARD if i == 1 else Vector3.UP), to + HAND_SHOTS[i])
 				else:
-					var ts: Array = STILL_SHOTS[TOUR_SHOTS[i]]
+					var ts: Array = _shot(TOUR_SHOTS[i])
 					_cam.transform = Transform3D(Basis.looking_at(ts[1] - ts[0]), ts[0])
 			if left <= at - 0.1 and left + delta > at - 0.1:
 				print("[tour] ", Engine.get_frames_drawn(), " ", TOUR_SHOTS[i] if _tour_hand == "" else i, " ", e[0])
@@ -241,7 +275,7 @@ func _physics_process(delta: float) -> void:
 			if e[0] == "neck":
 				act.neck_style = int(e[1])
 				act.pinned = {"R": "neck", "look": Vector2(0.1, 0.35)}
-			var sh: Array = STILL_SHOTS[int(e[2])]
+			var sh: Array = _shot(int(e[2]))
 			_cam.transform = Transform3D(Basis.looking_at(sh[1] - sh[0]), sh[0])
 			if fmod(_still_t - 3.0, 1.0) > 0.85 and fmod(_still_t - 3.0 - delta, 1.0) <= 0.85:
 				print("[tune] frame ", Engine.get_frames_drawn(), " ", e[0], " ", e[1], " ", e[2])
@@ -268,14 +302,14 @@ func _physics_process(delta: float) -> void:
 			act.roll = {"R": deg_to_rad(e[2]), "L": deg_to_rad(e[4])}
 			act.pitch = {"R": deg_to_rad(e[3]), "L": deg_to_rad(e[5])}
 			act.pinned = {"look": Vector2(0.0, 0.18)}
-			var sh: Array = STILL_SHOTS[int(e[6])]
+			var sh: Array = _shot(int(e[6]))
 			_cam.transform = Transform3D(Basis.looking_at(sh[1] - sh[0]), sh[0])
 			if fmod(_still_t - 3.0, 1.0) > 0.85 and fmod(_still_t - 3.0 - delta, 1.0) <= 0.85:
 				print("[sweep] frame ", Engine.get_frames_drawn(), " ", e[0], " ", e[1])
 		return
 	if _frames != "":   # 2 s resting, the idle once, 1.5 s after it
 		_still_t += delta
-		var sh: Array = STILL_SHOTS[_first_shot]
+		var sh: Array = _shot(_first_shot)
 		_cam.transform = Transform3D(Basis.looking_at(sh[1] - sh[0]), sh[0])
 		if _still_t >= 2.0 and _still_t - delta < 2.0:
 			_acting().force_idle(_frames, _frames_len)
@@ -309,12 +343,16 @@ func _physics_process(delta: float) -> void:
 					var tgt: Node3D = _acting()._target[h]
 					print("[acting] wrist ", h, " misses its target by ",
 						snappedf(((sk.global_transform * sk.get_bone_global_pose(w)).origin - tgt.global_position).length(), 0.001), " m")
-			var sh: Array = STILL_SHOTS[shot]
+			var sh: Array = _shot(shot)
 			_cam.transform = Transform3D(Basis.looking_at(sh[1] - sh[0]), sh[0])
 		return
 	if _steps.is_empty():
-		if _ending and int(fares.get("stage")) == 0 and not bool(cutscenes.get("busy")):
+		if _ending and bool(cutscenes.get("busy")):
+			_getting_out = true
+		elif _getting_out:   # (not by the stage: the test ride may already have the next offer)
 			print("[acting] done")
+			if _labels:   # (after the getting out: the pages show that too)
+				print("[frames] end ", Engine.get_frames_drawn())
 			get_tree().quit()   # (the test ride would take the next offer)
 		return
 	if talk.busy() or bool(cutscenes.get("busy")):
@@ -358,8 +396,6 @@ func _physics_process(delta: float) -> void:
 			_wait = 0.4
 		"end":
 			print("[acting] drop-off")
-			if _labels:
-				print("[frames] end ", Engine.get_frames_drawn())
 			_cab_camera(false)
 			_ending = true
 			fares.set("_test_ride", 0.0)   # the test ride now parks at the drop-off: the cut-in
@@ -380,16 +416,16 @@ func _cab_camera(on: bool) -> void:
 		_cam.cull_mask = 0xFFFFF & ~2 & ~CarFx.LAYER_DRIVER   # not the taxi's outer shell, not the driver
 		var body: Node3D = car.call("body")
 		body.add_child(_cam)
-		_cam.transform = Transform3D(Basis.looking_at(CAB_LOOK - CAB_CAM), CAB_CAM)
+		_cam.transform = Transform3D(Basis.looking_at(CAB_LOOK + SEAT_MOVE - CAB_CAM), CAB_CAM)
 		if type == "COUPLE":
 			_cam.fov = 66.0
 			_cam.transform = Transform3D(Basis.looking_at(Vector3(0.02, 0.06, 0.92) - Vector3(0.0, 0.4, -0.12)), Vector3(0.0, 0.4, -0.12))   # (Fares.CAB_CAM_TWO)
 		for a in OS.get_cmdline_user_args():
 			if a.begins_with("--acting-cam="):   # one of STILL_SHOTS instead (tools/acting_frames.ps1 -Parts)
-				var sh: Array = STILL_SHOTS[a.get_slice("=", 1).to_int()]
+				var sh: Array = _shot(a.get_slice("=", 1).to_int())
 				_cam.transform = Transform3D(Basis.looking_at(sh[1] - sh[0]), sh[0])
 		_cam.make_current()
-		_clear_view(type == "COUPLE")
+		_clear_view(type == "COUPLE" or _labels)   # (frame pages, --acting-cam: the whole picture, no HUD over it)
 	elif _cam:
 		_clear_view(false)
 		(refs.cam as Camera3D).make_current()
@@ -404,6 +440,9 @@ func _clear_view(on: bool) -> void:
 	if hud:
 		hud.process_mode = Node.PROCESS_MODE_DISABLED if on else Node.PROCESS_MODE_INHERIT
 		hud.visible = not on
+		var mirror: CanvasLayer = hud.get("mirror")
+		if mirror and _labels:   # (frame pages: the mirror inset sat over the passenger's head)
+			mirror.visible = not on
 
 
 # --- Joint sliders (--acting-joints with --acting-still=<idle>) -------------------------------------------
@@ -582,3 +621,11 @@ func _joints_text() -> String:
 		if absf(float(_jvals[key])) > 0.5:
 			lines.append("%s = %d" % [key, int(_jvals[key])])
 	return "\n".join(lines)
+
+
+## STILL_SHOTS[i], moved with the bench (SEAT_MOVE).
+static func _shot(i: int) -> Array:
+	var sh: Array = STILL_SHOTS[i]
+	var eye: Vector3 = sh[0]
+	# (a camera in the back cab moves with the bench; one in front of the partition stays, only its aim moves)
+	return [eye + SEAT_MOVE if eye.z > 0.35 else eye, (sh[1] as Vector3) + SEAT_MOVE]

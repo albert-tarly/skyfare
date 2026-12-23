@@ -10,7 +10,8 @@ extends RefCounted
 ## "N" = the hand on the taxi's front side (the handrail and the car door when facing the taxi), "F" = the other.
 
 const DIM := {"a": 0.0, "b": 0.0, "th": 0.0, "f": 0.0, "s": 0.0, "sag": 0.0, "hx": 0.0, "hy": 0.0,
-	"wide": 0.0, "flail": 0.0, "wave": 0.0, "door": 0.0, "on": 0.0}
+	"wide": 0.0, "flail": 0.0, "wave": 0.0, "door": 0.0, "on": 0.0,
+	"oa": 0.0, "ob": 0.0}   # (oa, ob: added to a and b, the car door's place from the stairs' top)
 const AIRTIME := 0.44        # s a foot is off the floor, at most
 const LIFT := 0.09           # m it goes up
 const TREAD := 0.31          # m, half of it either way = as far as a foot may stand off the middle of the landing
@@ -36,6 +37,9 @@ var _hand_len := {}          # "L"/"R" -> m, wrist to knuckles as drawn
 var _last := -1.0            # t of the last frame()
 var _planted := false
 var unsteady := 1.0          # how much they sway (PackMoves: hardly)
+var land_y := -0.72          # the landing (car space)
+var waist := 0.9            # m over the floor they stand on: where a hand takes a door (each their own, owner 2026-12-23)
+var own_arm := {"N": 1.0, "F": 1.0}   # how much of each arm is worked out here (0 = it has something of its own: a bag, a stick, a phone)
 
 
 func _init(p: Node3D, hand: String) -> void:
@@ -47,12 +51,56 @@ func _init(p: Node3D, hand: String) -> void:
 	Models.pose(p, 0.0, 0.0, 1.0)
 	_rest = p.get_meta("neutral_globals")
 	var bones: Array = p.get_meta("bones")
+	waist = (bones[sk.find_bone("Abdomen")] as Transform3D).origin.y * _size - 0.06 - (ElderBody.KNEES * _size if p.has_meta("elder") else 0.0)
 	for h: String in ["L", "R"]:
 		_ankle[h] = (bones[sk.find_bone("Foot." + h)] as Transform3D).origin
 		_hand_len[h] = (_rest[sk.find_bone("Wrist." + h)] as Transform3D).origin.distance_to((_rest[sk.find_bone("Middle2." + h)] as Transform3D).origin) \
 			* Models.HAND_SCALE * sk.global_basis.get_scale().x
 	_curl = HandAim.new()
 	sk.add_child(_curl)
+
+
+## The way they face at heading `th` (car x, z).
+static func _way(th: float) -> Vector2:
+	return Vector2(-cos(deg_to_rad(th)), -sin(deg_to_rad(th)))
+
+
+## [the N shoulder from their origin, standing (x ahead, y up, z to the N side), how far that hand's knuckles reach].
+func _shoulder() -> Array:
+	var bones: Array = person.get_meta("bones")
+	var h := side_of("N")
+	var o := func(b: String) -> Vector3: return (bones[sk.find_bone(b + h)] as Transform3D).origin * _size
+	var s: Vector3 = o.call("UpperArm.")
+	var e: Vector3 = o.call("LowerArm.")
+	var w: Vector3 = o.call("Wrist.")
+	return [Vector3(-s.z, s.y, absf(s.x)), (s.distance_to(e) + e.distance_to(w)) * 0.93 + float(_hand_len[h]) * 0.7]
+
+
+## How far (level) the N hand gets from its shoulder, at the height of `to` (car space), standing on the landing.
+func _level(to: Vector3) -> float:
+	var s := _shoulder()
+	var up := land_y + (s[0] as Vector3).y - to.y
+	return maxf(sqrt(maxf(float(s[1]) * float(s[1]) - up * up, 0.0)), 0.12)
+
+
+const REACH_OUT := 0.5   # rad: ... that far out to the N side (straight ahead, the arm hanging down to a low handle went through the belly)
+
+
+## Where they stand (car x, z), facing `th`, to have `to` (car space) at the end of a comfortable arm ahead of the N shoulder
+## and out to its side, the back upright.
+func _reach_spot(to: Vector3, th: float) -> Vector2:
+	var from: Vector3 = _shoulder()[0]
+	var far := _level(to)
+	return Vector2(to.x, to.z) - _way(th) * (far * cos(REACH_OUT) + from.x) - _way(th + 90.0) * (from.z + far * sin(REACH_OUT))
+
+
+## Nothing of it left on the skeleton (somebody else moves them now).
+func mute() -> void:
+	_plant(false)
+	_curl.aims.clear()
+	_curl.curls.clear()
+	_now.clear()
+	_last = -1.0
 
 
 func side_of(w: String) -> String:
@@ -113,17 +161,17 @@ func grab(w: String, t: float, what: String, weight: float, move: float) -> void
 
 ## Feet landing at these times after `from`, taking turns, starting with `side`; each one where the body will be
 ## halfway through its stand there. `on_stairs`: not over the landing's edges. `last`: the place they end up at.
-func walk(from: float, times: Array, side: String, on_stairs := false) -> void:
+func walk(from: float, times: Array, side: String) -> void:
 	for i in times.size():
 		var t := _real(from + float(times[i]))
 		var other := _real(from + float(times[i - 1])) if i > 0 else t - AIRTIME
-		_steps.append({"t": t, "side": side, "dur": clampf(t - other + 0.08, 0.2, AIRTIME), "at": {}, "stairs": on_stairs})
+		_steps.append({"t": t, "side": side, "dur": clampf(t - other + 0.08, 0.2, AIRTIME), "at": {}})
 		side = "F" if side == "N" else "N"
 
 
 ## One foot to a given place.
 func step(t: float, side: String, dur: float, at: Dictionary) -> void:
-	_steps.append({"t": _real(t), "side": side, "dur": _real(t) - _real(t - dur), "at": at, "stairs": false})
+	_steps.append({"t": _real(t), "side": side, "dur": _real(t) - _real(t - dur), "at": at})
 
 
 ## Works out where the feet land, once everything is written.
@@ -136,6 +184,9 @@ func ready(start: float) -> void:
 	for i in _steps.size():
 		var s: Dictionary = _steps[i]
 		if not (s.at as Dictionary).is_empty():
+			s.at = (s.at as Dictionary).duplicate()
+			s.at.a = float(s.at.a) + value("oa", float(s.t))
+			s.at.b = float(s.at.b) + value("ob", float(s.t))
 			continue
 		var till := float(s.t) + 0.5
 		for j in range(i + 1, _steps.size()):
@@ -143,12 +194,9 @@ func ready(start: float) -> void:
 				till = minf(float(_steps[j].t) - float(_steps[j].dur), till)
 				break
 		s.at = _place((float(s.t) + till) * 0.5)
-		if s.stairs:
-			s.at.a = clampf(s.at.a, -0.05, 0.02)
-			s.at.b = clampf(s.at.b, -0.14, 0.14)
 	var first := _place(start)
 	for w: String in ["N", "F"]:
-		_steps.push_front({"t": start - 10.0, "side": w, "dur": 0.1, "at": first, "stairs": false})
+		_steps.push_front({"t": start - 10.0, "side": w, "dur": 0.1, "at": first})
 	for s: Dictionary in _steps:   # (which way its place is measured: as it lands)
 		s.at = (s.at as Dictionary).duplicate()
 		s.at.way = value("on", float(s.t)) * stairs
@@ -159,7 +207,7 @@ func ready(start: float) -> void:
 
 
 func _place(t: float) -> Dictionary:
-	return {"a": value("a", t), "b": value("b", t), "dy": 0.0, "th": value("th", t), "out": 0.09 * value("wide", t)}
+	return {"a": value("a", t) + value("oa", t), "b": value("b", t) + value("ob", t), "dy": 0.0, "th": value("th", t), "out": 0.09 * value("wide", t)}
 
 
 ## A track at `t`: through every key, easing at the turning points, never past them.
@@ -201,8 +249,10 @@ static func _slope(k: Array, i: int) -> float:
 ## the rail the rest of the way; at the top the first grab for the handle closes on air; the opening door
 ## swings them round, past where they were going, until the roof and the door stop them.
 const AT_DOOR := 3.4        # (as written: at_door())
+const ALONG := 1.1          # s: from the stairs' top along the landing to the car door first
+var door := Vector2.ZERO    # where that is from the stairs' top (a, b): the handle within the arm's reach (Cutscenes)
 static func at_door() -> float:
-	return stretch(AT_DOOR, DOOR_PACE)
+	return ALONG + stretch(AT_DOOR, DOOR_PACE)
 
 
 static func board_walk(a_in: float) -> float:
@@ -249,37 +299,43 @@ func board(start: float, ride: float, top: float, a_in: float, out_th: float) ->
 	grab("N", r + 0.95, "rail_up", 1.0, 0.3)
 	grab("F", r + 1.25, "rail_up2", 1.0, 0.35)
 	# The handle: past it, then on it.
-	var o := top
+	key(top, {"oa": 0.0, "ob": 0.0})
+	key(top + ALONG, {"oa": door.x, "ob": door.y, "th": 12.0, "f": 0.12, "s": 0.0, "sag": 0.03, "a": 0.0, "b": 0.02})
+	key(top + ALONG * 0.5, {"th": 48.0, "f": 0.22, "s": -0.12})
+	grab("N", top + 0.05, "rail_up", 0.0, 0.35)
+	walk(top, [0.3, 0.58, 0.86], "N")
+	var o := top + ALONG
 	_tempo(o, DOOR_PACE)
 	key(o + 0.1, {"a": 0.0, "b": 0.03, "th": 8.0, "f": 0.12, "s": 0.0, "sag": 0.03, "hy": 0.1, "hx": 0.0})
 	step(o + 0.15, "N", 0.25, {"a": 0.0, "b": 0.0, "dy": 0.0, "th": 4.0})
 	step(o + 0.42, "F", 0.25, {"a": 0.0, "b": 0.0, "dy": 0.0, "th": 0.0})
 	grab("N", o + 0.05, "miss", 1.0, 0.35)
 	grab("N", o + 0.44, "miss_low", 1.0, 0.22)
-	key(o + 0.4, {"a": 0.02, "f": 0.2, "hx": 0.35, "b": 0.07})
-	grab("F", o + 0.3, "roof", 1.0, 0.45)
-	key(o + 0.7, {"a": 0.05, "b": 0.05, "f": 0.42, "sag": 0.09, "hy": 0.35, "hx": 0.45})
+	key(o + 0.4, {"a": 0.02, "f": 0.08, "hx": 0.35, "b": 0.07})
+	key(o + 0.7, {"a": 0.0, "b": 0.05, "f": 0.12, "sag": 0.05, "hy": 0.35, "hx": 0.45})
 	grab("N", o + 0.85, "handle", 1.0, 0.35)
-	key(o + 1.0, {"a": 0.0, "b": 0.03, "th": 2.0, "f": 0.16, "sag": 0.03, "hx": 0.3})
-	grab("F", o + 1.3, "roof", 0.0, 0.3)
+	key(o + 1.0, {"a": 0.0, "b": 0.03, "th": 2.0, "f": 0.08, "sag": 0.03, "hx": 0.3})
 	# The door comes, they go with it and round, past the mark; caught by the roof and the door.
-	key(o + 1.25, {"door": 0.0, "wide": 0.0})
-	key(o + 1.6, {"a": -0.08, "b": 0.0, "th": 12.0, "f": -0.12, "s": 0.0, "hx": 0.0, "hy": 0.0, "wide": 0.3})
-	key(o + 1.9, {"a": -0.15, "th": 50.0, "f": -0.2, "sag": 0.05, "wide": 0.8, "flail": 0.0, "door": 1.0})
+	key(o + 1.35, {"a": -0.24})   # (back first: the door sweeps past the shins)
+	key(o + 1.5, {"door": 0.0, "wide": 0.0})
+	key(o + 1.8, {"door": 0.25})
+	key(o + 1.6, {"a": -0.38, "b": 0.0, "th": 12.0, "f": -0.12, "s": 0.0, "hx": 0.0, "hy": 0.0, "wide": 0.3})
+	key(o + 1.95, {"a": -0.36, "th": 50.0, "f": -0.2, "sag": 0.05, "wide": 0.8, "flail": 0.0, "door": 1.0})
 	grab("N", o + 1.85, "handle", 0.0, 0.25)
 	key(o + 2.15, {"a": -0.2, "th": 105.0, "f": -0.12, "s": 0.26, "flail": 0.5, "hx": -0.5})
-	grab("F", o + 2.0, "roof", 1.0, 0.28)
+	grab("F", o + 2.2, "roof", 1.0, 0.3)
 	hit(o + 2.5, {"th": 146.0, "s": 0.42})
-	key(o + 2.5, {"a": -0.23, "b": 0.0, "f": 0.05, "sag": 0.15, "flail": 0.2, "hy": 0.1, "hx": 0.0})
+	key(o + 2.5, {"a": 0.02, "b": 0.0, "f": 0.05, "sag": 0.15, "flail": 0.2, "hy": 0.1, "hx": 0.0})
 	key(o + 2.64, {"b": 0.02, "th": 151.0, "f": 0.17, "s": 0.4, "sag": 0.24, "hy": 0.4, "hx": 0.3})
 	grab("N", o + 2.14, "chest", 1.0, 0.26)   # (in to the chest first, or it goes through the window)
-	grab("N", o + 2.4, "door_top", 1.0, 0.3)
-	grab("N", o + 2.95, "chest", 1.0, 0.25)   # (off the door towards themselves, not through its window)
-	grab("N", o + 3.12, "chest", 0.0, 0.26)
-	key(o + 2.8, {"a": -0.2, "b": 0.0, "th": maxf(148.0, out_th + 3.0), "f": 0.2, "s": 0.3, "sag": 0.22, "flail": 0.0, "wide": 0.0, "hy": 0.4, "hx": 0.1})
-	key(o + 3.15, {"a": -0.03, "th": out_th + 1.0, "f": 0.14, "s": 0.04, "sag": 0.06, "hy": 0.2})
+	grab("F", o + 2.8, "roof", 0.0, 0.35)   # (let go before they sit down: the body sprang back)
+	grab("N", o + 3.0, "chest", 0.0, 0.26)
+	key(o + 2.8, {"a": 0.1, "b": 0.0, "th": maxf(148.0, out_th + 3.0), "f": 0.2, "s": 0.3, "sag": 0.22, "flail": 0.0, "wide": 0.0, "hy": 0.4, "hx": 0.1})
+	key(o + 3.15, {"a": 0.03, "th": out_th + 1.0, "f": 0.14, "s": 0.04, "sag": 0.06, "hy": 0.2})
+	key(o + 3.0, {"door": 1.0})
+	key(o + AT_DOOR, {"door": SitMoves.WIDE})   # (all the way, out of the way of the shoulders)
 	key(o + AT_DOOR, {"a": 0.0, "b": 0.0, "th": out_th, "f": 0.0, "s": 0.0, "sag": 0.0, "hy": 0.0})
-	walk(o, [1.65, 1.95, 2.17, 2.4, 2.62], "F", true)
+	walk(o, [1.2, 1.42, 1.65, 1.95, 2.17, 2.4, 2.62], "F")
 	step(o + 3.05, "N", 0.28, {"a": 0.0, "b": 0.0, "dy": 0.0, "th": out_th})
 	step(o + 3.32, "F", 0.25, {"a": 0.0, "b": 0.0, "dy": 0.0, "th": out_th})
 
@@ -287,7 +343,7 @@ func board(start: float, ride: float, top: float, a_in: float, out_th: float) ->
 ## Getting out, from standing on the top step (`facing`, degrees): hanging on the door with both hands, falling
 ## shut with it, waving the taxi goodbye riding down backwards until the stairs end under them; then off the wrong
 ## way, and once more with a better aim, a shoulder against the doorway's frame (its back wall at `a_in`).
-const HANG := 2.3
+const HANG := 3.7
 static func hang() -> float:
 	return stretch(HANG, HANG_PACE)
 
@@ -299,8 +355,10 @@ static func alight_walk(a_in: float) -> float:
 func alight(start: float, ride: float, off: float, facing: float, a_in: float) -> void:
 	var c := start
 	_tempo(c, HANG_PACE)
-	key(c, {"a": 0.0, "b": 0.0, "th": facing, "f": 0.0, "s": 0.0, "sag": 0.0, "hy": 0.0, "hx": 0.0, "wide": 0.0, "door": 1.0, "wave": 0.0, "flail": 0.0})
-	grab("N", c - 1.0, "door_top", 1.0, 0.1)
+	key(c, {"a": 0.0, "b": 0.0, "th": facing, "f": 0.0, "s": 0.0, "sag": 0.0, "hy": 0.0, "hx": 0.0, "wide": 0.0, "door": SitMoves.WIDE, "wave": 0.0, "flail": 0.0})
+	key(c + 0.4, {"door": 1.0})
+	key(c, {"oa": door.x, "ob": door.y})
+	grab("N", c + 0.02, "door_top", 1.0, 0.4)
 	grab("F", c, "over2", 1.0, 0.3)   # (over the top of the door, not through its window)
 	grab("F", c + 0.28, "door_top2", 1.0, 0.25)
 	step(c + 0.28, "N", 0.26, {"a": 0.0, "b": 0.0, "dy": 0.0, "th": 120.0})
@@ -312,16 +370,23 @@ func alight(start: float, ride: float, off: float, facing: float, a_in: float) -
 	key(c + 1.0, {"a": 0.0, "b": 0.08, "th": 78.0, "f": 0.26, "sag": 0.06, "door": 1.0, "s": 0.0})
 	grab("F", c + 0.85, "over2", 1.0, 0.25)
 	grab("N", c + 0.85, "edge", 1.0, 0.4)
-	key(c + 1.6, {"door": 0.0})
-	step(c + 1.3, "F", 0.28, {"a": 0.0, "b": 0.02, "dy": 0.0, "th": 45.0})
-	key(c + 1.35, {"a": 0.03, "b": 0.05, "th": 45.0, "f": 0.34, "wide": 0.0})
-	grab("F", c + 1.2, "roof", 1.0, 0.45)
-	step(c + 1.55, "N", 0.26, {"a": 0.0, "b": 0.0, "dy": 0.0, "th": 5.0})
-	key(c + 1.68, {"a": 0.07, "b": 0.02, "th": 12.0, "f": 0.44, "sag": 0.17, "hy": 0.45})
-	step(c + 1.85, "F", 0.26, {"a": 0.0, "b": 0.0, "dy": 0.0, "th": 0.0})
-	key(c + 2.0, {"a": 0.05, "b": 0.0, "th": 0.0, "f": 0.28, "hy": 0.2})
-	grab("N", c + 1.75, "rail_down", 1.0, 0.45)
-	grab("F", c + 2.0, "roof", 0.0, 0.3)
+	key(c + 1.18, {"door": 0.9})
+	key(c + 1.68, {"door": 0.0})
+	step(c + 1.12, "F", 0.28, {"a": -0.4, "b": 0.04, "dy": 0.0, "th": 45.0})
+	key(c + 1.18, {"a": -0.4})   # (back from it as it comes)
+	key(c + 1.5, {"a": -0.36, "b": 0.08, "th": 45.0, "f": 0.34, "wide": 0.0})
+	grab("F", c + 1.2, "over2", 0.0, 0.35)
+	step(c + 1.0, "N", 0.24, {"a": -0.4, "b": 0.04, "dy": 0.0, "th": 25.0})
+	step(c + 1.66, "N", 0.24, {"a": 0.0, "b": 0.0, "dy": 0.0, "th": 5.0})
+	key(c + 1.84, {"a": 0.07, "b": 0.02, "th": 12.0, "f": 0.3, "sag": 0.12, "hy": 0.4})
+	step(c + 1.86, "F", 0.24, {"a": 0.0, "b": 0.0, "dy": 0.0, "th": 0.0})
+	key(c + 2.08, {"a": 0.05, "b": 0.0, "th": 0.0, "f": 0.28, "hy": 0.2})
+	# Along the landing to the stairs, backwards.
+	key(c + 2.3, {"oa": door.x, "ob": door.y, "s": 0.12, "f": 0.1})
+	key(c + 2.8, {"s": -0.14, "f": -0.12, "wide": 0.5})
+	key(c + 3.45, {"oa": 0.0, "ob": 0.0, "a": 0.0, "b": 0.0, "th": 0.0, "f": 0.05, "s": 0.0, "wide": 0.0, "hy": 0.0})
+	walk(c, [2.55, 2.82, 3.08, 3.34, 3.58], "F")
+	grab("N", c + 3.1, "rail_down", 1.0, 0.45)
 	# Down backwards, waving.
 	var r := ride
 	_tempo(0.0, [])
@@ -434,12 +499,18 @@ func frame(t: float) -> void:
 	mid /= weight
 
 	# The hips: on their way, drawn a little over the foot that carries them.
-	var body := _spot(o, {"a": value("a", t), "b": value("b", t), "dy": 0.0, "way": way})
+	var body := _spot(o, {"a": value("a", t) + value("oa", t), "b": value("b", t) + value("ob", t), "dy": 0.0, "way": way})
 	body += (mid - body) * Vector3(1, 0, 1) * 0.22
 	var to_person := Models._local_xform(sk, person)
+	if _tracks.has("size"):   # (SitMoves: shrinking to the cab's size on the way in)
+		_size = value("size", t)
+	var seat := value("seat", t) if _tracks.has("seat") else 0.0
+	var free := body
 	for i in 4:   # (again if an arm holding on is too short: it pulls them along)
 		var at := Vector3(body.x, o.y, body.z)
-		at.y = _height(at, turn, to_person, feet) - value("sag", t)
+		at.y = _height(at, turn, to_person, feet) - value("sag", t) - (ElderBody.KNEES * _size if person.has_meta("elder") else 0.0)
+		if seat > 0.0:   # (SitMoves: sitting down, the origin at "sy" above `origin`, whatever the legs reach)
+			at.y = lerpf(at.y, o.y + value("sy", t), seat)
 		person.global_transform = Transform3D(turn.scaled(Vector3.ONE * _size), at)
 		var turns := _legs(at, turn, to_person, feet)
 		_back(turns, t, f, s)
@@ -448,7 +519,7 @@ func frame(t: float) -> void:
 		var pull := _pull(t)
 		if pull.length() < 0.002:
 			break
-		body += pull
+		body = free + (body + pull - free).limit_length(DRAG)
 	for h: String in feet:   # (the foot bones follow the shins: level, turned their own way, the heel up first)
 		var b := sk.find_bone("Foot." + h)
 		var want := Basis(Vector3.UP, float(feet[h][1]) - yaw) * Basis(Vector3.RIGHT, float(feet[h][2])) * (_rest[b] as Transform3D).basis.orthonormalized()
@@ -458,7 +529,7 @@ func frame(t: float) -> void:
 	var dt := t - _last if _last >= 0.0 else 0.0
 	_last = t
 	for w: String in _hands:
-		_move_arm(w, _grip(w, t), 1.0, dt)
+		_move_arm(w, _grip(w, t), float(own_arm[w]), dt)
 
 
 ## Over to the ordinary poses (the sill, the seat), once this frame's is set: the arms let go by `k` 0..1.
@@ -491,6 +562,10 @@ func _plant(on: bool) -> void:
 	if on == _planted:
 		return
 	_planted = on
+	if person.has_meta("elder"):   # (the legs are worked out here, the bent knees too)
+		person.set_meta("own_legs", on)
+		person.set_meta("sway", Vector3.UP * ElderBody.KNEES if on else Vector3.ZERO)
+		person.set_meta("walk_lean", 0.0)
 	var soles := person.get_node_or_null("Soles")
 	if soles:
 		soles.set_process(not on)
@@ -603,7 +678,8 @@ func _arms(turns: Dictionary, t: float, f: float, s: float) -> void:
 # next), then the one elbow a human arm has for it. (Mixing a swinging pose with an arm IK, as before, left the elbow to
 # flip and the wrist to fold back: limbs like a rag doll's, owner.)
 
-const HOLDS := ["roof", "handle", "door_top"]   # grips that carry their weight
+const HOLDS := ["roof", "door_top"]   # grips that carry their weight (not the handle: nobody leans to it, owner 2026-12-22)
+const DRAG := 0.16           # m a hand holding on may draw the body off its feet's way, at most (owner 2026-12-23: they leaned far out and glided back)
 const ARM_OUT := 0.965       # how straight an arm gets, at most
 const ARM_IN := 0.36         # ... and how folded
 const BEND := 0.85           # rad, how far a hand bends off its forearm, at most
@@ -681,6 +757,21 @@ func _elbow(h: String, p: Vector3, l1: float, l2: float) -> Array:
 	return [along * (c * l1) + out * (sqrt(1.0 - c * c) * l1), out]
 
 
+const DOOR_GRIPS := ["edge", "handle"]   # taken at the waist, whatever the distance
+
+
+## `to`, or if that's too far for the arm the nearest to it at the SAME height (an arm just pointed at a far door came up
+## to the chest).
+func _level_with(arm: Array, to: Vector3, hand: float) -> Vector3:
+	var far := (float(arm[1]) + float(arm[2])) * ARM_OUT + hand * 0.7
+	var d := to - (arm[0] as Vector3)
+	if d.length() <= far:
+		return to
+	var y := clampf(d.y, -far * 0.95, far * 0.95)
+	var flat := Vector3(d.x, 0.0, d.z).limit_length(sqrt(far * far - y * y))
+	return (arm[0] as Vector3) + flat + Vector3.UP * y
+
+
 ## A grip for hand `w`: [the wrist's spot, the hand (x = fingers, z = palm) or null, the fingers' curl].
 func _taken(w: String, name: String) -> Array:
 	var r: Variant = (grips[name] as Callable).call()
@@ -688,6 +779,8 @@ func _taken(w: String, name: String) -> Array:
 		return [r, null, CURLS.fist]
 	var h := side_of(w)
 	var arm := _arm(w)
+	if name in DOOR_GRIPS:
+		r = [_level_with(arm, r[0], float(_hand_len[h])), r[1], r[2], r[3]]
 	var dir := (r[1] as Vector3).normalized()
 	var bent := dir
 	for i in 3:   # (no further off the forearm than a wrist bends; the forearm moves with it)
@@ -756,13 +849,13 @@ func _move_arm(w: String, g: Dictionary, own: float, dt: float) -> void:
 	if not _now.has(w):
 		_now[w] = {"p": goal, "v": Vector3.ZERO, "goal": goal, "own": own}
 	var s: Dictionary = _now[w]
-	if dt > 0.0:
+	if dt > 0.004:   # (a sliver of a step, as when the stairs studio seeks, made the speed below blow up: arms flung out)
 		var off: Vector3 = (s.p as Vector3) - goal
 		var j: Vector3 = ((s.v as Vector3) + off * FOLLOW) * dt
 		var fade := exp(-FOLLOW * dt)
 		var v: Vector3 = ((s.v as Vector3) - j * FOLLOW) * fade
 		s.p = (goal + (off + j) * fade).lerp(goal, g.locked)
-		s.v = v.lerp((goal - (s.goal as Vector3)) / dt, g.locked)
+		s.v = v.lerp((goal - (s.goal as Vector3)) / dt, g.locked).limit_length(4.0)
 		s.own = move_toward(s.own, own, 3.5 * dt)
 	s.goal = goal
 	var p: Vector3 = level * (s.p as Vector3)

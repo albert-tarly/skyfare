@@ -67,6 +67,8 @@ var _was_home := false
 var _money_seen := -1.0
 var _last := {}                      # moment -> last line number used
 var _water_said := -1e9              # when the "cold water" line last played
+var _scrape_at := -1.0               # a scrape line is due at this _now (pushed back by every new bang)
+var _scrape_said := -1e9             # when the last scrape line played
 const WATER_AGAIN := 90.0
 
 
@@ -88,6 +90,7 @@ func _process(delta: float) -> void:
 	_now += delta
 	_calm_t -= delta
 	_check -= delta
+	_scrape_due()
 	if _check > 0.0:
 		return
 	_check = CHECK
@@ -317,9 +320,28 @@ func _say(key: String, react: bool) -> bool:
 	return true
 
 
+## A burst of bangs = one scrape line, PAX_ROUGH_PAUSE after the last one, at most one per SELF_SCRAPE_GAP
+## (owner, 2026-12-21: the lines still came on every repeated crash).
 func _on_crashed(_strength: float) -> void:
-	if int(fares.get("stage")) != 2:
-		_moment("SCRAPE", true, 0.6)
+	if talk:
+		if talk.kind == "self" and not _playing_react:
+			talk.stop()   # a bang silences the driver's musing at once
+		talk.hold(Economy.PAX_ROUGH_PAUSE)   # calm self-talk waits out the burst
+	if int(fares.get("stage")) == 2 or _now - _scrape_said < Economy.SELF_SCRAPE_GAP:
+		return
+	_scrape_at = _now + Economy.PAX_ROUGH_PAUSE
+
+
+func _scrape_due() -> void:
+	if _scrape_at < 0.0 or _now < _scrape_at:
+		return
+	var others: float = talk.call("_others_left") if talk else 0.0   # a rage outburst: let it finish
+	if others > 0.0:
+		_scrape_at = _now + others + 0.5
+		return
+	_scrape_at = -1.0
+	if _moment("SCRAPE", true):
+		_scrape_said = _now
 
 
 ## Into the sea: "the water's cold today" (not every bounce: once per WATER_AGAIN).

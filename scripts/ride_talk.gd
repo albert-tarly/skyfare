@@ -22,6 +22,7 @@ var _t := 0.0
 var _len := 0.0
 var _wait := 0.0
 var _quiet := 0.0                    # seconds of silence left after the last line (Economy.TALK_QUIET)
+var _hold := 0.0                     # a crash burst: no conversation line starts for this long (hold())
 var _player: AudioStreamPlayer
 ## The line being said right now ({key, voice, text, who}, empty in a pause or when quiet), how long it has
 ## been playing and how long it is: PaxActing acts on it.
@@ -126,6 +127,19 @@ static func _gap_after(voice: String) -> float:
 	return float(_gaps.get("%s/%s" % [lang, voice], GAP))
 
 
+## How long `lines` take to play: each recorded take (else the caption's reading time) and the pause after it.
+static func duration(lines: Array[Dictionary]) -> float:
+	var total := 0.0
+	for line: Dictionary in lines:
+		if line.has("pause"):
+			total += float(line.pause)
+			continue
+		var take := Sfx.voice_stream(str(line.get("voice", "")))
+		total += take.get_length() if take else 1.2 + str(line.get("text", "")).length() * 0.055
+		total += maxf(_gap_after(str(line.get("voice", ""))), 0.0)
+	return total
+
+
 func busy() -> bool:
 	return kind != ""
 
@@ -134,7 +148,13 @@ func busy() -> bool:
 ## another): calm lines (the conversation, the driver musing) wait it out; reactions (a crash, a scrape,
 ## the goodbye) don't.
 func quiet() -> bool:
-	return _quiet > 0.0
+	return _quiet > 0.0 or _hold > 0.0
+
+
+## A bang: the conversation (and calm self-talk) starts no new line until `seconds` after the last bang of a
+## burst (owner, 2026-12-21: dialog lines went on through repeated crashes). Reactions aren't held.
+func hold(seconds: float) -> void:
+	_hold = maxf(_hold, seconds)
 
 
 func stop() -> void:
@@ -196,6 +216,7 @@ func _next() -> void:
 
 func _process(delta: float) -> void:
 	_quiet = maxf(0.0, _quiet - delta)
+	_hold = maxf(0.0, _hold - delta)
 	if _line.is_empty():
 		return
 	_t += delta
@@ -205,7 +226,7 @@ func _process(delta: float) -> void:
 	var gap := 0.0 if _line.has("pause") else _gap_after(str(_line.get("voice", "")))
 	if _t >= _len + minf(HOLD, maxf(gap, 0.0) + 0.05):
 		_panel.visible = false
-	if _t >= _len + gap:
+	if _t >= _len + gap and not (_hold > 0.0 and kind in ["talk", "board", "self"]):
 		_next()
 	if not _panel.visible:
 		return

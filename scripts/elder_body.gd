@@ -877,7 +877,7 @@ static func hang_head(sk: Skeleton3D, globals: Array[Transform3D]) -> int:
 ## from its neutral place, toe-down pitch]}; none = where it stands). Blends out as they sit.
 static func legs(person: Node3D, sk: Skeleton3D, globals: Array[Transform3D], sit: float) -> void:
 	var rest: Array = person.get_meta("neutral_globals", [])
-	if rest.is_empty() or sit >= 1.0:
+	if rest.is_empty() or sit >= 1.0 or bool(person.get_meta("own_legs", false)):   # (TipsyBody has the legs)
 		return
 	var feet: Dictionary = person.get_meta("feet", {})
 	for h: String in ["L", "R"]:
@@ -961,6 +961,7 @@ class Stick extends RefCounted:
 	var _since := {}            # ... standing still: s into it
 	var _dist := 0.0
 	var _last := Vector3.INF
+	var own_feet := true        # false: the stick only, somebody else moves the feet (SitMoves)
 	var upright := 0.0          # 0..1: straightening up a bit (beside the car door)
 	var _lean := 0.0            # 0 standing .. 1 walking (WALK_LEAN)
 	var _ik: SkeletonModifier3D
@@ -1043,7 +1044,7 @@ class Stick extends RefCounted:
 		_lean = move_toward(_lean, float(walking), dt * 1.4)
 		person.set_meta("walk_lean", (smoothstep(0.0, 1.0, _lean) - 0.7 * upright) * lerpf(1.0, hold, float(upright <= 0.0)))
 		var u := fposmod(_dist / STRIDE, 1.0)
-		for k: String in ["stick", first, hand]:
+		for k: String in (["stick", first, hand] if own_feet else ["stick"]):
 			var span := STICK_T if k == "stick" else (FOOT_T[0] if k == first else FOOT_T[1]) as Vector2
 			var now: Vector3 = tip if k == "stick" else _feet[k]
 			var to: Vector3 = home[k]
@@ -1085,11 +1086,15 @@ class Stick extends RefCounted:
 			var a := (rest[sk.find_bone("Foot." + h)] as Transform3D).origin
 			var q := inv * (_feet[h] as Vector3)
 			feet[h] = [Vector3(-q.x - a.x, FOOT_LIFT * float(lift[h]), -q.z - a.z), pitch[h]]
-		person.set_meta("feet", feet)
+		if own_feet:
+			person.set_meta("feet", feet)
+		else:
+			person.set_meta("walk_lean", 0.0)
 		# the weight goes over the foot that stands and onto the stick; the body waits while the stick moves
 		var over := 0.022 * (float(lift[first]) - float(lift[hand])) * (1.0 if first == "R" else -1.0)
 		var hang := -0.02 * float(lift.stick)
-		person.set_meta("sway", Vector3(over, -0.012 * (float(lift.L) + float(lift.R)), hang))
+		if own_feet:
+			person.set_meta("sway", Vector3(over, -0.012 * (float(lift.L) + float(lift.R)), hang))
 		# The stick: its handle goes along with its tip, a bit more than half as far; the arm follows it.
 		var rel := (tip - at).dot(fwd) / sc
 		var top := at + (out * (STICK_SIDE - 0.01) + fwd * (0.17 + 0.07 * _lean + 0.5 * (rel - STICK_REST))) * sc

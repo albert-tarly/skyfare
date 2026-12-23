@@ -63,11 +63,11 @@ sit down, and picks it up again before getting out.
 | Exec | case / coffee cup | no: brisk, balanced | pops open by itself; puts the case on the seat, pulls the door shut with that hand |
 | VIP | phone / handbag in the arm's crook, hand free | fingertips only, with distaste | opens it by the handle with two fingers |
 | Partier | phone / nothing | no, wobbles: the arms fly out to balance, one grab at the rail halfway up | pops open by itself; falls onto the seat, kicks it shut with a foot |
-| Shady | duffel bag / hand in the pocket | no | opens it with the bag hand still holding the bag, throws the bag in first |
+| Shady | duffel bag / handrail | yes, both ways (owner 2026-12-23) | opens it with the bag hand still holding the bag, throws the bag in first |
 | Couple | her: phone / bag strap; him: phone / handrail | him only | she opens it (phone hand), he shuts it (as now) |
 | Elder | walking stick / handrail | yes, both slow | opens it by the handle (as now) |
 | Android | both arms still at the sides | no: perfectly balanced, no hand moves | opens it by the handle, one smooth exact move |
-| Streamer | selfie stick filming themselves / handrail or waving at the camera | sometimes | opens it with the free hand, still filming |
+| Streamer | selfie stick filming themselves / handrail (waves only while walking) | yes, both ways (owner 2026-12-23) | opens it with the free hand, still filming |
 | Tourist | camera / handrail; looks around and snaps one photo on the stairs | yes | opens it by the handle (as now) |
 | Worker | toolbox / handrail, leaning on it | yes, heavily | opens it by the handle, pushes the toolbox in first |
 

@@ -84,6 +84,14 @@ Part of the `character-acting` skill. Short to long: studio photo (seconds) -> c
   triangle; clash_watch.gd). ~1 min for both bodies. Under 3-4 cm on a hand is a hand touching; a palm on the door is meant to be there. "car" also holds
   the cab's lining and the bench, so a few cm where the bag lands is the cushion. It can't tell a worn strap from a fault, so film too.
 
+- **Through the car door or the taxi's side**: `--pax-acting=<TYPE> --acting-parts=NONE --door-poke`, headless at 10 fps (tools/door_poke.gd): people, props and worn things, cm out on
+  the other side. "leg ... shell" is always there (feet by the partition). Then look at 12 fps frames from `--cut-cam-tail`: a fingertip in the window shows only there.
+- **Hands and arms inside things**: `--hand-check` (tools/hand_check.gd: depth of each hand, forearm and upper arm in the legs, body, partner, seat, bag, every frame,
+  after the arm IK), then `python tools/overlap_list.py <ride logs> [<in/out logs>]` -> export/acting/overlaps.html: the owner's list to tick fix / fine. Under 2.5 cm is touching.
+  The logs must come from the same scripts, `--pax-seed` and 6 fps as the frame pages (frames are matched by the lines' labels).
+  Quick version, every held pose of a type: `--acting-still=window --acting-tour[=BOARD_1,idle] --hand-check --hand-check-cab --hand-check-tour`
+  (headless, 6 fps; `[tour] pose` lines name the pose, one look per pose once settled; `--acting-tour-part=1/3` = a third of them). Photos from the frame pages' cameras: `--acting-cam=14` with the tour.
+
 ## What to look out for
 
 - **Force the body model** in review renders: `--pax-model=<PEOPLE index>` (fares.gd), `acting_stills.ps1 -ModelM 2 -ModelF 7`;

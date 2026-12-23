@@ -1144,6 +1144,11 @@ const LANES_SCENE := 10.0
 const RIGHTS_FROM := 8.6       # s into the arrest: the rights start as the tow sets off
 const RIGHTS_EACH := 4.0       # s per rights caption (3 of them)
 const TAXI_HALF_LENGTH := 2.4        # the taxi body is 2.4 x 1.4 x 4.8 (car.gd)
+## The Skyfare taxi (CAR_SCRIPT.SKYFARE_TAXI): its nose reaches 3.01 m ahead of the body's origin; the bumper
+## hook goes on its front corner (x 0.75, measured: z -2.83 there).
+const CAR_SCRIPT := preload("res://scripts/car.gd")
+const SKYFARE_NOSE := 3.01
+const SKYFARE_BUMPER := Vector3(0.75, -0.3, -2.85)
 const ARREST_AHEAD := 0.8            # the cruiser's front door lines up this far ahead of the taxi's nose
 const DOOR_CENTRE_Z := -0.28         # the cruiser's front door centre (its local z)
 const ARREST_SIDE := 2.45            # centre to centre, side by side: a hand's breadth between them
@@ -1161,6 +1166,8 @@ const CRUISER_DOOR_DEPTH := 0.08       # the door's thickness (its inner panel s
 const SIGN_Y := -0.06                # height of the SKY / PATROL lettering on the doors
 const OFFICER_LEAN := 0.75            # rad: the officer's torso out of the door (left)
 const OFFICER_SCALE := 0.76          # seated in the low cruiser cab
+const OFFICER_BACK := 0.15           # the arrest cab's seat this far back: bowed in the low cab, his cap went through
+                                     # the windshield (owner, 2026-12-21)
 const CABLE_OUT := 9.0               # winch cable paid out before the taxi gets dragged
 const TOW_LANE_HALF := 14.0          # metres from a street's middle line still counted as in that street (towers <= 23 m half width)
 const SMOG_CREEP := 4.0              # m/s: the cruiser feeling its way through the smog
@@ -1360,7 +1367,8 @@ func _scene_arrest(c: Dictionary, after: Callable) -> void:
 	# leans out to his left with the hook in his left hand.
 	var s := 1.0
 	# The cruiser's door centre (its z -0.28) level with a point ARREST_AHEAD past the taxi's nose.
-	var spot := tp + fwd * (TAXI_HALF_LENGTH + ARREST_AHEAD + DOOR_CENTRE_Z) + right * s * ARREST_SIDE
+	var nose := SKYFARE_NOSE if CAR_SCRIPT.SKYFARE_TAXI else TAXI_HALF_LENGTH
+	var spot := tp + fwd * (nose + ARREST_AHEAD + DOOR_CENTRE_Z) + right * s * ARREST_SIDE
 	if from.distance_to(spot) > 60.0:
 		from = spot - fwd * 30.0 + Vector3.UP * 3.0
 	var from_yaw := node.rotation.y
@@ -1402,6 +1410,8 @@ func _scene_arrest(c: Dictionary, after: Callable) -> void:
 	add_child(cable)
 	var winch_local := Vector3(-s * 0.85, -0.2, 0.15)       # the drum on the floor by the door
 	var bumper_local := Vector3(s * 1.05, -0.3, -TAXI_HALF_LENGTH - 0.02)   # the taxi's front bumper, cruiser side
+	if CAR_SCRIPT.SKYFARE_TAXI:
+		bumper_local = SKYFARE_BUMPER * Vector3(s, 1, 1)
 	var cam := _scene_camera()
 	var st := {"siren": true, "door_o": false, "door_c": false, "clank": false, "whirr": false, "tug": false,
 		"lines": 0, "taxi": Transform3D(Basis(Vector3.UP, t_yaw), tp), "slack": 0.0, "yaw": from_yaw, "heading": fwd}
@@ -1462,6 +1472,7 @@ func _scene_arrest(c: Dictionary, after: Callable) -> void:
 		var grab := smoothstep(3.6, 4.4, t)
 		var lean_out := smoothstep(4.2, 5.6, t) * (1.0 - smoothstep(6.4, 7.2, t))
 		Models.pose(cop, 1.0, 0.5, 0.0, "Idle_Neutral", 0.0, Vector2(-OFFICER_LEAN * lean_out, -0.25 * lean_out))
+		_place_cap(cop)
 		ik.influence = grab * (1.0 - smoothstep(6.4, 7.0, t))
 		var winch := node.to_global(winch_local)
 		var taxi_xf: Transform3D = st.taxi
@@ -1632,8 +1643,8 @@ func _arrest_cabin(node: Node3D, model: Node3D, side: float) -> Node3D:
 		root.add_child(copy)
 	var trim := StandardMaterial3D.new()
 	trim.albedo_color = Color(0.12, 0.13, 0.16)
-	_cab_box(root, Vector3(0.5, 0.1, 0.5), Vector3(side * 0.45, -0.25, 0.0), trim)                # seat
-	_cab_box(root, Vector3(0.5, 0.55, 0.1), Vector3(side * 0.45, 0.02, 0.27), trim, Vector3(0.15, 0.0, 0.0))
+	_cab_box(root, Vector3(0.5, 0.1, 0.5), Vector3(side * 0.45, -0.25, OFFICER_BACK), trim)                # seat
+	_cab_box(root, Vector3(0.5, 0.55, 0.1), Vector3(side * 0.45, 0.02, 0.27 + OFFICER_BACK), trim, Vector3(0.15, 0.0, 0.0))
 	_cab_box(root, Vector3(1.7, 0.25, 0.4), Vector3(0.0, -0.05, -0.95), trim)                    # dashboard
 	var drum := MeshInstance3D.new()
 	var dm := CylinderMesh.new()
@@ -1651,7 +1662,7 @@ func _arrest_cabin(node: Node3D, model: Node3D, side: float) -> Node3D:
 	var cop := Models.person(2, "")
 	cop.name = "Officer"
 	cop.scale = Vector3.ONE * OFFICER_SCALE   # the low cab (the taxi's passengers get the same treatment)
-	var seat := Vector3(side * 0.45, -0.48 - Models.SIT_DROP * OFFICER_SCALE, 0.05)
+	var seat := Vector3(side * 0.45, -0.48 - Models.SIT_DROP * OFFICER_SCALE, 0.05 + OFFICER_BACK)
 	cop.position = seat
 	cop.set_meta("seat", seat)
 	root.add_child(cop)
@@ -1667,6 +1678,7 @@ func _arrest_cabin(node: Node3D, model: Node3D, side: float) -> Node3D:
 	capm.height = 0.06
 	cap.mesh = capm
 	cap.material_override = navy
+	cap.name = "Cap"   # follows the head every frame (_place_cap): it stayed behind in the windshield (owner, 2026-12-21)
 	cop.add_child(cap)
 	cap.transform = Transform3D(Basis.looking_at(Vector3.FORWARD - up * up.dot(Vector3.FORWARD), up), head.origin + up * CAP_Y)
 	_cab_box(cap, Vector3(0.17, 0.012, 0.08), Vector3(0.0, -0.025, -0.11), lining)

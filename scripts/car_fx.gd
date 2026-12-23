@@ -13,6 +13,7 @@ const BLOOD_AT := 75.0
 const LAYER_EXTERIOR := 2       # taxi body (decals touch nothing else)
 const LAYER_DRIVER := 4         # driver, seen only in the rear-view mirror
 const LAYER_PASSENGER := 8      # passenger (so blood only lands on them)
+const LAYER_DRIVER_OUT := 1 << 12   # render layer 13: the driver seen from outside (every camera but the mirror)
 const BOX := Vector3(2.4, 1.4, 4.8)   # car collider size, for scattering marks on a loaded damaged car
 # Face of a Models.person() (holder space, unscaled): between the eyes, on the skin.
 const FACE := Vector3(0.0, 1.66, -0.2)
@@ -318,16 +319,17 @@ func _crack() -> void:
 		return
 	# Over the cab partition glass (TaxiInterior: 1.38 x 0.5 at (0, 0.32, 0.35)), on the mirror's side.
 	var quad := QuadMesh.new()
-	quad.size = Vector2(1.38, 0.5)
+	var tall := 0.5 + TaxiInterior.GLASS_DROP   # (the glass reaches lower in the Skyfare taxi)
+	quad.size = Vector2(1.38, tall)
 	var mat := StandardMaterial3D.new()
-	mat.albedo_texture = crack_texture(Vector2(randf_range(0.25, 0.75), randf_range(0.3, 0.7)), 1.38 / 0.5)
+	mat.albedo_texture = crack_texture(Vector2(randf_range(0.25, 0.75), randf_range(0.3, 0.7)), 1.38 / tall)
 	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 	quad.material = mat
 	_partition_crack = MeshInstance3D.new()
 	_partition_crack.mesh = quad
-	_partition_crack.position = Vector3(0, 0.32, 0.343)
+	_partition_crack.position = Vector3(0, 0.32 - TaxiInterior.GLASS_DROP * 0.5, 0.343 + TaxiInterior.BENCH_BACK)   # (moved with the bench)
 	_partition_crack.rotation.y = PI    # face the mirror camera (it looks back, +Z)
 	_partition_crack.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	body.add_child(_partition_crack)

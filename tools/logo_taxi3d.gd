@@ -5,7 +5,8 @@ extends SceneTree
 ## modes: "preview" = the approved logo look (shaded, halo, glow) on the logo's dark background;
 ## "base" / "rim" / "streak" / "refl --box=<softbox>" = one light of the look alone (vector tracing);
 ## "shade" = lit and painted on a transparent background; "id" = every part one flat colour (tracing);
-## "dir"/"pos" = mirror direction / world position (aiming the softboxes); "glb" = the model as a .glb.
+## "dir"/"pos" = mirror direction / world position (aiming the softboxes); "glb" = the model as a .glb;
+## "game" = the game's taxi as a .glb (level, true size, clean part borders, the yellow body taller).
 ## The picture is the 2000 x 690 reference frame times `scale`, or the --crop rectangle of it (reference
 ## px); out = .png, or .rgba = raw pixels for tools/logo_taxi_trace.py. How-to: art/logo/README.md
 
@@ -58,7 +59,7 @@ func _init() -> void:
 			for i in boxes.size():
 				if boxes[i].get("name", "") == s.trim_prefix("--box="):
 					_pass_box = i
-	if mode == "glb":
+	if mode == "glb" or mode == "game":
 		_export_glb(out)
 		quit()
 		return
@@ -150,6 +151,159 @@ func _smooth_quad(id: String, q: Array, qn: Array, bend: bool) -> void:
 		st.add_vertex(p[k])
 
 
+## The game build: a lofted quad that falls in several parts, cut exactly along the borders between
+## them (the logo's SUB x SUB squares, each one part, made the borders run in steps: invisible in the logo,
+## jagged up close in the game). Each small triangle is split where its edges cross a border (found by halving).
+func _clean_quad(q: Array, qn: Array, classify: Callable, bend: bool) -> void:
+	for u in SUB:
+		for w in SUB:
+			var c := []; var cn := []
+			for k in [[u, w], [u + 1, w], [u + 1, w + 1], [u, w + 1]]:
+				var fu := float(k[0]) / SUB; var fw := float(k[1]) / SUB
+				c.append(_bilerp(q, fu, fw)); cn.append(_bilerp(qn, fu, fw).normalized())
+			_clean_tri([c[0], c[1], c[2]], [cn[0], cn[1], cn[2]], classify, bend, 0)
+			_clean_tri([c[0], c[2], c[3]], [cn[0], cn[2], cn[3]], classify, bend, 0)
+
+
+func _clean_tri(p: Array, n: Array, classify: Callable, bend: bool, depth: int) -> void:
+	var ids := []
+	for k in 3:
+		ids.append(classify.call(p[k], n[k]))
+	var mid: Vector3 = (p[0] + p[1] + p[2]) / 3.0
+	var mid_n: Vector3 = (n[0] + n[1] + n[2]).normalized()
+	if (ids[0] == ids[1] and ids[1] == ids[2]) or depth > 2:
+		var id: String = ids[0] if ids[0] == ids[1] and ids[1] == ids[2] else classify.call(mid, mid_n)
+		if id != "":
+			_smooth_tri(id, p, n, bend)
+		return
+	# split off the first corner's part: a polygon with points on its two crossing edges
+	var a: String = ids[0]
+	var inside := []; var inside_n := []; var rest := []; var rest_n := []
+	for k in 3:
+		var j := (k + 1) % 3
+		if ids[k] == a:
+			inside.append(p[k]); inside_n.append(n[k])
+		else:
+			rest.append(p[k]); rest_n.append(n[k])
+		if (ids[k] == a) != (ids[j] == a):
+			var lo := 0.0; var hi := 1.0   # lo stays on k's side
+			for it in 14:
+				var m := (lo + hi) * 0.5
+				var pm: Vector3 = (p[k] as Vector3).lerp(p[j], m)
+				var nm: Vector3 = (n[k] as Vector3).lerp(n[j], m).normalized()
+				if (classify.call(pm, nm) == a) == (ids[k] == a):
+					lo = m
+				else:
+					hi = m
+			var tt := (lo + hi) * 0.5
+			var px: Vector3 = (p[k] as Vector3).lerp(p[j], tt)
+			var nx: Vector3 = (n[k] as Vector3).lerp(n[j], tt).normalized()
+			inside.append(px); inside_n.append(nx)
+			rest.append(px); rest_n.append(nx)
+	if a != "":
+		for i in range(1, inside.size() - 1):
+			_smooth_tri(a, [inside[0], inside[i], inside[i + 1]], [inside_n[0], inside_n[i], inside_n[i + 1]], bend)
+	for i in range(1, rest.size() - 1):   # the rest may hold two more parts: again
+		_clean_tri([rest[0], rest[i], rest[i + 1]], [rest_n[0], rest_n[i], rest_n[i + 1]], classify, bend, depth + 1)
+
+
+## One triangle with the surface's own normals, like _smooth_quad.
+func _smooth_tri(id: String, tp: Array, tn: Array, bend: bool) -> void:
+	if not sparts.has(id):
+		var nst := SurfaceTool.new()
+		nst.begin(Mesh.PRIMITIVE_TRIANGLES)
+		sparts[id] = nst
+	var st: SurfaceTool = sparts[id]
+	var p := tp; var nn := tn
+	if bend:
+		p = []; nn = []
+		for k in 3:
+			p.append(_bent(tp[k])); nn.append(_bend_normal(tp[k], tn[k]))
+	var p0: Vector3 = p[0]; var p1: Vector3 = p[1]; var p2: Vector3 = p[2]
+	if (p1 - p0).cross(p2 - p0).length() < 1e-12:
+		return
+	var nsum: Vector3 = nn[0] + nn[1] + nn[2]
+	var order := [0, 1, 2] if (p0 - p2).cross(p0 - p1).dot(nsum) >= 0.0 else [0, 2, 1]
+	for k in order:
+		st.set_normal(nn[k])
+		st.add_vertex(p[k])
+
+
+## The game's taxi: the yellow body 30 % taller (owner, 2026-12-22: room to step in and sit). The body is
+## 0.61 m (y 0.14..0.75), so STRETCH_ADD = 0.18 m goes into the band from the top of the wheel arches to the
+## belt line (STRETCH_Y), eased in and out over STRETCH_EASE so the shading has no crease. Pods and arches
+## (below) stay; the glass cabin, lamp and TAXI letters (above) keep their shape and move up.
+const STRETCH_ADD := 0.18
+const STRETCH_Y := [0.43, 0.80]
+const STRETCH_EASE := 0.05
+
+func _stretch_rate(y: float) -> float:
+	var y0: float = STRETCH_Y[0]; var y1: float = STRETCH_Y[1]
+	return 1.0 + STRETCH_ADD / (y1 - y0) * smoothstep(y0 - STRETCH_EASE, y0 + STRETCH_EASE, y) \
+		* (1.0 - smoothstep(y1 - STRETCH_EASE, y1 + STRETCH_EASE, y))
+
+
+var _stretch_tab := PackedFloat32Array()
+
+func _stretch_y(y: float) -> float:
+	if _stretch_tab.is_empty():   # the integral of the rate, every mm from -1 to 3 m
+		var acc := -1.0
+		for i in 4001:
+			_stretch_tab.append(acc)
+			acc += 0.001 * _stretch_rate(-1.0 + (i + 0.5) * 0.001)
+	var f := clampf((y + 1.0) / 0.001, 0.0, 3999.999)
+	var i0 := int(f)
+	return lerpf(_stretch_tab[i0], _stretch_tab[i0 + 1], f - i0)
+
+
+## Applies the stretch to every mesh (car space) and moves every other direct child (letters, groups) by
+## its origin.
+func _stretch(car: Node3D) -> void:
+	for node in car.find_children("*", "", true, false):
+		var n3 := node as Node3D
+		if n3 == null or n3.has_meta("shaped"):
+			continue
+		var xf := Transform3D()
+		var up: Node = n3
+		while up != car:
+			xf = (up as Node3D).transform * xf
+			up = up.get_parent()
+		if n3 is MeshInstance3D and (n3 as MeshInstance3D).mesh is ArrayMesh:
+			var mi := n3 as MeshInstance3D
+			var src := mi.mesh as ArrayMesh
+			var out := ArrayMesh.new()
+			var inv := xf.affine_inverse()
+			var nb := xf.basis.inverse().transposed()
+			for s in src.get_surface_count():
+				var arr := src.surface_get_arrays(s)
+				var vs: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+				var ns: Variant = arr[Mesh.ARRAY_NORMAL]
+				for i in vs.size():
+					var w := xf * vs[i]
+					var r := _stretch_rate(w.y)
+					if ns != null:
+						var wn := (nb * (ns as PackedVector3Array)[i]).normalized()
+						wn = Vector3(wn.x, wn.y / r, wn.z).normalized()
+						(ns as PackedVector3Array)[i] = (nb.inverse() * wn).normalized()
+					vs[i] = inv * Vector3(w.x, _stretch_y(w.y), w.z)
+				arr[Mesh.ARRAY_VERTEX] = vs
+				if ns != null:
+					arr[Mesh.ARRAY_NORMAL] = ns
+				out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+				out.surface_set_material(s, src.surface_get_material(s))
+			mi.mesh = out
+		elif not (n3 is MeshInstance3D):
+			# a group or a label: its own meshes are handled above, by their car-space points; a label (no
+			# mesh) is moved by where its origin lands
+			if n3 is Label3D:
+				var gy := xf.origin.y
+				n3.position.y += _stretch_y(gy) - gy
+		elif n3.get_parent() == car:
+			# a primitive (the side lines' bars): moved by where its middle lands
+			var gy := xf.origin.y
+			n3.position.y += _stretch_y(gy) - gy
+
+
 func _bilerp(q: Array, fu: float, fw: float) -> Vector3:
 	return q[0] * ((1.0 - fu) * (1.0 - fw)) + q[1] * (fu * (1.0 - fw)) + q[2] * (fu * fw) + q[3] * ((1.0 - fu) * fw)
 
@@ -239,6 +393,8 @@ func _ring(w: float, y0: float, y1: float, n := 5.0, taper := 0.0) -> Array:
 
 
 func _loft(sections: Array, classify: Callable, bend := false) -> void:
+	if mode == "game":
+		return     # the game's body and cabin: _game_shell()
 	# sections: [[z, ring], ...]
 	# The surface is shaded with its own smooth normals (across the ring x along the car), so the softbox
 	# reflections run clean. A quad whose corners fall in different parts is cut SUB x SUB and each piece
@@ -275,6 +431,9 @@ func _loft(sections: Array, classify: Callable, bend := false) -> void:
 			if vid[s][i] == id and vid[s][j] == id and vid[s + 1][j] == id and vid[s + 1][i] == id:
 				if id != "":
 					_smooth_quad(id, q, qn, bend)
+				continue
+			if mode == "game":
+				_clean_quad(q, qn, classify, bend)
 				continue
 			for u in SUB:
 				for w in SUB:
@@ -353,7 +512,9 @@ func _build_car() -> Node3D:
 			return ""            # the lower half only shapes the section; it would poke out under the body
 		var on_front := (absf(n.x) <= 0.5 and c.z > float(rz[1])) or c.z > _slope_z(c.y, true) - float(cab.a_pillar_w)
 		if on_front and c.y < float(cab.cowl_y) + float(cab.cowl_rise) * clampf((c.x + 0.8) / 1.6, 0.0, 1.0):
-			return "paint"       # the cowl in front of the windscreen, across the A-pillars
+			# the cowl in front of the windscreen, across the A-pillars (the game: black trim; the owner read
+			# a body-colour cowl as a yellow reflection on the glass)
+			return "pillar" if mode == "game" else "paint"
 		if absf(n.x) <= 0.5:
 			# top faces, split by position along the car (normals alone stripe on a shallow windscreen)
 			if c.z > float(rz[1]):
@@ -373,9 +534,9 @@ func _build_car() -> Node3D:
 			return "pillar"          # C-pillar
 		return "glass")
 	var car := Node3D.new()
-	var sc: Array = d.view.car_scale if d.has("view") else (d.camera.get("scale", [1, 1, 1]) if d.camera else [1, 1, 1])
+	var sc: Array = [1, 1, 1] if mode == "game" else (d.view.car_scale if d.has("view") else (d.camera.get("scale", [1, 1, 1]) if d.camera else [1, 1, 1]))
 	car.scale = Vector3(sc[0], sc[1], sc[2])
-	if d.has("view"):
+	if d.has("view") and mode != "game":   # the logo's pose; the game's car stands level
 		car.rotation.x = deg_to_rad(float(d.view.get("car_pitch_deg", 0.0)))   # + = nose (+z) down
 		car.rotation.z = deg_to_rad(float(d.view.get("car_roll_deg", 0.0)))    # + = roof tips towards the camera (-x)
 		# the owner's tilt towards the camera on top of the fitted view (the fit leaves it out: it is a
@@ -397,6 +558,8 @@ func _build_car() -> Node3D:
 		mi.mesh = st.commit()
 		mi.material_override = _mat(id)
 		car.add_child(mi)
+	if mode == "game":
+		_game_shell(car)
 	_details(car)
 	_lamp(car)
 	return car
@@ -470,6 +633,13 @@ func _side_x(z: float, y: float) -> float:
 	return _interp(b.z, b.half_w, z) * pow(1.0 - pow(v, 6.5), 1.0 / 6.5)
 
 
+## The side line's height at z (before the stretch): 17 cm under the body's top; on the game's taller body
+## 17 cm under its (stretched) top as well, with the checker stripe under it.
+func _side_line_y(z: float) -> float:
+	var top := _interp(d.body.z, d.body.top, z)
+	return _unstretch(_stretch_y(top) - 0.17) if mode == "game" else top - 0.17
+
+
 ## The body side's outline in plan at z (near side: sx = -1).
 func _side(sx: float, z: float) -> Vector2:
 	return Vector2(sx * _interp(d.body.z, d.body.half_w, z), z)
@@ -489,30 +659,51 @@ func _nose_path(sx: float, y: float, x0: float, z_end: float) -> Array:
 	return pts
 
 
+## The same along the rear face from |x| x0 out to the corner, then forward along the side to z_end.
+func _tail_path(sx: float, y: float, x0: float, z_end: float) -> Array:
+	var tail: float = d.body.z[0]
+	var xc := _side_x(tail, y)
+	var pts := []
+	for i in 7:
+		pts.append(Vector2(sx * lerpf(x0, xc, i / 6.0), tail))
+	for i in range(1, 7):
+		var z := lerpf(tail, z_end, i / 6.0)
+		pts.append(Vector2(sx * _side_x(z, y), z))
+	return pts
+
+
 func _details(car: Node3D) -> void:
 	var b: Dictionary = d.body
 	var nose: float = b.z[-1]
 	# gold line along the near shoulder, from the tail to the windscreen's foot: the edge between the side
 	# and the top, lit by the lamp
-	for i in 48:
+	for i in (0 if mode == "game" else 48):
+		var gs := -1.0
 		var za := lerpf(-2.3, 1.25, i / 48.0); var zb := lerpf(-2.3, 1.25, (i + 1) / 48.0)
 		var zm := (za + zb) * 0.5
 		var h := (_interp(b.z, b.top, zm) - _interp(b.z, b.bottom, zm)) * 0.5
 		var inset := pow(1.0 - pow((h - 0.035) / h, 6.5), 1.0 / 6.5)     # the body's width 3.5 cm under its top
-		_bar(car, "gold", _side(-1.0, za) * Vector2(inset, 1), _side(-1.0, zb) * Vector2(inset, 1),
+		_bar(car, "gold", _side(gs, za) * Vector2(inset, 1), _side(gs, zb) * Vector2(inset, 1),
 			_interp(b.z, b.top, zm) - 0.035, 0.026, 0.004)
 	var cab: Dictionary = d.cabin
 	var taper := 1.0 - float(cab.top_w) / float(cab.base_w)
-	for i in 48:
+	for i in (0 if mode == "game" else 48):
+		var gs := -1.0
 		var za := lerpf(-1.5, 0.3, i / 48.0); var zb := lerpf(-1.5, 0.3, (i + 1) / 48.0)
 		var pa := _cab_edge(za, taper); var pb := _cab_edge(zb, taper)
-		_bar(car, "gold", Vector2(-pa.x, za), Vector2(-pb.x, zb), (pa.y + pb.y) * 0.5, 0.024, 0.004)
+		_bar(car, "gold", Vector2(gs * pa.x, za), Vector2(gs * pb.x, zb), (pa.y + pb.y) * 0.5, 0.024, 0.004)
 	for sx in [-1.0, 1.0]:
 		# side line under the shoulder: cyan, pink towards the tail; and a short sill line between the pods
-		for i in 44:
-			var z0 := lerpf(-2.05, 2.1, i / 44.0); var z1 := lerpf(-2.05, 2.1, (i + 1) / 44.0)
-			var y := _interp(b.z, b.top, (z0 + z1) * 0.5) - 0.17
-			_bar(car, "line_pink" if z0 < -1.45 else "line_cyan", _side(sx, z0), _side(sx, z1), y, 0.022, 0.004)
+		# (the game: short pieces on the side's own curve at that height: long ones on the plan's widest line
+		# stood out and stepped where the body rounds towards the nose)
+		var ns := 220 if mode == "game" else 44
+		for i in ns:
+			var z0 := lerpf(-2.05, 2.1, float(i) / ns); var z1 := lerpf(-2.05, 2.1, float(i + 1) / ns)
+			var y := _side_line_y((z0 + z1) * 0.5)
+			var a0 := _side(sx, z0); var a1 := _side(sx, z1)
+			if mode == "game":
+				a0 = Vector2(sx * _side_x(z0, y), z0); a1 = Vector2(sx * _side_x(z1, y), z1)
+			_bar(car, ("signal" if mode == "game" else "line_pink") if z0 < -1.45 else "line_cyan", a0, a1, y, 0.022, 0.004)
 		for i in 16:
 			var z0 := lerpf(-0.45, 1.4, i / 16.0); var z1 := lerpf(-0.45, 1.4, (i + 1) / 16.0)
 			_bar(car, "line_cyan", _side(sx, z0), _side(sx, z1), 0.27, 0.018, 0.004)
@@ -524,12 +715,21 @@ func _details(car: Node3D) -> void:
 		# round it and a little way back along the side
 		var path := _nose_path(sx, ly, 0.4, 2.33)
 		for i in path.size() - 1:
-			_bar(car, lid, path[i], path[i + 1], ly, 0.065)
+			var pid := lid
+			if mode == "game":   # headlights white, their outer ends the turn signals
+				pid = "signal" if absf((path[i] as Vector2).x + (path[i + 1] as Vector2).x) * 0.5 > 0.8 else "head"
+			_bar(car, pid, path[i], path[i + 1], ly, 0.065)
 		for i in range(1, path.size() - 4):
 			_bar(car, "light_core", path[i], path[i + 1], ly, 0.013, 0.019, 0.004)
 		# tail: a small pink light low on each rear corner
-		_bar(car, "light_pink", _side(sx, -2.38), _side(sx, -2.2), 0.52, 0.05)
-		_bar(car, "light_core", _side(sx, -2.36), _side(sx, -2.24), 0.52, 0.015, 0.019, 0.004)
+		if mode == "game":   # one whole light per side, along the rear face and round the corner (as the headlights)
+			var tp := _tail_path(sx, 0.52, 0.45, -2.2)
+			for i in tp.size() - 1:
+				_bar(car, "tail", tp[i], tp[i + 1], 0.52, 0.05)
+		else:
+			_bar(car, "light_pink", _side(sx, -2.38), _side(sx, -2.2), 0.52, 0.05)
+		if mode != "game":
+			_bar(car, "light_core", _side(sx, -2.36), _side(sx, -2.24), 0.52, 0.015, 0.019, 0.004)
 	# cyan bumper line across the face
 	_bar(car, "line_cyan", Vector2(-0.5, nose), Vector2(0.5, nose), float(d.get("lights_y", 0.63)) - 0.2, 0.022, 0.006)
 	# wheel arches over the pods: a dark recess on the side with a lit lip, following the side's curve
@@ -614,8 +814,9 @@ func _arch(car: Node3D, sx: float, zc: float, yc: float, ea: float, eb: float) -
 		for v in [i0, q0, q1, i0, q1, i1]:
 			lip.add_vertex(v)
 	lip.generate_normals()
-	var mi := MeshInstance3D.new(); mi.mesh = lip.commit(); mi.material_override = _mat("arch_rim")
-	car.add_child(mi)
+	if mode != "game":   # (the game's taxi has no lit lip: owner, 2026-12-22)
+		var mi := MeshInstance3D.new(); mi.mesh = lip.commit(); mi.material_override = _mat("arch_rim")
+		car.add_child(mi)
 	_well(car, sx, zc, yc, ea, eb)
 
 
@@ -650,7 +851,7 @@ func _lamp(car: Node3D) -> void:
 	# its ends slope in towards a narrower top, every edge and corner rounded. Built from horizontal
 	# rounded rectangles stacked from the base (sunk into the roof) to the flat top; TAXI on the
 	# front and back faces
-	var l: Dictionary = d.lamp
+	var l := _lamp_d()
 	var lz := float(l.z)
 	var ly0 := float(l.y0); var ly1 := float(l.y1)
 	var lamp := Node3D.new()           # the whole lamp rolls about its base (far end up)
@@ -665,6 +866,9 @@ func _lamp(car: Node3D) -> void:
 		rings.append(_lamp_ring(y))
 	var face := SurfaceTool.new(); face.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var ends := SurfaceTool.new(); ends.begin(Mesh.PRIMITIVE_TRIANGLES)
+	# these triangles turn their front (Godot: clockwise) inwards; the logo draws both sides, the game's lamp
+	# material only the front, so in the game it showed its inside (owner 2026-12-22): wound the other way there
+	var flip := mode == "game"
 	for i in levels:
 		var r0: Array = rings[i]; var r1: Array = rings[i + 1]
 		for j in r0.size():
@@ -673,13 +877,13 @@ func _lamp(car: Node3D) -> void:
 				var t0: Vector3 = tri[0]; var t1: Vector3 = tri[1]; var t2: Vector3 = tri[2]
 				var nrm := (t1 - t0).cross(t2 - t0).normalized()
 				var st: SurfaceTool = ends if absf(nrm.x) > 0.7 else face
-				for v in tri:
+				for v in ([t0, t2, t1] if flip else tri):
 					st.add_vertex(v)
 	# the flat top
 	var top: Array = rings[levels]
 	var tc := Vector3(0, ly1, lz)
 	for j in top.size():
-		for v in [tc, top[(j + 1) % top.size()], top[j]]:
+		for v in ([tc, top[j], top[(j + 1) % top.size()]] if flip else [tc, top[(j + 1) % top.size()], top[j]]):
 			face.add_vertex(v)
 	for pair in [[face, "lamp"], [ends, "lamp_end"]]:
 		var st: SurfaceTool = pair[0]
@@ -710,12 +914,25 @@ func _lamp(car: Node3D) -> void:
 		lab.rotation = Vector3(-lean, 0.0 if side > 0 else PI, 0)
 		lab.scale = Vector3(float(l.text_w) / (353.0 * px), 1.0, 1.0)     # "TAXI" is 353 px wide at size 160
 		lamp.add_child(lab)
+	if mode == "game" and d.has("game_lamp"):   # built in the final frame: the stretch must leave it alone
+		lamp.set_meta("shaped", true)
+		for c in lamp.find_children("*", "", true, false):
+			c.set_meta("shaped", true)
+
+
+## The roof lamp's shape: the game car's own (d.game_lamp, in its final frame) or the logo's.
+func _lamp_d() -> Dictionary:
+	if mode == "game" and d.has("game_lamp"):
+		var l: Dictionary = (d.lamp as Dictionary).duplicate()
+		l.merge(d.game_lamp, true)
+		return l
+	return d.lamp
 
 
 ## The lamp's half length (x) and half depth (y) at height y: straight slopes in from the base,
 ## rounding over into the flat top over its last top_round metres.
 func _lamp_size(y: float) -> Vector2:
-	var l: Dictionary = d.lamp
+	var l := _lamp_d()
 	var ly0 := float(l.y0); var ly1 := float(l.y1)
 	var t := clampf((y - ly0) / (ly1 - ly0), 0.0, 1.0)
 	var rt := float(l.top_round)
@@ -729,8 +946,8 @@ func _lamp_size(y: float) -> Vector2:
 ## the same number of points every time so the rings can be joined.
 func _lamp_ring(y: float) -> Array:
 	var sz := _lamp_size(y)
-	var lz := float(d.lamp.z)
-	var rc := minf(float(d.lamp.corner_r), sz.y * 0.9)
+	var lz := float(_lamp_d().z)
+	var rc := minf(float(_lamp_d().corner_r), sz.y * 0.9)
 	var pts := []
 	var arc := 12; var edge := 10
 	var cs := [Vector2(sz.x - rc, sz.y - rc), Vector2(-(sz.x - rc), sz.y - rc), Vector2(-(sz.x - rc), -(sz.y - rc)), Vector2(sz.x - rc, -(sz.y - rc))]
@@ -1142,6 +1359,8 @@ func _mat(id: String) -> Material:
 
 
 func _mat_for(id: String) -> Material:
+	if mode == "game":
+		return _game_mat(id)
 	if mode == "glb":
 		return _glb_mat(id)
 	if PASSES.get(mode, 0) > 1 and not NEON.has(id):
@@ -1316,8 +1535,11 @@ func _export_glb(out: String) -> void:
 	var car := _build_car()
 	car.name = "taxi"
 	top.add_child(car)
+	if mode == "game":
+		_stretch(car)
+		_merge_parts(car)
 	_glb_names(car, {})
-	if d.has("view"):
+	if d.has("view") and mode != "game":
 		var cam := Camera3D.new()
 		cam.name = "logo_camera"
 		cam.fov = float(d.view.fov)
@@ -1332,6 +1554,39 @@ func _export_glb(out: String) -> void:
 		err = doc.write_to_filesystem(state, out)
 	print("glb %s: %s" % [out, error_string(err)])
 	top.free()
+
+
+## The game build: the details' many small pieces (each side line alone was 220 bars) become one mesh per
+## part: one draw call each instead of hundreds.
+func _merge_parts(car: Node3D) -> void:
+	var groups := {}
+	for c in car.get_children():
+		var mi := c as MeshInstance3D
+		if mi == null or mi.has_meta("shaped") or mi.material_override == null:
+			continue
+		var id := str(mi.material_override.get_meta("id", ""))
+		if id == "":
+			continue
+		if not groups.has(id):
+			groups[id] = []
+		groups[id].append(mi)
+	for id in groups:
+		var list: Array = groups[id]
+		if list.size() < 2:
+			continue
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		for mi: MeshInstance3D in list:
+			for s in mi.mesh.get_surface_count():
+				st.append_from(mi.mesh, s, mi.transform)
+		var out := MeshInstance3D.new()
+		out.mesh = st.commit()
+		out.material_override = (list[0] as MeshInstance3D).material_override
+		out.set_meta("shaped", true)
+		for mi: MeshInstance3D in list:
+			car.remove_child(mi)
+			mi.free()
+		car.add_child(out)
 
 
 ## Names every mesh after its part (paint, glass, lamp ... numbered when a part has several pieces) and
@@ -1392,4 +1647,774 @@ func _glb_mat(id: String) -> StandardMaterial3D:
 	m.albedo_color = Color(NEON[id][1]) if NEON.has(id) else Color8(22, 20, 46)
 	m.metallic = 0.6 if id == "gold" else (0.1 if glassy else 0.3)
 	m.roughness = 0.05 if glassy else 0.3
+	return m
+
+
+# ------------------------------------------------------------------ the game's taxi: a clean shell
+## The game build (mode "game") makes the body and the cabin again from the logo's own stations, as smooth
+## surfaces sampled on a parameter grid (along the car x round the section). Every border between parts
+## (glass, pillars, checker squares, the opening under the cabin, the wheel arches) is cut where it really
+## runs (found by halving along the grid's edges), the normals come from the surface itself, every painted
+## panel has a dark lining G_LINING inside, and the cabin is open down into the body, with a floor, seats,
+## a dashboard and a partition. Built in the logo's frame (nose +z), the taller body (_stretch_y) included.
+
+const G_LINED := ["paint", "check", "underside", "roof", "pillar"]
+const G_LINING := 0.012
+const G_SQ := 0.12             # checker squares (owner: 9 on each side, 5 in the top row, 4 in the bottom)
+const G_COLS := 9
+var G_CHECK_Y := 0.0           # the stripe's foot (final height): set in _game_shell, just under the side line
+const G_CHECK_Z := -0.25       # its middle along the car
+const SEAT_DROP := 0.1         # the front seats lower (owner 2026-12-22, with the back bench: TaxiInterior.BENCH_DROP)
+const G_FLOOR := 0.45          # the cabin floor (height before the stretch)
+const G_SEAM := 0.004          # half the width of the door seams
+var _gst := {}                 # part -> SurfaceTool
+var _probe := OS.get_environment("TAXI_PROBE") != ""
+var _gcache := {}              # Vector2(u, v) -> [point, normal] for the current patch
+var _gb_tab := PackedFloat32Array()   # body: even steps round the section -> superellipse angle
+var _gc_tab := PackedFloat32Array()   # cabin: the same
+
+
+func _g_st(id: String) -> SurfaceTool:
+	if not _gst.has(id):
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		_gst[id] = st
+	return _gst[id]
+
+
+## A point in the logo's frame -> the game's: the nose bulge, then the taller body.
+func _g_final(p: Vector3) -> Vector3:
+	var q := _bent(p)
+	return Vector3(q.x, _stretch_y(q.y), q.z)
+
+
+## The rounded section (superellipse) by the angle t of a ray from its middle (the logo's cos^(2/e) form
+## is flat-footed: its derivative is infinite at the sides' middles, where a grid then bunched).
+func _se_pt(w: float, y0: float, y1: float, e: float, taper: float, t: float) -> Vector2:
+	var c := (y0 + y1) * 0.5
+	var h := (y1 - y0) * 0.5
+	var cx := cos(t)
+	var sy := sin(t)
+	var r := pow(pow(absf(cx) / w, e) + pow(absf(sy) / h, e), -1.0 / e)
+	var x := r * cx
+	var y := c + r * sy
+	x *= 1.0 - taper * clampf((y - y0) / maxf(y1 - y0, 0.001), 0.0, 1.0)
+	return Vector2(x, y)
+
+
+## The ray angle (on the +x side, -PI/2 .. 0) where the section is dy under its middle.
+func _se_t_at(w: float, h: float, e: float, dy: float) -> float:
+	if dy <= -h:
+		return -PI * 0.5
+	var lo := -PI * 0.5
+	var hi := 0.0
+	for i in 40:
+		var m := (lo + hi) * 0.5
+		if _se_pt(w, -h, h, e, 0.0, m).y < dy:
+			lo = m
+		else:
+			hi = m
+	return (lo + hi) * 0.5
+
+
+## s (0..1, even steps along the curve) -> the superellipse angle t, from t0 to t1.
+func _arc_table(w: float, y0: float, y1: float, e: float, taper: float, t0: float, t1: float) -> PackedFloat32Array:
+	var nd := 6000
+	var cum := PackedFloat32Array([0.0])
+	var prev := _se_pt(w, y0, y1, e, taper, t0)
+	for i in range(1, nd + 1):
+		var p := _se_pt(w, y0, y1, e, taper, lerpf(t0, t1, float(i) / nd))
+		cum.append(cum[i - 1] + p.distance_to(prev))
+		prev = p
+	var out := PackedFloat32Array()
+	var j := 0
+	for k in 2001:
+		var at := cum[nd] * k / 2000.0
+		while j < nd - 1 and cum[j + 1] < at:
+			j += 1
+		var f := clampf((at - cum[j]) / maxf(cum[j + 1] - cum[j], 1e-9), 0.0, 1.0)
+		out.append(lerpf(lerpf(t0, t1, float(j) / nd), lerpf(t0, t1, float(j + 1) / nd), f))
+	return out
+
+
+func _tab(tab: PackedFloat32Array, s: float) -> float:
+	var f := clampf(s, 0.0, 1.0) * (tab.size() - 1)
+	var i := mini(int(f), tab.size() - 2)
+	return lerpf(tab[i], tab[i + 1], f - i)
+
+
+func _tab_inv(tab: PackedFloat32Array, t: float) -> float:
+	var lo := 0
+	var hi := tab.size() - 1
+	if t <= tab[0]:
+		return 0.0
+	if t >= tab[hi]:
+		return 1.0
+	while hi - lo > 1:
+		var m := (lo + hi) / 2
+		if tab[m] < t:
+			lo = m
+		else:
+			hi = m
+	return (lo + (t - tab[lo]) / maxf(tab[hi] - tab[lo], 1e-9)) / (tab.size() - 1)
+
+
+# ---- the body: z along the car, v round the section (0 = the +x side's middle, counter-clockwise)
+
+func _gb(z: float, v: float) -> Vector3:
+	var b: Dictionary = d.body
+	var q := _se_pt(_interp(b.z, b.half_w, z), _interp(b.z, b.bottom, z), _interp(b.z, b.top, z), 6.5, 0.0, _tab(_gb_tab, v))
+	return Vector3(q.x, q.y, z)
+
+
+## The body's outward normal before the bend and stretch (what the part rules read).
+func _gb_n(z: float, v: float) -> Vector3:
+	var dz := (_gb(z + 0.002, v) - _gb(z - 0.002, v))
+	var dv := (_gb(z, v + 0.001) - _gb(z, v - 0.001))
+	var n := dv.cross(dz).normalized()
+	var p := _gb(z, v)
+	var b: Dictionary = d.body
+	var mid := (_interp(b.z, b.bottom, z) + _interp(b.z, b.top, z)) * 0.5
+	return n if n.dot(Vector3(p.x, p.y - mid, 0.0)) >= 0.0 else -n
+
+
+## The cabin's width at its foot: the logo's base_w, narrower where the cabin is low over the body (its two
+## ends: there the full width stood out over the body's rounded shoulders as a lip with ears).
+func _cab_w(h: float) -> float:
+	return float(d.cabin.base_w) * lerpf(0.8, 1.0, smoothstep(0.03, 0.2, h))
+
+
+## The cabin's half width at height y (before the stretch) at z; -1 = no cabin there.
+func _cab_x(y: float, z: float) -> float:
+	var cab: Dictionary = d.cabin
+	if z <= float(cab.z[0]) or z >= float(cab.z[-1]):
+		return -1.0
+	var base := _interp(d.body.z, d.body.top, z) - 0.06
+	var roof := maxf(_interp(cab.z, cab.roof, z), base + 0.02)
+	var h := roof - base
+	var vv := absf(y - base) / h
+	if vv >= 1.0 or y < base - 0.06:
+		return -1.0
+	var taper := 1.0 - float(cab.top_w) / float(cab.base_w)
+	var y0 := base - h
+	var w := _cab_w(h) * (1.0 - taper * clampf((y - y0) / (roof - y0), 0.0, 1.0))
+	return w * pow(1.0 - pow(vv, 7.0), 1.0 / 7.0)
+
+
+## The game car's own doors (d.game_doors: the owner's marks) instead of the logo's.
+func _game_doors() -> bool:
+	return mode == "game" and d.has("game_doors")
+
+
+## The B-pillar [z0, z1] (logo frame).
+func _bp() -> Array:
+	return d.game_doors.b_pillar if _game_doors() else d.cabin.b_pillar
+
+
+## The window frames beside the doors' outer edges, [[z0, z1], ...] (the game car only).
+func _frames() -> Array:
+	return d.game_doors.frames if _game_doors() else []
+
+
+## The rear door's outline in the side view (logo frame, before the stretch): [z front, z back, y sill].
+## The front door: from the windscreen's foot to the B-pillar.
+func _door_lines() -> Dictionary:
+	var cab: Dictionary = d.cabin
+	if _game_doors():
+		var gd: Dictionary = d.game_doors
+		return {"rear": [float(gd.b_pillar[0]), float(gd.rear)], "front": [float(gd.front), float(gd.b_pillar[0])], "sill": 0.445}
+	return {"rear": [float(cab.b_pillar[0]), -1.95], "front": [0.45, float(cab.b_pillar[0])], "sill": 0.445}
+
+
+func _gb_label(z: float, v: float) -> String:
+	var c := _gb(z, v)
+	var n := _gb_n(z, v)
+	var ar: Dictionary = d.arch
+	for p in d.pods:
+		if signf(c.x) == signf(float(p[0])) and absf(n.x) > 0.25:
+			var u := (c.z - float(p[2])) / float(ar.a)
+			var w := (c.y - float(ar.y)) / float(ar.b)
+			if absf(u) < 1.0 and (w < 0.0 or u * u + w * w < 1.0):
+				return ""                  # the wheel arch: a hole in the side, lined by _well()
+	if _cab_x(c.y, c.z) > absf(c.x):
+		return ""                          # under the cabin: open into the cabin
+	if n.y < -0.5:
+		return "underside"
+	if absf(n.x) > 0.35:
+		# door seams on the side (below the belt line: above it the pillars are the seams)
+		var dl := _door_lines()
+		var top := _interp(d.body.z, d.body.top, c.z)
+		if c.y > float(dl.sill) - G_SEAM and c.y < top - 0.02:
+			for zz in [dl.rear[0], dl.rear[1], dl.front[0]]:
+				if absf(c.z - float(zz)) < G_SEAM:
+					return "seam"
+		if absf(c.y - float(dl.sill)) < G_SEAM and c.z < float(dl.front[0]) + G_SEAM and c.z > float(dl.rear[1]) - G_SEAM:
+			return "seam"
+		var yf := _stretch_y(c.y)
+		var z0 := G_CHECK_Z - G_COLS * G_SQ * 0.5
+		if c.z > z0 and c.z < z0 + G_COLS * G_SQ and yf > G_CHECK_Y and yf < G_CHECK_Y + 2.0 * G_SQ:
+			var kx := floori((c.z - z0) / G_SQ)
+			var ky := floori((yf - G_CHECK_Y) / G_SQ)
+			if (kx + ky) % 2 == 1:
+				return "check"
+	return "paint"
+
+
+func _gb_surf(z: float, v: float) -> Array:
+	var p := _g_final(_gb(z, v))
+	var dz := _g_final(_gb(z + 0.002, v)) - _g_final(_gb(z - 0.002, v))
+	var dv := _g_final(_gb(z, v + 0.001)) - _g_final(_gb(z, v - 0.001))
+	var n := dv.cross(dz).normalized()
+	if n.dot(_gb_n(z, v)) < 0.0:
+		n = -n
+	return [p, n]
+
+
+# ---- the cabin: z along the car, v from the +x side's foot over the roof to the -x side's foot
+
+func _gc(z: float, v: float) -> Vector3:
+	var cab: Dictionary = d.cabin
+	var base := _interp(d.body.z, d.body.top, z) - 0.06
+	var roof := maxf(_interp(cab.z, cab.roof, z), base + 0.02)
+	var h := roof - base
+	var lo := _se_t_at(_cab_w(h), h, 7.0, -0.06)     # where the section is 6 cm under its base
+	var s0 := _tab_inv(_gc_tab, lo)
+	var s1 := _tab_inv(_gc_tab, PI - lo)
+	var taper := 1.0 - float(cab.top_w) / float(cab.base_w)
+	var q := _se_pt(_cab_w(h), base - h, roof, 7.0, taper, _tab(_gc_tab, lerpf(s0, s1, v)))
+	return Vector3(q.x, q.y, z)
+
+
+func _gc_n(z: float, v: float) -> Vector3:
+	var dz := (_gc(z + 0.002, v) - _gc(z - 0.002, v))
+	var dv := (_gc(z, v + 0.001) - _gc(z, v - 0.001))
+	var n := dv.cross(dz).normalized()
+	var p := _gc(z, v)
+	var base := _interp(d.body.z, d.body.top, z) - 0.06
+	return n if n.dot(Vector3(p.x, p.y - base, 0.0)) >= 0.0 else -n
+
+
+func _gc_label(z: float, v: float) -> String:
+	var c := _gc(z, v)
+	var n := _gc_n(z, v)
+	var cab: Dictionary = d.cabin
+	var rz: Array = cab.roof_z
+	var taper := 1.0 - float(cab.top_w) / float(cab.base_w)
+	var base := _interp(d.body.z, d.body.top, c.z) - 0.06
+	var roof := maxf(_interp(cab.z, cab.roof, c.z), base + 0.02)
+	var y0 := base - (roof - base)
+	var t := clampf((c.y - y0) / maxf(roof - y0, 0.001), 0.0, 1.0)
+	var edge := absf(c.x) / maxf(_cab_w(roof - base) * (1.0 - taper * t), 0.001)
+	var frac := (c.y - base) / maxf(roof - base, 0.001)
+	var on_front := (absf(n.x) <= 0.5 and c.z > float(rz[1])) or c.z > _slope_z(c.y, true) - float(cab.a_pillar_w)
+	if on_front and c.y < float(cab.cowl_y) + float(cab.cowl_rise) * clampf((c.x + 0.8) / 1.6, 0.0, 1.0):
+		# the cowl in front of the windscreen: black like the glass's frame (the logo's rise to one side
+		# came from its pose: level here)
+		if c.y < float(cab.cowl_y) + float(cab.cowl_rise) * 0.5:
+			return "pillar" if edge > float(cab.pillar_edge) else "screen"   # owner: glassy black like the windscreen
+	if absf(n.x) <= 0.5:
+		if c.z > float(rz[1]):
+			return "pillar" if edge > float(cab.pillar_edge) else "screen"
+		if c.z < float(rz[0]):
+			return "pillar" if edge > float(cab.pillar_edge) - 0.1 else "glass_dark"
+		return "roof"
+	if frac < 0.1:
+		return "paint"
+	if frac > 0.86:
+		return "pillar"
+	var bp := _bp()
+	if c.z > float(bp[0]) and c.z < float(bp[1]):
+		return "pillar"
+	for fr in _frames():   # thin window frames at the doors' outer edges (they split the long side window)
+		if c.z > float(fr[0]) and c.z < float(fr[1]):
+			return "pillar"
+	if c.z > _slope_z(c.y, true) - float(cab.a_pillar_w):
+		return "pillar"
+	if c.z < _slope_z(c.y, false) + float(cab.c_pillar_w):
+		return "pillar"
+	return "glass"
+
+
+func _gc_surf(z: float, v: float) -> Array:
+	var p := _g_final(_gc(z, v))
+	var dz := _g_final(_gc(z + 0.002, v)) - _g_final(_gc(z - 0.002, v))
+	var dv := _g_final(_gc(z, v + 0.001)) - _g_final(_gc(z, v - 0.001))
+	var n := dv.cross(dz).normalized()
+	if n.dot(_gc_n(z, v)) < 0.0:
+		n = -n
+	return [p, n]
+
+
+# ---- the mesher
+
+## A patch of a surface over the grid us x vs: each cell's two triangles, cut along the borders between
+## parts. surf(u, v) -> [point, normal] (final), label(u, v) -> part ("" = a hole).
+func _g_patch(surf: Callable, label: Callable, us: PackedFloat32Array, vs: PackedFloat32Array) -> void:
+	_gcache = {}
+	var nv := vs.size()
+	var labs := []
+	for i in us.size():
+		for j in nv:
+			labs.append(label.call(us[i], vs[j]))
+	for i in us.size() - 1:
+		for j in nv - 1:
+			var a := Vector2(us[i], vs[j])
+			var b := Vector2(us[i + 1], vs[j])
+			var c := Vector2(us[i + 1], vs[j + 1])
+			var e := Vector2(us[i], vs[j + 1])
+			var la: String = labs[i * nv + j]
+			var lb: String = labs[(i + 1) * nv + j]
+			var lc: String = labs[(i + 1) * nv + j + 1]
+			var le: String = labs[i * nv + j + 1]
+			_g_tri([a, b, c], [la, lb, lc], surf, label, 0)
+			_g_tri([a, c, e], [la, lc, le], surf, label, 0)
+
+
+func _g_tri(p: Array, ids: Array, surf: Callable, label: Callable, depth: int) -> void:
+	var same: bool = ids[0] == ids[1] and ids[1] == ids[2]
+	if same and depth == 0:
+		# three corners on a square's borders all read "outside" while the square fills the triangle: ask the middle
+		var cm: Vector2 = ((p[0] as Vector2) + p[1] + p[2]) / 3.0
+		same = label.call(cm.x, cm.y) == ids[0]
+	if not same:
+		# a corner on a border (the grid has lines on the squares' and seams' edges) belongs to the part on
+		# this triangle's side of it: read each corner a hair towards the middle (else a square lost a corner)
+		var mid: Vector2 = ((p[0] as Vector2) + p[1] + p[2]) / 3.0
+		ids = []
+		for k in 3:
+			var q: Vector2 = (p[k] as Vector2).lerp(mid, 0.003)
+			ids.append(label.call(q.x, q.y))
+	if depth == 0 and not (ids[0] == ids[1] and ids[1] == ids[2]):
+		# a mixed triangle: halve it first, so a border that enters and leaves through one edge (or two
+		# parts that touch at a corner, the checker's) is caught
+		var m01: Vector2 = (p[0] as Vector2).lerp(p[1], 0.5)
+		var m12: Vector2 = (p[1] as Vector2).lerp(p[2], 0.5)
+		var m20: Vector2 = (p[2] as Vector2).lerp(p[0], 0.5)
+		for tri in [[p[0], m01, m20], [m01, p[1], m12], [m20, m12, p[2]], [m01, m12, m20]]:
+			_g_tri(tri, [label.call(tri[0].x, tri[0].y), label.call(tri[1].x, tri[1].y), label.call(tri[2].x, tri[2].y)], surf, label, 1)
+		return
+	if (ids[0] == ids[1] and ids[1] == ids[2]) or depth > 3:
+		var id: String = ids[0]
+		if not (ids[0] == ids[1] and ids[1] == ids[2]):
+			id = label.call(((p[0] as Vector2) + p[1] + p[2]).x / 3.0, ((p[0] as Vector2) + p[1] + p[2]).y / 3.0)
+		if id != "":
+			_g_emit(id, p, surf)
+		return
+	var a: String = ids[0]
+	var inside := []
+	var rest := []
+	var rest_ids := []
+	var centre: Vector2 = ((p[0] as Vector2) + p[1] + p[2]) / 3.0
+	for k in 3:
+		var j := (k + 1) % 3
+		if ids[k] == a:
+			inside.append(p[k])
+		else:
+			rest.append(p[k])
+			rest_ids.append(ids[k])
+		if (ids[k] == a) != (ids[j] == a):
+			var lo := 0.0
+			var hi := 1.0
+			for it in 16:
+				var m := (lo + hi) * 0.5
+				# read a hair inside the triangle too: an edge that lies on a border (a grid line on a
+				# square's edge) has no side of its own
+				var pm: Vector2 = (p[k] as Vector2).lerp(p[j], m).lerp(centre, 0.003)
+				if (label.call(pm.x, pm.y) == a) == (ids[k] == a):
+					lo = m
+				else:
+					hi = m
+			var px: Vector2 = (p[k] as Vector2).lerp(p[j], (lo + hi) * 0.5)
+			inside.append(px)
+			rest.append(px)
+			rest_ids.append("?")
+	if a != "":
+		for i in range(1, inside.size() - 1):
+			_g_emit(a, [inside[0], inside[i], inside[i + 1]], surf)
+	for i in range(1, rest.size() - 1):
+		var tri := [rest[0], rest[i], rest[i + 1]]
+		var tid := []
+		for q: Vector2 in tri:
+			tid.append(label.call(q.x, q.y))
+		_g_tri(tri, tid, surf, label, depth + 1)
+
+
+func _g_eval(surf: Callable, q: Vector2) -> Array:
+	if not _gcache.has(q):
+		_gcache[q] = surf.call(q.x, q.y)
+	return _gcache[q]
+
+
+func _g_emit(id: String, uv: Array, surf: Callable) -> void:
+	var pts := []
+	var nrm := []
+	for q: Vector2 in uv:
+		var r := _g_eval(surf, q)
+		pts.append(r[0])
+		nrm.append(r[1])
+	var p0: Vector3 = pts[0]
+	var p1: Vector3 = pts[1]
+	var p2: Vector3 = pts[2]
+	if (p1 - p0).cross(p2 - p0).length() < 1e-11:
+		return
+	var nsum: Vector3 = nrm[0] + nrm[1] + nrm[2]
+	var order := [0, 1, 2] if (p0 - p2).cross(p0 - p1).dot(nsum) >= 0.0 else [0, 2, 1]
+	if _probe and (id == "check" or id == "paint"):
+		var cen := (p0 + p1 + p2) / 3.0
+		if cen.x > 0.5 and cen.z > -0.575 and cen.z < -0.545 and cen.y > 0.66 and cen.y < 0.72:
+			print("[tri] %s %s / %s / %s" % [id, Vector2(p0.z, p0.y), Vector2(p1.z, p1.y), Vector2(p2.z, p2.y)])
+	var st := _g_st(id)
+	for k in order:
+		st.set_normal(nrm[k])
+		st.add_vertex(pts[k])
+	# the lining only where it can be seen from inside: above the floor (and never under the car)
+	if (id in G_LINED or id == "seam") and id != "underside" and (p0.y + p1.y + p2.y) / 3.0 > _stretch_y(G_FLOOR) - 0.03:
+		var ln := _g_st("lining")
+		for k in [order[0], order[2], order[1]]:
+			ln.set_normal(-(nrm[k] as Vector3))
+			ln.add_vertex((pts[k] as Vector3) - (nrm[k] as Vector3) * G_LINING)
+
+
+## Grid steps from a to b about `step` apart, finer (`fine`) within `near` of either end, plus every
+## value of `keep` inside (borders that should lie on a grid line).
+func _g_steps(a: float, b: float, step: float, fine: float, near: float, keep: Array) -> PackedFloat32Array:
+	var vals := [a]
+	var x := a
+	while x < b:
+		var s := fine if (x - a < near or b - x < near) else step
+		x = minf(x + s, b)
+		vals.append(x)
+	# a kept value replaces the regular steps right next to it (merged the other way, the border fell
+	# between grid lines again)
+	var keeps := []
+	for k in keep:
+		if float(k) > a + 1e-4 and float(k) < b - 1e-4:
+			keeps.append(float(k))
+	var kept := []
+	for v in vals:       # regular steps right next to a kept value go (the kept values all stay)
+		var clear := true
+		for kv: float in keeps:
+			var near_s := fine if (kv - a < near or b - kv < near) else step
+			if absf(float(v) - kv) < near_s * 0.35 and float(v) != a and float(v) != b:
+				clear = false
+		if clear:
+			kept.append(v)
+	vals = kept + keeps
+	vals.sort()
+	var out := PackedFloat32Array()
+	for v in vals:
+		if out.is_empty() or float(v) - out[out.size() - 1] > 0.0005:
+			out.append(float(v))
+	return out
+
+
+func _game_shell(car: Node3D) -> void:
+	var b: Dictionary = d.body
+	var cab: Dictionary = d.cabin
+	_gb_tab = _arc_table(0.93, 0.14, 0.75, 6.5, 0.0, 0.0, TAU)
+	G_CHECK_Y = _stretch_y(_side_line_y(0.0)) - 0.011 - 0.012 - 2.0 * G_SQ    # 12 mm under the line's bar
+	print("[game] stripe from y %.3f, side line at %.3f, door sill at %.4f" % [G_CHECK_Y, _stretch_y(_side_line_y(0.0)), _stretch_y(0.445)])
+	var taper := 1.0 - float(cab.top_w) / float(cab.base_w)
+	_gc_tab = _arc_table(float(cab.base_w), 0.69 - 0.71, 1.4, 7.0, taper, -PI * 0.5, PI * 1.5)
+	# body grid: lines on the checker squares' edges and the door seams
+	var keep_z := []
+	var z0c := G_CHECK_Z - G_COLS * G_SQ * 0.5
+	for k in G_COLS + 1:
+		keep_z.append(z0c + k * G_SQ)
+	var dl := _door_lines()
+	for zz in [dl.rear[0], dl.rear[1], dl.front[0]]:
+		keep_z.append(float(zz) - G_SEAM)
+		keep_z.append(float(zz))
+		keep_z.append(float(zz) + G_SEAM)
+	var zs := _g_steps(float(b.z[0]), float(b.z[-1]), 0.04, 0.01, 0.3, keep_z)
+	var keep_v := []
+	for row in 3:   # the rows' edges on both sides, where the body is straight along the car (z -1.2 .. 1.4)
+		var yu := _unstretch(G_CHECK_Y + row * G_SQ)
+		for side in [0.0, 0.5]:
+			keep_v.append(_v_at_y(yu, side))
+	for yy in [float(dl.sill) - G_SEAM, float(dl.sill), float(dl.sill) + G_SEAM]:
+		for side in [0.0, 0.5]:
+			keep_v.append(_v_at_y(yy, side))
+	var vs := _g_steps(0.0, 1.0, 1.0 / 115.0, 1.0 / 115.0, 0.0, keep_v)
+	if OS.get_environment("TAXI_PROBE") != "":
+		for v in vs:
+			var pp := _gb(0.0, v)
+			if pp.x > 0.0 and _stretch_y(pp.y) > 0.40 and _stretch_y(pp.y) < 0.50:
+				print("[probe] v %.5f y %.4f" % [v, _stretch_y(pp.y)])
+		for z in zs:
+			if z > -0.8 and z < -0.3:
+				print("[probe] z %.5f" % z)
+		print("[probe] keep_v ", keep_v)
+	_g_patch(_gb_surf, _gb_label, zs, vs)
+	# the nose and tail faces
+	for end in [0, 1]:
+		var ze := float(b.z[0]) if end == 0 else float(b.z[-1])
+		var mid := (_interp(b.z, b.bottom, ze) + _interp(b.z, b.top, ze)) * 0.5
+		var cap := func(r: float, v: float) -> Array:
+			var rim := _gb(ze, v)
+			var p := Vector3(rim.x * r, mid + (rim.y - mid) * r, ze)
+			var p1 := Vector3(rim.x * (r + 0.01), mid + (rim.y - mid) * (r + 0.01), ze)
+			var pv := _gb(ze, v + 0.002)
+			var p2 := Vector3(pv.x * r, mid + (pv.y - mid) * r, ze)
+			var n := (_g_final(p1) - _g_final(p)).cross(_g_final(p2) - _g_final(p)).normalized()
+			if n.z * (1.0 if end == 1 else -1.0) < 0.0:
+				n = -n
+			if n.length() < 0.5:
+				n = Vector3(0, 0, 1.0 if end == 1 else -1.0)
+			return [_g_final(p), n]
+		_g_patch(cap, func(_r: float, _v: float) -> String: return "paint",
+			_g_steps(0.0, 1.0, 0.1, 0.1, 0.0, []), vs)
+	# cabin grid: lines on the roof panel's ends and the B-pillar
+	var bp := _bp()
+	var cab_keep := [cab.roof_z[0], cab.roof_z[1], bp[0], bp[1], (float(bp[0]) + float(bp[1])) * 0.5]
+	for fr in _frames():
+		cab_keep.append_array([fr[0], fr[1]])
+	var czs := _g_steps(float(cab.z[0]), float(cab.z[-1]), 0.025, 0.012, 0.2, cab_keep)
+	_g_patch(_gc_surf, _gc_label, czs, _g_steps(0.0, 1.0, 1.0 / 120.0, 1.0 / 120.0, 0.0, []))
+	for id in _gst:
+		var st: SurfaceTool = _gst[id]
+		var mi := MeshInstance3D.new()
+		mi.mesh = st.commit()
+		mi.material_override = _mat(id)
+		mi.set_meta("shaped", true)
+		car.add_child(mi)
+	_gst = {}
+	_game_interior(car)
+
+
+## Height before the stretch for a final height.
+func _unstretch(yf: float) -> float:
+	var lo := -1.0
+	var hi := 3.0
+	for i in 40:
+		var m := (lo + hi) * 0.5
+		if _stretch_y(m) < yf:
+			lo = m
+		else:
+			hi = m
+	return (lo + hi) * 0.5
+
+
+## The body grid's v where the straight middle section is at height y on the +x side (side 0) or the -x
+## side (side 0.5).
+func _v_at_y(y: float, side: float) -> float:
+	var lo := side - 0.24
+	var hi := side + 0.24
+	var up := side < 0.25      # +x side: v grows upwards; -x side: downwards
+	for i in 40:
+		var m := (lo + hi) * 0.5
+		var ym := _gb(0.0, fposmod(m, 1.0)).y
+		if (ym < y) == up:
+			lo = m
+		else:
+			hi = m
+	return fposmod((lo + hi) * 0.5, 1.0)
+
+
+# ---- inside
+
+const G_OWN_CAB := false
+
+
+func _game_interior(car: Node3D) -> void:
+	var b: Dictionary = d.body
+	var yf := _stretch_y(G_FLOOR)
+	# the floor: follows the body's sides 2 cm in, from behind the rear bench to the dashboard
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var za := -2.15
+	var zb := 1.35
+	for i in 40:
+		var z0 := lerpf(za, zb, i / 40.0)
+		var z1 := lerpf(za, zb, (i + 1) / 40.0)
+		var w0 := _side_x(z0, G_FLOOR) - 0.02
+		var w1 := _side_x(z1, G_FLOOR) - 0.02
+		for v in [Vector3(-w0, yf, z0), Vector3(w1, yf, z1), Vector3(w0, yf, z0),
+				Vector3(-w0, yf, z0), Vector3(-w1, yf, z1), Vector3(w1, yf, z1)]:
+			st.set_normal(Vector3.UP)
+			st.add_vertex(v)
+	var fl := MeshInstance3D.new()
+	fl.mesh = st.commit()
+	fl.material_override = _mat("floor")
+	car.add_child(fl)
+	# the rear bench: cushion and backrest, leaning back (only for studio photos: in the game the back cab,
+	# bench and partition are TaxiInterior's, fitted to the passengers' poses)
+	if G_OWN_CAB:
+		_g_rbox(car, "seat", Vector3(0, yf + 0.2, -1.12), Vector3(1.5, 0.2, 0.52), 0.0)
+		_g_rbox(car, "seat", Vector3(0, yf + 0.5, -1.42), Vector3(1.3, 0.52, 0.15), -0.3)
+	# the front seats (the driver on the -x side, as the mirror shows him)
+	for sx in [-1.0, 1.0]:   # (SEAT_DROP lower: with the back bench, car.gd DRIVER_SEAT)
+		_g_rbox(car, "seat", Vector3(sx * 0.42, yf + 0.25 - SEAT_DROP, -0.2), Vector3(0.52, 0.16, 0.5), 0.0)
+		_g_rbox(car, "seat", Vector3(sx * 0.42, yf + 0.62 - SEAT_DROP, -0.49), Vector3(0.5, 0.6, 0.13), -0.2)
+		_g_rbox(car, "seat", Vector3(sx * 0.42, yf + 1.0 - SEAT_DROP, -0.57), Vector3(0.3, 0.18, 0.1), -0.2)
+	# the dashboard under the windscreen
+	_g_rbox(car, "trim", Vector3(0, 0.98, 0.7), Vector3(1.5, 0.18, 0.42), 0.0)
+	for mi in car.get_children():
+		mi.set_meta("shaped", true)
+	if not G_OWN_CAB:
+		return
+	# the partition behind the front seats, cut to the cabin's section
+	var zp := float(_bp()[0]) * 0.5 + float(_bp()[1]) * 0.5
+	var outline := []
+	var top := _interp(b.z, b.top, zp)
+	var ny := 40
+	for i in ny + 1:
+		var y := lerpf(G_FLOOR, 1.5, float(i) / ny)
+		var w := _cab_x(y, zp) if y > top - 0.04 else _side_x(zp, y)
+		if w < 0.03:
+			break
+		outline.append(Vector2(w - 0.03, y))
+	for k in [["trim", -1.0, top + 0.02], ["partition", top + 0.02, 9.0]]:
+		var ps := SurfaceTool.new()
+		ps.begin(Mesh.PRIMITIVE_TRIANGLES)
+		for i in outline.size() - 1:
+			var a: Vector2 = outline[i]
+			var c: Vector2 = outline[i + 1]
+			if a.y < float(k[1]) or c.y > float(k[2]) + 0.001:
+				continue
+			for side in [-0.015, 0.015]:
+				var q := [Vector3(-a.x, a.y, zp + side), Vector3(a.x, a.y, zp + side), Vector3(c.x, c.y, zp + side),
+					Vector3(-a.x, a.y, zp + side), Vector3(c.x, c.y, zp + side), Vector3(-c.x, c.y, zp + side)]
+				if side < 0.0:
+					q = [q[0], q[2], q[1], q[3], q[5], q[4]]
+				for v: Vector3 in q:
+					ps.set_normal(Vector3(0, 0, signf(side)))
+					ps.add_vertex(Vector3(v.x, _stretch_y(v.y), v.z))
+		var pm := MeshInstance3D.new()
+		pm.mesh = ps.commit()
+		pm.material_override = _mat(str(k[0]))
+		car.add_child(pm)
+	for mi in car.get_children():
+		mi.set_meta("shaped", true)
+
+
+## A box with round edges (a superquadric), size full, tipped about x by `tilt` (radians; - = top back).
+func _g_rbox(car: Node3D, id: String, pos: Vector3, size: Vector3, tilt: float) -> void:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var nu := 28
+	var nv := 14
+	var e := 0.25      # 2 / exponent 8: flat faces, round edges
+	var pt := func(u: float, v: float) -> Vector3:
+		var cu := cos(u)
+		var su := sin(u)
+		var cv := cos(v)
+		var sv := sin(v)
+		return Vector3(size.x * 0.5 * signf(cv * cu) * pow(absf(cv), e) * pow(absf(cu), e),
+			size.y * 0.5 * signf(sv) * pow(absf(sv), e),
+			size.z * 0.5 * signf(cv * su) * pow(absf(cv), e) * pow(absf(su), e))
+	for i in nu:
+		for j in nv:
+			var u0 := TAU * i / nu
+			var u1 := TAU * (i + 1) / nu
+			var v0 := -PI * 0.5 + PI * j / nv
+			var v1 := -PI * 0.5 + PI * (j + 1) / nv
+			for q in [[u0, v0], [u1, v1], [u1, v0], [u0, v0], [u0, v1], [u1, v1]]:
+				st.add_vertex(pt.call(q[0], q[1]))
+	st.index()
+	st.generate_normals()
+	var mi := MeshInstance3D.new()
+	mi.mesh = st.commit()
+	mi.material_override = _mat(id)
+	mi.position = pos
+	mi.rotation.x = tilt
+	car.add_child(mi)
+
+
+## The hover pads, as the owner set them in tools/tune_pad.gd (2026-12-22; its Copy line):
+## pad | ring #46f2ff 1.55 | dome #00bdc1 #00bdc1 #ffffff spread 0.45 soft 0.60 glow 1.65 #62dcdf | disc #14286a 0.00
+const PAD := {"ring": "46f2ff", "ring_glow": 5.0, "dome": "00bdc1", "dome_mid": "00bdc1", "dome_hot": "ffffff",
+	"spread": 0.45, "soft": 0.6, "dome_glow": 5.0, "dome_light": "62dcdf"}   # (glows 5.0: as bright as the other cars' pads, Models.hover_pad; owner)
+const TUNE_PAD := preload("res://tools/tune_pad.gd")
+
+
+## A glow (emission) colour as it must be written so the game reads back the colour meant: the .glb round trip
+## brightens emission colours twice by the sRGB curve (#46f2ff came back #c5fcff, white in the game), so they go
+## in darkened twice. (Only the pads use it: the other lights were set by eye in the game, with the shift.)
+static func _glb_glow(c: Color) -> Color:
+	return c.srgb_to_linear().srgb_to_linear()## The game's own materials (the .glb keeps them: the game uses the model as it is).
+func _game_mat(id: String) -> Material:
+	var m := StandardMaterial3D.new()
+	m.cull_mode = BaseMaterial3D.CULL_BACK
+	match id:
+		"underside":   # the car's belly: dark gray, near black (owner)
+			m.albedo_color = Color(0.06, 0.06, 0.065)
+			m.metallic = 0.3
+			m.roughness = 0.5
+		"paint", "roof":
+			m.albedo_color = Color(1.0, 0.76, 0.1)
+			m.metallic = 0.2
+			m.roughness = 0.3
+			m.clearcoat_enabled = true
+			m.clearcoat = 0.8
+			m.clearcoat_roughness = 0.1
+		"check":
+			m.albedo_color = Color(0.04, 0.04, 0.05)
+			m.metallic = 0.2
+			m.roughness = 0.3
+			m.clearcoat_enabled = true
+			m.clearcoat = 0.8
+			m.clearcoat_roughness = 0.1
+		"seam":
+			m.albedo_color = Color(0.12, 0.08, 0.01)
+			m.roughness = 0.8
+		"pillar":
+			m.albedo_color = Color(0.015, 0.015, 0.02)
+			m.metallic = 0.0
+			m.roughness = 0.3
+		"glass", "screen", "glass_dark":
+			m.albedo_color = Color(0.0, 0.0, 0.0, 0.95)
+			m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			m.cull_mode = BaseMaterial3D.CULL_DISABLED
+			m.metallic = 0.5
+			m.roughness = 0.05
+		"partition":
+			# the glass behind the front seats: dull, and drawn before the windows (a glossy one, sorted after
+			# them, showed through the side glass as a bright strip)
+			m.albedo_color = Color(0.0, 0.0, 0.0, 0.6)
+			m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			m.cull_mode = BaseMaterial3D.CULL_DISABLED
+			m.roughness = 1.0
+			m.render_priority = -1
+		"lining":
+			m.albedo_color = Color(0.045, 0.045, 0.05)
+			m.roughness = 0.9
+		"floor", "seat", "trim":
+			m.albedo_color = {"floor": Color(0.035, 0.035, 0.04), "seat": Color(0.2, 0.2, 0.21), "trim": Color(0.05, 0.05, 0.055)}[id]
+			m.roughness = {"floor": 0.9, "seat": 0.55, "trim": 0.6}[id]
+			m.cull_mode = BaseMaterial3D.CULL_DISABLED
+		"lamp", "lamp_end":
+			# the roof sign (owner: yellower and 20 % dimmer than the logo's)
+			var lc := Color("#ffe414") if id == "lamp" else Color("#ffc81c")
+			m.albedo_color = lc
+			m.emission_enabled = true
+			m.emission = lc
+			m.emission_energy_multiplier = 1.6 if id == "lamp" else 0.96
+		"pod_rim", "pod_glow":
+			# the ring round each pad and the glowing dome under it (a gradient along the sphere's v: the colour at
+			# its rim, white-hot at the foot): the owner's pick in tools/tune_pad.gd, PAD
+			if id == "pod_rim":
+				m.albedo_color = Color(PAD.ring)
+				m.emission_enabled = true
+				m.emission = _glb_glow(Color(PAD.ring))
+				m.emission_energy_multiplier = PAD.ring_glow
+			else:
+				var tex := GradientTexture2D.new()
+				tex.gradient = TUNE_PAD.gradient(PAD)
+				tex.width = 4
+				tex.height = 256
+				tex.fill_to = Vector2(0, 1)
+				m.albedo_texture = tex
+				m.emission_enabled = true
+				m.emission = _glb_glow(Color(PAD.dome_light))
+				m.emission_texture = tex
+				m.emission_energy_multiplier = PAD.dome_glow
+		"head", "tail", "signal":
+			var col: Color = {"head": Color(1.0, 0.95, 0.85), "tail": Color(0.75, 0.0, 0.0), "signal": Color(1.0, 0.32, 0.0)}[id]
+			m.albedo_color = col
+			m.emission_enabled = true
+			m.emission = col
+			m.emission_energy_multiplier = {"head": 2.0, "tail": 0.25, "signal": 1.0}[id]
+		_:
+			return _glb_mat(id)
 	return m

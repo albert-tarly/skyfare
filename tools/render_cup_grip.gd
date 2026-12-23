@@ -54,7 +54,7 @@ func _run() -> void:
 		p.scale = Vector3.ONE * Models.size_of(p)
 		vp.add_child(p)
 		cs.set("_person", p)
-		Models.hold(p, "phone", cs.call("_cup_hold"))
+		Models.hold_local(p, "phone", cs.call("_cup_hold", sex == "f"))
 		for i in 5:
 			await process_frame
 		Models.pose(p, 0.0, 0.0, 1.0)

@@ -202,3 +202,9 @@ Part of the `character-acting` skill (rig facts and the owner's way of working a
   once shifted by one joint, and the fingers arched in the air although the fit said they touched).
 - **A phone never appears in mid-air**: `_phone_step` sends the hand to the pocket or bag first (`stash`), then shows or hides it.
 - **A hand spot with no entry in `AIMED` / `_aim_dirs` has no HandAim**: the wrist just hangs off the IK and the fingers point down into whatever is under them (#30, the VIP's "seat" spot sank into the cushion). Every new spot gets an aim (level palm down, fingers forward and a touch up for a resting hand) and a `HAND_SHAPES` curl.
+- **Hands at rest or clasped on the lap** (Worker, owner 2026-12-22: the hand sat in the hip, the arms went through the legs): elbows further out (pole (0.75, -0.2, 0.15) in
+  `_place_hand`), clasped hands ON the thighs half way to the knee ("lap") or in front over the knees leaning forward ("knees"), `CLASP` apart. Check with `--acting-still=hands:lap`.
+- **Seated hands and arms stay out of the body by themselves** (`ArmRoom`, scripts/arm_room.gd, owner's list of 40 places 2026-12-23): each body's thighs, trunk and
+  forearms are measured off the mesh once; every step the wrist and the elbow are moved out of thighs, belly, face, cushion and the bag beside them (`BENCH_BOX`).
+  Don't add per-body lifts for sinking hands: fix the spot only if the pose itself is wrong. `HOLDING` = the hand stays on its thing, only the elbow moves;
+  the Tourist's camera moves with the hand, and `push()` moves it for the other hand. Compare with `--no-arm-room`.

@@ -26,7 +26,8 @@ static func build(body: Node3D, roots: Array) -> Array[Node3D]:
 
 
 ## The taxi's rear doors (outline {} = the constants above), or any car's doors: `o` may set
-## z_front, z_back (hinge at z_front), y_bottom, y_top, x_min, hinge_x, open_angle, and "slope" =
+## z_front, z_back (hinge at z_front), y_bottom, y_top, x_min, hinge_x, open_angle, "top_line" = [[z, y], ...]:
+## a curved top edge (the door stays below it; the curve must fall away towards both ends), and "slope" =
 ## [z0, y0, z1, y1]: the door also stays below the line through those points (a raked pillar), and
 ## "glass": true = the model's window glass ignores that slope (the whole side window goes with the
 ## door) and the door's glass gets an inside face. "lean" = [y, x_top]: above height y the inner cut
@@ -46,6 +47,16 @@ static func build_outline(body: Node3D, roots: Array, o: Dictionary) -> Array[No
 		pivot.position = Vector3(side * float(cut.hinge_x), 0.0, float(cut.z_front))
 		pivot.set_meta("side", side)
 		pivot.set_meta("open_angle", float(cut.open_angle))
+		pivot.set_meta("length", float(cut.z_back) - float(cut.z_front))
+		pivot.set_meta("y_top", float(cut.y_top))
+		if cut.has("slope"):   # the door's top edge: [z0, y0, z1, y1], z in the door's own frame (0 = hinge)
+			var sl: Array = cut.slope
+			pivot.set_meta("slope", [float(sl[0]) - float(cut.z_front), float(sl[1]), float(sl[2]) - float(cut.z_front), float(sl[3])])
+		if cut.has("top_line"):   # [[z, y], ...] front to back, z in the door's own frame (0 = hinge)
+			var tl := []
+			for q: Array in cut.top_line:
+				tl.append([float(q[0]) - float(cut.z_front), float(q[1])])
+			pivot.set_meta("top_line", tl)
 		body.add_child(pivot)
 		pivots.append(pivot)
 	var meshes: Array[MeshInstance3D] = []
@@ -66,7 +77,8 @@ static func build_outline(body: Node3D, roots: Array, o: Dictionary) -> Array[No
 ## belt line, an armrest on a fillet, a pull handle, a map pocket and a speaker, on the inner panel. Call it
 ## with the door shut. Each piece sits against the inner panel where it is: the skin is measured by a ray at
 ## the piece's top (car sides narrow towards the window: one flat plane put the upper ones through the paint).
-## `trim` = the panel colour, `accent` = handle and grille.
+## `trim` = the panel colour, `accent` = handle and grille. `o.fittings` (optional) = which pieces, by name
+## (sill, armrest, fillet, handle, pocket, speaker): a short door has no room for all of them.
 static func furnish(body: Node3D, pivot: Node3D, o: Dictionary, trim: Material, accent: Material) -> void:
 	var side := float(pivot.get_meta("side", 1.0))
 	var depth := float((o.inner as Array)[0])
@@ -89,14 +101,17 @@ static func furnish(body: Node3D, pivot: Node3D, o: Dictionary, trim: Material, 
 			if hit != null:
 				best = maxf(best, side * (hit as Vector3).x)   # (the ray crosses the far side too)
 		return best
-	# [size (x = out of the panel), height, along the door (share), material]
+	var wanted: Array = o.get("fittings", ["sill", "armrest", "fillet", "handle", "pocket", "speaker"])
+	# [size (x = out of the panel), height, along the door (share), material, name]
 	for part: Array in [
-			[Vector3(0.05, 0.025, length * 0.9), belt - 0.0125, 0.5, trim],    # sill cap under the glass
-			[Vector3(0.08, 0.045, length * 0.42), belt - 0.2, 0.58, trim],     # armrest
-			[Vector3(0.045, 0.08, length * 0.3), belt - 0.26, 0.58, trim],     # its fillet down to the panel
-			[Vector3(0.03, 0.028, 0.15), belt - 0.12, 0.3, accent],            # pull handle
-			[Vector3(0.045, 0.1, length * 0.52), low + 0.17, 0.55, trim],      # map pocket
-			[Vector3(0.012, 0.14, 0.14), low + 0.2, 0.13, accent]]:            # speaker grille
+			[Vector3(0.05, 0.025, length * 0.9), belt - 0.0125, 0.5, trim, "sill"],       # sill cap under the glass
+			[Vector3(0.08, 0.045, length * 0.42), belt - 0.2, 0.58, trim, "armrest"],     # armrest
+			[Vector3(0.045, 0.08, length * 0.3), belt - 0.26, 0.58, trim, "fillet"],      # its fillet down to the panel
+			[Vector3(0.03, 0.028, 0.15), belt - 0.12, 0.3, accent, "handle"],             # pull handle
+			[Vector3(0.045, 0.1, length * 0.52), low + 0.17, 0.55, trim, "pocket"],       # map pocket
+			[Vector3(0.012, 0.14, 0.14), low + 0.2, 0.13, accent, "speaker"]]:            # speaker grille
+		if not str(part[4]) in wanted:
+			continue
 		var size: Vector3 = part[0]
 		var y := float(part[1])
 		var z := z_front + length * float(part[2])
@@ -122,9 +137,27 @@ static func open(pivot: Node3D, amount: float) -> void:
 ## World point near the rear (free) edge of a door, following it as it swings: `y` height in car
 ## body space, `out` metres outside the hinge line (negative = on the inside lining), `inset` in
 ## from the edge.
+## The height of the door's top edge `inset` m in from its rear edge (body space; a raked door slopes down to the back).
+static func top_at(pivot: Node3D, inset: float) -> float:
+	var top := float(pivot.get_meta("y_top", Y_TOP))
+	if pivot.has_meta("slope"):
+		var sl: Array = pivot.get_meta("slope")
+		var z := float(pivot.get_meta("length", Z_BACK - Z_FRONT)) - inset
+		top = minf(top, float(sl[1]) + (float(sl[3]) - float(sl[1])) / (float(sl[2]) - float(sl[0])) * (z - float(sl[0])))
+	if pivot.has_meta("top_line"):
+		var tl: Array = pivot.get_meta("top_line")
+		var z := float(pivot.get_meta("length", Z_BACK - Z_FRONT)) - inset
+		for i in tl.size() - 1:
+			if z <= float(tl[i + 1][0]) or i == tl.size() - 2:
+				var t := (z - float(tl[i][0])) / (float(tl[i + 1][0]) - float(tl[i][0]))
+				top = minf(top, lerpf(float(tl[i][1]), float(tl[i + 1][1]), clampf(t, 0.0, 1.0)))
+				break
+	return top
+
+
 static func grip(pivot: Node3D, y: float, out: float, inset: float) -> Vector3:
 	var side := float(pivot.get_meta("side", 1.0))
-	return pivot.global_transform * Vector3(side * out, y, Z_BACK - Z_FRONT - inset)
+	return pivot.global_transform * Vector3(side * out, y, float(pivot.get_meta("length", Z_BACK - Z_FRONT)) - inset)
 
 
 static func _cut(mi: MeshInstance3D, body: Node3D, pivots: Array[Node3D], o: Dictionary) -> void:
@@ -136,11 +169,18 @@ static func _cut(mi: MeshInstance3D, body: Node3D, pivots: Array[Node3D], o: Dic
 			var sl: Array = o.slope
 			var m := (float(sl[3]) - float(sl[1])) / (float(sl[2]) - float(sl[0]))   # y = y0 + m (z - z0); keep below
 			p.append([Vector3(0, -1, m), -float(sl[1]) + m * float(sl[0])])
+		if o.has("top_line"):   # a curved top edge: below every segment's line (the curve falls away to both ends)
+			var tl: Array = o.top_line
+			for i in tl.size() - 1:
+				var a: Array = tl[i]
+				var b: Array = tl[i + 1]
+				var m := (float(b[1]) - float(a[1])) / (float(b[0]) - float(a[0]))
+				p.append([Vector3(0, -1, m), -float(a[1]) + m * float(a[0])])
 		return p
 	var plane_sets := [planes_for.call(1.0), planes_for.call(-1.0)]
 	var glass_sets := plane_sets
 	var glass_mode: bool = o.get("glass", false)
-	if glass_mode and o.has("slope"):
+	if glass_mode and (o.has("slope") or o.has("top_line")):
 		glass_sets = [plane_sets[0].slice(0, 5), plane_sets[1].slice(0, 5)]   # the 5 box planes only
 	# "lean": above lean[0] the first plane (the inner cut) tilts in to lean[1] at y_top.
 	var lean_y := INF
@@ -178,6 +218,7 @@ static func _cut(mi: MeshInstance3D, body: Node3D, pivots: Array[Node3D], o: Dic
 		var sets: Array = glass_sets if is_glass else plane_sets
 		var sets_up: Array = lean_glass if is_glass else lean_planes
 		var uvs: Variant = arrays[Mesh.ARRAY_TEX_UV]
+		var cols: Variant = arrays[Mesh.ARRAY_COLOR]   # kept on both parts (the logo taxi marks its inside in them)
 		var idx: Variant = arrays[Mesh.ARRAY_INDEX]
 		var order := PackedInt32Array()
 		if idx != null and (idx as PackedInt32Array).size() > 0:
@@ -186,15 +227,16 @@ static func _cut(mi: MeshInstance3D, body: Node3D, pivots: Array[Node3D], o: Dic
 			order.resize(verts.size())
 			for i in verts.size():
 				order[i] = i
-		var out_keep := _Poly.new(normals != null, uvs != null)
-		var out_door := [_Poly.new(normals != null, uvs != null), _Poly.new(normals != null, uvs != null)]
+		var out_keep := _Poly.new(normals != null, uvs != null, cols != null)
+		var out_door := [_Poly.new(normals != null, uvs != null, cols != null), _Poly.new(normals != null, uvs != null, cols != null)]
 		for t in range(0, order.size() - 2, 3):
 			var poly := []
 			for k in 3:
 				var vi := order[t + k]
 				poly.append({"p": verts[vi], "w": xf * verts[vi],
 					"n": (normals as PackedVector3Array)[vi] if normals != null else Vector3.ZERO,
-					"uv": (uvs as PackedVector2Array)[vi] if uvs != null else Vector2.ZERO})
+					"uv": (uvs as PackedVector2Array)[vi] if uvs != null else Vector2.ZERO,
+					"c": (cols as PackedColorArray)[vi] if cols != null else Color.WHITE})
 			var c: Vector3 = (poly[0].w + poly[1].w + poly[2].w) / 3.0
 			var d := -1
 			if c.x > SIDE_MIN:
@@ -281,7 +323,7 @@ static func _cut(mi: MeshInstance3D, body: Node3D, pivots: Array[Node3D], o: Dic
 			var sh: Vector3 = e[3]
 			var quad := []
 			for w: Vector3 in [a.w, b.w, (b.w as Vector3) + sh, (a.w as Vector3) + sh]:
-				quad.append({"p": inv * w, "w": w, "n": Vector3.ZERO, "uv": Vector2.ZERO})
+				quad.append({"p": inv * w, "w": w, "n": Vector3.ZERO, "uv": Vector2.ZERO, "c": Color.WHITE})
 			var n := ((b.w as Vector3) - (a.w as Vector3)).cross(sh).normalized()
 			for v: Dictionary in quad:
 				v.n = n
@@ -337,7 +379,8 @@ static func _split(poly: Array, normal: Vector3, d: float) -> Array:
 		if (da >= 0.0) != (db >= 0.0):
 			var t := da / (da - db)
 			var m := {"p": (a.p as Vector3).lerp(b.p, t), "w": (a.w as Vector3).lerp(b.w, t),
-				"n": (a.n as Vector3).lerp(b.n, t).normalized(), "uv": (a.uv as Vector2).lerp(b.uv, t)}
+				"n": (a.n as Vector3).lerp(b.n, t).normalized(), "uv": (a.uv as Vector2).lerp(b.uv, t),
+				"c": (a.get("c", Color.WHITE) as Color).lerp(b.get("c", Color.WHITE), t)}
 			inside.append(m)
 			outside.append(m)
 	return [inside, outside]
@@ -348,12 +391,15 @@ class _Poly:
 	var verts := PackedVector3Array()
 	var normals := PackedVector3Array()
 	var uvs := PackedVector2Array()
+	var colors := PackedColorArray()
 	var has_n := false
 	var has_uv := false
+	var has_c := false
 
-	func _init(n: bool, uv: bool) -> void:
+	func _init(n: bool, uv: bool, c := false) -> void:
 		has_n = n
 		has_uv = uv
+		has_c = c
 
 	func add(poly: Array) -> void:
 		for i in range(1, poly.size() - 1):
@@ -361,6 +407,7 @@ class _Poly:
 				verts.append(v.p)
 				normals.append(v.n)
 				uvs.append(v.uv)
+				colors.append(v.get("c", Color.WHITE))
 
 	## The same polygon facing the other way (reversed winding, flipped normals).
 	func add_back(poly: Array) -> void:
@@ -382,4 +429,6 @@ class _Poly:
 			a[Mesh.ARRAY_NORMAL] = normals
 		if has_uv:
 			a[Mesh.ARRAY_TEX_UV] = uvs
+		if has_c:
+			a[Mesh.ARRAY_COLOR] = colors
 		return a

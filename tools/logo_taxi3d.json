@@ -123,6 +123,40 @@
    1.45
   ]
  },
+ "game_doors": {
+  "_": "the game car only (the logo keeps cabin.b_pillar and its door lines): the owner's door marks (2026-12-22, tools/door_marker.gd) in the logo frame (z = -body z - 0.30). B-pillar between the doors, the rear door's back edge and the front door's front edge, and a thin window frame next to each of those two edges, splitting the long side window",
+  "b_pillar": [
+   -0.37,
+   -0.29
+  ],
+  "frames": [
+   [
+    -1.52,
+    -1.48
+   ],
+   [
+    0.88,
+    0.92
+   ]
+  ],
+  "front": 0.88,
+  "rear": -1.48
+ },
+ "game_lamp": {
+  "_": "the game car's roof lamp, in the game car's final frame (no stretch, no bend; y = body y + 0.88): centred on the roof's flat crest (body z -0.2 .. 0.1, y 0.70), its base 1.5 cm under the roof, about half the roof's width (owner 2026-12-22: the logo-sized lamp was too big, sat behind the crest and sank in)",
+  "base_depth": 0.15,
+  "corner_r": 0.06,
+  "end_slope": 0.2,
+  "half_len": 0.3,
+  "text_h": 0.075,
+  "text_w": 0.3,
+  "top_depth": 0.065,
+  "top_round": 0.04,
+  "vis_y0": 1.58,
+  "y0": 1.565,
+  "y1": 1.775,
+  "z": -0.25
+ },
  "lamp": {
   "base_depth": 0.26,
   "corner_r": 0.08,

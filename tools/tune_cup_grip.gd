@@ -15,7 +15,7 @@ const CUP := [["out", "away from the palm, cm", 0.0, 12.0], ["along", "along the
 const CAM := [["around", "angle around, °", -180.0, 180.0], ["height", "angle up / down, °", -89.0, 89.0],
 	["dist", "distance, cm", 20.0, 250.0], ["zoom", "lens (field of view), °", 8.0, 70.0],
 	["aim_side", "aim left / right, cm", -40.0, 40.0], ["aim_up", "aim up / down, cm", -40.0, 40.0]]
-const CAM_START := {"around": -25.0, "height": 12.0, "dist": 85.0, "zoom": 24.0, "aim_side": 4.0, "aim_up": 0.0}
+const CAM_START := {"around": -101.4, "height": 12.0, "dist": 85.0, "zoom": 24.0, "aim_side": -7.8, "aim_up": 0.0}   # (owner, 2026-12-22)
 const CAM_VIEWS := [["Front", -5.0, 10.0], ["Outer side", 85.0, 10.0], ["Inner side", -85.0, 10.0], ["Back", 160.0, 20.0],
 	["Above", 0.0, 80.0], ["Below", -10.0, -60.0]]
 ## The "Suggested start" preset: fingers closed round the cup, the thumb on its other side ([bend, side, twist]).
@@ -125,7 +125,7 @@ func _add_person(sex: String, look: int, row: Control) -> void:
 	vp.add_child(p)
 	var cs: Node3D = load("res://scripts/cutscenes.gd").new()   # (never in the tree: only its cup code)
 	cs.set("_person", p)
-	Models.hold(p, "phone", cs.call("_cup_hold"))
+	Models.hold_local(p, "phone", cs.call("_cup_hold", sex == "f"))
 	Models.pose(p, 0.0, 0.0, 1.0)
 	cs.call("_give_cup", p, "R")
 	var cup: Node3D = cs.get("_cup")
@@ -156,9 +156,9 @@ func _game_grip(sex: String) -> Dictionary:
 		out[bone + ".bend"] = snappedf(-rad_to_deg(e.x), 0.1)
 		out[bone + ".side"] = snappedf(rad_to_deg(e.z), 0.1)
 		out[bone + ".twist"] = snappedf(rad_to_deg(e.y), 0.1)
-	for c: Array in CUP:
-		out["cup." + str(c[0])] = 0.0
-	out["cup.out"] = (PaxProps.CUP_R + 0.012) * 100.0
+	var game_cup: Array = ((load("res://scripts/cutscenes.gd") as GDScript).get_script_constant_map().CUP_GRIP as Dictionary)[sex].cup
+	for i in CUP.size():
+		out["cup." + str(CUP[i][0])] = float(game_cup[i])
 	return out
 
 

@@ -2,30 +2,35 @@
 # played once in real time (2 s resting before it, 1.5 s after), every frame at -Fps.
 # powershell -NoProfile -File tools/acting_frames.ps1 -Type EXEC -Idle call [-Shots 2,12] [-Len 7] [-Fps 10]
 #   -Parts "BOARD,TALK1": instead of an idle, the demo's parts (acting_demo.gd) from the pickup cut-in to the
-#   drop-off, each frame labelled with the line playing (or "cut-in") -> export/acting/frames_<type>_lines.html.
+#   end of the getting out, each frame labelled with the line playing (or "cut-in") -> export/acting/frames_<type>_lines.html.
 #   -> export/acting/frames_<type>_<idle>.html (+ its frames folder): all views side by side in step,
 #      slider / arrow keys / play, a comment per frame, Copy -> "t=1.3s #13: comment" lines for the chat.
 # Shots = STILL_SHOTS indexes in acting_demo.gd (2 head close-up, 9 front, 12 straight on, 13 from behind).
-param([string]$Type = "EXEC", [string]$Idle = "call", [string]$Shots = "2,12", [string]$Len = "7", [int]$Fps = 10, [string]$Parts = "")
+#   -Sex m: one body only (page name gets _m); -Res 960x540: the game window while filming; -Size 640:360 -Q 6: the page's
+#   jpgs (small: one full ride is ~1000 frames a view). The raw frames are deleted after each view.
+param([string]$Type = "EXEC", [string]$Idle = "call", [string]$Shots = "2,12", [string]$Len = "7", [int]$Fps = 10, [string]$Parts = "",
+	[string]$Sex = "m,f", [string]$Res = "", [string]$Size = "960:540", [int]$Q = 3)
 $g = "$env:LOCALAPPDATA\Microsoft\WinGet\Packages\GodotEngine.GodotEngine_Microsoft.Winget.Source_8wekyb3d8bbwe\Godot_v4.7.2-stable_win64_console.exe"
 $root = Split-Path $PSScriptRoot -Parent
 $tmp = Join-Path $env:TEMP "skyfare_frames"
 $name = "frames_{0}_{1}" -f $Type.ToLower(), $(if ($Parts) { "lines" } else { $Idle })
+if ($Sex -notmatch ",") { $name += "_$Sex" }
+$resArgs = @(); if ($Res) { $resArgs = @("--resolution", $Res) }
 $outDir = Join-Path $root "export\acting\$name"
 Remove-Item -Recurse -Force $outDir -ErrorAction SilentlyContinue
 New-Item -ItemType Directory -Force $outDir | Out-Null
 $views = @()
-foreach ($shot in ($Shots -split ",")) { foreach ($sex in "m", "f") { $views += "${sex}_$shot" } }
+foreach ($shot in ($Shots -split ",")) { foreach ($sex in ($Sex -split ",")) { $views += "${sex}_$shot" } }
 $jobs = foreach ($v in $views) {
 	Start-Job {
-		param($g, $root, $tmp, $Type, $Idle, $Len, $Fps, $v, $outDir, $Parts)
+		param($g, $root, $tmp, $Type, $Idle, $Len, $Fps, $v, $outDir, $Parts, $resArgs, $Size, $Q)
 		$sex, $shot = $v -split "_"
 		$d = Join-Path $tmp $v
 		Remove-Item -Recurse -Force $d -ErrorAction SilentlyContinue; New-Item -ItemType Directory -Force $d | Out-Null
 		Set-Location $root
 		if ($Parts) {
-			$log = & $g --path . --write-movie "$d\f.png" --fixed-fps $Fps --quit-after 20000 -- --new-game --auto-traits --test-fare `
-				"--pax-acting=$Type" "--acting-parts=$Parts" "--acting-cam=$shot" --lang=en "--pax-sex=$sex" 2>&1
+			$log = & $g --path . @resArgs --write-movie "$d\f.png" --fixed-fps $Fps --quit-after 20000 -- --new-game --auto-traits --test-fare `
+				"--pax-acting=$Type" "--acting-parts=$Parts" "--acting-cam=$shot" --lang=en "--pax-sex=$sex" --pax-seed=3 2>&1
 		} else {
 			$log = & $g --path . --write-movie "$d\f.png" --fixed-fps $Fps --quit-after 3000 -- --new-game --auto-traits --test-fare `
 				"--pax-acting=$Type" "--acting-frames=$Idle" "--acting-frames-len=$Len" "--acting-shots=$shot" --lang=en "--pax-sex=$sex" 2>&1
@@ -49,12 +54,13 @@ $jobs = foreach ($v in $views) {
 		for ($i = $first; $i -le $end; $i++) {
 			$src = "$d\f{0:D8}.png" -f $i
 			if (Test-Path $src) {
-				ffmpeg -loglevel error -y -i $src -vf "scale=960:540" -q:v 3 ("$o\{0:D4}.jpg" -f $k)
+				ffmpeg -loglevel error -y -i $src -vf "scale=$Size" -q:v $Q ("$o\{0:D4}.jpg" -f $k)
 				$k++
 			}
 		}
+		Remove-Item -Recurse -Force $d -ErrorAction SilentlyContinue   # (raw frames: GBs)
 		Write-Output "$v frames $k (idle from #$($start - $first))"
-	} -ArgumentList $g, $root, $tmp, $Type, $Idle, $Len, $Fps, $v, $outDir, $Parts
+	} -ArgumentList $g, $root, $tmp, $Type, $Idle, $Len, $Fps, $v, $outDir, $Parts, $resArgs, $Size, $Q
 }
 $res = Wait-Job $jobs | Receive-Job
 $res

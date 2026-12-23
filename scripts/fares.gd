@@ -732,19 +732,35 @@ func _ptr(key: String) -> String:
 func _say_part(part: String, what: String, interrupt := false, after := -1.0, keys: Array = [], lead := 0.0) -> void:
 	if not talk or fare.is_empty():
 		return
-	var all := _true_beats(part) if keys.is_empty() else [keys]
-	if all.is_empty():
+	var lines := _part_lines(part, keys)
+	if lines.is_empty():
 		return
-	if keys.is_empty():
-		keys = all[_rng.randi() % all.size()]
-	if keys.has(RATING_LINE):
-		keys = keys.map(_rating_key)
-	var lines := Passengers.lines(keys, bool(fare.female), Models.is_female(Career.look), _couple(),
-		bool(fare.get("partner_same", false)))
 	if lead > 0.0:   # a reaction: RideTalk.react waits for the driver and any bang after this one
 		talk.react(lines, what, lead)
 	else:
 		talk.play(lines, what, interrupt, after)
+
+
+## The lines of one exchange of `part` (a random true one, or `keys`), or [] if there is none.
+func _part_lines(part: String, keys: Array = []) -> Array[Dictionary]:
+	var all := _true_beats(part) if keys.is_empty() else [keys]
+	if all.is_empty():
+		return []
+	if keys.is_empty():
+		keys = all[_rng.randi() % all.size()]
+	if keys.has(RATING_LINE):
+		keys = keys.map(_rating_key)
+	return Passengers.lines(keys, bool(fare.female), Models.is_female(Career.look), _couple(),
+		bool(fare.get("partner_same", false)))
+
+
+## Seconds left to the drop-off: the offer's estimate (est) from here, at the driver's average speed on this
+## ride when that is faster.
+func _eta() -> float:
+	var p := car.global_position
+	var b: Vector3 = fare.dropoff
+	var avg := float(fare.flown) / maxf(float(fare.t), 1.0)
+	return (absf(p.x - b.x) + absf(p.z - b.z)) / maxf(32.0, avg) + absf(p.y - b.y) / 40.0
 
 
 ## Hellos that name the place: a share of these types' rides really go there (_line_stop), and then they say it.
@@ -886,7 +902,14 @@ func _ride_events(delta: float) -> void:
 	if auto_talk and not fare.talked and t >= Economy.PAX_TALK_AFTER and talk and not talk.busy() and not talk.quiet() \
 			and not _pax_asleep():
 		fare.talked = true
-		_say_part("TALK1" if _rng.randf() < 0.5 else "TALK2", "talk")
+		# No conversation the ride is too short for: the time left must be at least TALK_ETA_SHARE of it
+		# (owner, 2026-12-21).
+		var lines := _part_lines("TALK1" if _rng.randf() < 0.5 else "TALK2")
+		var length := RideTalk.duration(lines)
+		if _eta() < length * Economy.TALK_ETA_SHARE:
+			print("[talk] skipped: %.0f s to go, the talk takes %.0f s" % [_eta(), length])
+		elif not lines.is_empty():
+			talk.play(lines, "talk")
 	var kmh := float(car.call("speed_kmh"))
 	var p := car.global_position
 	match str(fare.type):
@@ -1006,11 +1029,16 @@ func _on_crashed(strength: float) -> void:
 		fare.sick = true
 		_pax_event("sick")
 		state.say(tr("MSG_PAX_SICK") % Economy.money(Economy.PAX_CLEANING_FEE), "warn", "pax")
-	# A rough-ride reaction (at most every PAX_ROUGH_GAP s, counted from the bang that started it); it cuts into the
-	# conversation after PAX_ROUGH_PAUSE s of silence, but lets the driver finish a line and waits out a rage
-	# outburst, and every bang before it speaks starts that silence over (RideTalk.react).
+	# A rough-ride reaction (at most every PAX_ROUGH_GAP s, counted from the bang that started it) comes after
+	# PAX_ROUGH_PAUSE s of silence, waits out a rage outburst, and every bang before it speaks starts that
+	# silence over (RideTalk.react).
 	if not (auto_talk and talk):
 		return
+	# The bang silences the conversation at once, the driver's line too (owner, 2026-12-21), and nothing
+	# new starts until the burst and its pause are over.
+	if talk.kind in ["talk", "board", "self"]:
+		talk.stop()
+	talk.hold(Economy.PAX_ROUGH_PAUSE)
 	if talk.kind == "rough":
 		_say_part("ROUGH", "rough", true, -1.0, [], Economy.PAX_ROUGH_PAUSE)   # (only restarts the wait)
 	elif float(fare.t) - float(fare.rough_t) >= Economy.PAX_ROUGH_GAP:

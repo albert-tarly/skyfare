@@ -7,6 +7,9 @@ extends Node
 ## step instead of Models.pose. Types without acting of their own get the base, the looks and the hands.
 
 ## What a type keeps on the free half of the bench (Car.bench_prop).
+const BENCH_BOX := {   # what of it the arms stay out of (ArmRoom), its own space
+	"WORKER": AABB(Vector3(-0.093, 0.0, -0.225), Vector3(0.186, 0.236, 0.45)),
+	"SHADY": AABB(Vector3(-0.29, 0.0, -0.19), Vector3(0.58, 0.38, 0.38))}
 const BENCH := {"WORKER": "toolbox", "EXEC": "briefcase", "SHADY": "bag", "TOURIST": "backpack"}
 
 ## The body at rest, per type (missing keys: REST). L/R = where each hand goes (_anchor), look = head
@@ -365,14 +368,14 @@ const ACTS := {
 		"TALK1_7": {"at": [[0.0, {"look": "driver", "fwd": 0.35, "twist": 0.15, "slump": -0.04}],
 			[0.9, {"look": "driver", "slump": 0.1}]]},
 		# (driver) "What's in the bag?": both hands on the bag, pulls it close
-		"TALK2_1_D": {"at": [[0.0, {"L": "over", "R": "brace", "look": Vector2(0.3, 0.3)}]]},
+		"TALK2_1_D": {"at": [[0.0, {"L": "over", "R": "brace", "look": Vector2(0.3, 0.3), "twist": 0.45}]]},
 		# "Teeth.": a slow turn to the driver, a stare
-		"TALK2_2": {"at": [[0.0, {"L": "over", "R": "brace", "look": "driver"}]]},
-		"TALK2_3_D": {"at": [[0.0, {"L": "over", "look": "driver"}]]},
+		"TALK2_2": {"at": [[0.0, {"L": "over", "R": "brace", "look": "driver", "twist": 0.4}]]},
+		"TALK2_3_D": {"at": [[0.0, {"L": "over", "look": "driver", "twist": 0.3}]]},
 		# "Sure. Let's say dental supplies.": pats the bag
 		"TALK2_4": {"at": [[0.0, {"look": "driver"}], [0.35, {"L": "pat", "look": "driver"}], [0.85, {"look": "driver"}]]},
 		# rough flying: an arm thrown over the bag, the other on it, a glare at the mirror
-		"ROUGH": {"at": [[0.0, {"L": "over", "R": "brace", "look": "driver"}], [0.85, {"look": "driver"}]]},
+		"ROUGH": {"at": [[0.0, {"L": "over", "R": "brace", "look": "driver", "twist": 0.4}], [0.85, {"look": "driver"}]]},
 	},
 	"STREAMER": {
 		# "Hiii chat! We're in a REAL flying cab. | Say hi to the driver! | ...Say hi!": a wave to the camera, then the
@@ -470,6 +473,7 @@ const DRUNK_K := 16.0      # 1/s2: the spring ...
 const DRUNK_D := 3.4       # 1/s: ... and its damping (low: it overshoots)
 const DRUNK_GAIN := 1.8    # x everyone else's lean (plan: twice)
 const DRUNK_MAX := Vector2(0.34, 0.3)   # rad: to the sides (the door is close), forward
+const KNEES_TOGETHER := 0.1   # rad each thigh is turned in, in a dress (owner: the seat showed between them)
 const KNEES_APART := 0.17  # rad each thigh is turned out (not in the dress: model 7)
 const BEAT := 6.6          # rad/s of the dance (a nod every half turn)
 const EVENTS := {"sick": 4.8, "there": 3.4, "dare": Economy.PAX_STREAMER_DARE_TIME, "dared": 3.0}   # s (event())
@@ -593,11 +597,13 @@ var _awake_for := 0.0
 const WAKE_TIME := 7.0
 ## A stance held on top of everything (the acting demo's stills: "talk" = as if speaking, "thumb"...).
 var pinned := {}
+var _room: ArmRoom
+var _cup_turns := {}        # the cup hand's finger turns (_cup_fingers)
 ## Knee hand height per body model (Models.PEOPLE index), in metres: the thighs differ in thickness
 ## (owner, 2026-12-13: on the thigh M_Worker's hand floated 13 cm above the leg, F_Worker's sank 3 cm into it).
 ## The knee hand per body model, person space metres (-z forward). Owner, 2026-12-13 (longer arms):
 ## male 3 cm up; female up and forward.
-const KNEE_FIX := {5: Vector3(0.0, 0.03, 0.0), 10: Vector3(0.0, 0.12, -0.04)}   # (female then 9 cm higher still)
+const KNEE_FIX := {5: Vector3(0.02, 0.1, -0.02), 10: Vector3(0.0, 0.12, -0.04)}   # (female then 9 cm higher still)
 ## The toolbox hand per body model: elbow pole (x = out) and the hand moved, person space metres
 ## (-z forward). Owner, 2026-12-13: male wrist 3 cm up; female up and forward, her elbow further out.
 ## (female elbow then 5 cm down and closer to the body)
@@ -969,6 +975,9 @@ func pose(lean: Vector2, delta: float) -> void:
 		extra["Hips"] = Basis(z, _side_lean * 0.5) * (extra["Hips"] as Basis)
 		extra["Chest"] = Basis(z, _side_lean * 0.5) * (extra["Chest"] as Basis)
 		extra["Head"] = Basis(z, -_side_lean * 0.4) * (extra["Head"] as Basis)
+	if type != "PARTIER" and int(person.get_meta("model", -1)) == 7:   # in the dress: the knees together
+		extra["UpperLeg.L"] = (extra["UpperLeg.L"] as Basis) * Basis(up, -KNEES_TOGETHER)
+		extra["UpperLeg.R"] = (extra["UpperLeg.R"] as Basis) * Basis(up, KNEES_TOGETHER)
 	if type == "PARTIER":
 		var out := 0.03 if int(person.get_meta("model", -1)) == 7 else KNEES_APART
 		extra["UpperLeg.L"] = Basis(up, out)
@@ -1012,6 +1021,8 @@ func pose(lean: Vector2, delta: float) -> void:
 		_shape_hand(h, arm, delta, what)
 	if _camera:
 		_cam_hands(delta)
+	if _cup and _aim:
+		_cup_fingers()
 
 
 ## The stick stands upright while a hand is on it. With both off it falls sideways against the left knee; then one
@@ -1616,7 +1627,6 @@ func _place_hand(h: String, what: String, delta: float) -> void:
 	if what == "stick":   # holding it, the hand goes where the stick goes
 		rate = lerpf(rate, 60.0, smoothstep(0.0, STICK_CLOSE, float(_grip_t.get(h, 0.0))))
 	_hand[h] = (_hand[h] as Vector3).lerp(spot, 1.0 - exp(-delta * rate))
-	(_target[h] as Node3D).position = _hand[h]
 	var s := -1.0 if h == "L" else 1.0
 	var shoulder := _bone_at("UpperArm." + h)
 	# Up at the face or chest the elbow hangs down in front; anywhere lower it goes out and back. (Picked by
@@ -1637,6 +1647,9 @@ func _place_hand(h: String, what: String, delta: float) -> void:
 		# folded in onto the chest)
 		var np: Vector3 = (NECK_STYLES[neck_style] as Array)[1]
 		pole = Vector3(s * 0.3, -0.45, -0.3).lerp(Vector3(s * np.x, np.y, np.z), neck_elbow)
+	elif what in ["lap", "knees"] or (what == "knee" and type == "WORKER"):   # the elbow well out to the side: the forearm
+		# comes in over the thigh, not through it (owner 2026-12-22)
+		pole = Vector3(s * 0.75, -0.2, 0.15)
 	elif what in ["cup", "chop"]:   # the upper arm hanging straight down, elbow by the body (owner: the
 		# forearm turned ~25 degrees in)
 		pole = Vector3(s * 0.06, -0.6, 0.12)
@@ -1670,6 +1683,8 @@ func _place_hand(h: String, what: String, delta: float) -> void:
 		pole = Vector3(s * 0.35, -0.7, 0.05)
 	elif what in ["whee", "camup"]:
 		pole = Vector3(s * 0.45, -0.3, -0.25)
+	elif what == "spread":   # palm up with the elbow down by the side (out and back it twisted the wrist, owner)
+		pole = Vector3(s * 0.3, -0.6, 0.1)
 	elif what == "lazy":
 		pole = Vector3(s * 0.4, -0.45, 0.3)
 	elif what == "phonelap":
@@ -1719,8 +1734,31 @@ func _place_hand(h: String, what: String, delta: float) -> void:
 	if not _pole_at.has(h):
 		_pole_at[h] = pole_to
 	_pole_at[h] = (_pole_at[h] as Vector3).lerp(pole_to, 1.0 - exp(-delta * rate))
-	(_pole[h] as Node3D).position = _pole_at[h]
+	# Out of their own legs, belly, face and the bag beside them (ArmRoom), whatever this body's girth
+	var fingers := Vector3.ZERO
+	var dirs := _aim_dirs(h, what)
+	if not dirs.is_empty():
+		var f := (dirs[0] as Vector3).lerp(_aim_dirs(h, "talk")[0], talking).normalized()
+		fingers = Vector3(-f.x, f.y, -f.z)   # (the rig's axes -> the person's)
+	if not _room:
+		_room = ArmRoom.new(self)
+		_room.bench_box = BENCH_BOX.get(type, AABB())
+	var wrist: Vector3 = _hand[h]
+	if what == "camr" and _stance_l in CAM_HELD:   # the camera moved out of the body by the hand that holds it
+		wrist += _room.moved("L")
+		_room.push(wrist, _pole_at[h], fingers, delta)
+	var free: Array = _room.clear(h, what, wrist, _pole_at[h], fingers, delta)
+	(_target[h] as Node3D).position = free[0]
+	(_pole[h] as Node3D).position = free[1]
 	ik.influence = 1.0
+
+
+## The bag beside them (its own space -> person space).
+func bench_xf() -> Transform3D:
+	var bench: Node3D = car.call("bench") if car and car.has_method("bench") else null
+	if not bench or not bench.is_inside_tree() or not person.is_inside_tree():
+		return Transform3D.IDENTITY
+	return person.global_transform.affine_inverse() * bench.global_transform
 
 
 ## The hand's shape per anchor (right hand; the left mirrors the roll): [roll of the wrist about the
@@ -1767,11 +1805,13 @@ const KNEEPAT_UP := 0.105    # m from the bone line up to the wrist (the leg's t
                              # measured on the seated skinned mesh): the palm lies on the cloth
 const FLAT_UP := 0.088       # ... the Android's, not patting: lower, the fingers tipped onto the cloth
 const FLAT_TIP := 0.12       # rad
+const PAT_SLOPE_M := 6.0     # deg, his (owner: the wrist tipped up a little)
 const PAT_SLOPE := 18.0      # deg: the hand tipped down along the thigh's slope towards the knee
 const PAT_TIP := 0.5   # rad: how far a pat lifts the fingers at the wrist
 const BAG_ARM := 0.045   # the forearm's middle this far above the bag's top
 const BRACE_AT := Vector2(0.0, 0.16)   # the other hand bracing on the bag (bag space: x forward, z towards them)
 
+const CLASP := 0.075   # m: each wrist this far to its own side when the hands lie one over the other (lap, knees)
 const HAND_SHAPES := {
 	"knee": Vector3(0.0, 0.0, 0.25),   # just slightly curled: resting, relaxed (owner)
 	"seat": Vector3(0.0, 0.0, 0.2),   # the VIP's finger along the seat: near flat
@@ -1779,7 +1819,7 @@ const HAND_SHAPES := {
 	"lid": Vector3(0.0, 0.0, 0.9),       # fingers hanging over the lid's front edge
 	"toolbox": Vector3(0.0, 0.0, 0.3),
 	"thumb": Vector3(0.0, 0.0, 1.5),     # a fist (the thumb stays straight: THUMB_OUT)
-	"lap": Vector3(HAND_ROLL * 0.5, 0.1, 0.5), "knees": Vector3(0.0, 0.2, 0.5),
+	"lap": Vector3(0.0, 0.0, 0.45), "knees": Vector3(0.0, 0.0, 0.45),
 	"case": Vector3(0.0, 0.0, 0.3),      # resting flat on the briefcase
 	"cup": Vector3(0.0, 0.0, 1.15),      # wrapped round the cup
 	"sip": Vector3(0.0, 0.0, 1.15), "chop": Vector3(0.0, 0.0, 1.15),
@@ -1840,7 +1880,7 @@ const AIMED := ["knee", "kneepat", "thigh", "toolbox", "lid", "thumb", "case", "
 	"bag", "pat", "over", "pocket", "brace", "smooth", "jabdown", "purse", "tip", "glove", "phone", "show",
 	"stick", "heart", "hush", "kite", "wag", "collar", "headtap", "flat", "ring",
 	"lazy", "phonelap", "selfie", "arms", "armsphone", "shush", "cover", "wipe", "pane", "knock", "outside", "tower", "atyou", "peace",
-	"fist", "wavewin", "cam", "snap", "camview", "camchest", "camout", "camup", "camr", "whee", "quote",
+	"fist", "wavewin", "cam", "snap", "camview", "camchest", "camout", "camup", "camr", "whee", "quote", "lap", "knees",
 	"scroll", "stash", "cross", "thumbat", "pointat", "hisarm", "between", "around", "clap", "throw", "lapbag", "seat"]
 ## The finger on the ring: [fingers, palm] of the left hand, skeleton space (their left +X, forward +Z).
 const RING_AIM := [Vector3(-0.35, 0.74, -0.57), Vector3(-0.86, -0.5, -0.12)]
@@ -1861,7 +1901,7 @@ func _aim_dirs(h: String, what: String, final := false) -> Array:
 			var tip := 0.0 if raw_aim else -deg_to_rad(20.0)   # (40, then 20 down: owner)
 			if what == "kneepat":   # the hand only: flat on the knee, the fingers lift at the wrist and drop
 				# back, left and right in turn (owner: not the arm)
-				tip = deg_to_rad(PAT_SLOPE) - PAT_TIP * maxf(0.0, sin(_t * 7.5 + (0.0 if h == "R" else 0.9))) * _patting()
+				tip = deg_to_rad(PAT_SLOPE if int(person.get_meta("model", 0)) >= 6 else PAT_SLOPE_M) - PAT_TIP * maxf(0.0, sin(_t * 7.5 + (0.0 if h == "R" else 0.9))) * _patting()
 			return [Vector3(0.0, 0.12, 1.0).normalized().rotated(Vector3.RIGHT, tip), Vector3.DOWN.rotated(Vector3.RIGHT, tip)]
 		"thigh":
 			return [Vector3(0.0, -0.1, 1.0).normalized(), Vector3.DOWN]
@@ -2036,6 +2076,8 @@ func _aim_dirs(h: String, what: String, final := false) -> Array:
 			return [Vector3(inward.x * 0.2, 1.0, 0.15).normalized(), Vector3(0.0, 0.0, -1.0)]
 		"clutch":
 			return _aim_dirs(h, "case")
+		"lap", "knees":   # one hand over the other, fingers across and forward
+			return [(inward * 0.85 + Vector3(0.0, -0.12, 0.5)).normalized(), (Vector3.DOWN + inward * -0.12).normalized()]
 		"purse":   # palm down, fingers across to the other side and a little forward
 			return [(inward * 0.95 + Vector3(0.0, -0.05, 0.3)).normalized(), Vector3.DOWN]
 		"show":    # the top hand held up, palm towards her face, fingers up and across
@@ -2076,17 +2118,17 @@ func _aim_dirs(h: String, what: String, final := false) -> Array:
 				return _aim_dirs(h, "thigh")
 			return [f, _bench_dir(tip * Vector3(0.12, -1.0, 0.0))]
 		"over":   # the forearm across the top, the hand down over its far side
-			var f := _bench_dir(Vector3(0.15, -0.7, -0.7))
+			var f := _bench_dir(Vector3(0.2, -0.3, -0.9))   # (more down than this sank into it)
 			if f == Vector3.ZERO:
 				return _aim_dirs(h, "thigh")
-			return [f, _bench_dir(Vector3(0.0, -0.7, 0.7))]
+			return [f, _bench_dir(Vector3(0.0, -0.95, 0.3))]
 		"brace":   # palm down on the bag, fingers over towards its middle (across from the near side)
-			var f := _bench_dir(Vector3(0.25, -0.1, -1.0))
+			var f := _bench_dir(Vector3(0.25, 0.25, -1.0))   # (up the rounded side)
 			if f == Vector3.ZERO:
 				return _aim_dirs(h, "thigh")
-			return [f, _bench_dir(Vector3(0.0, -1.0, -0.1))]
+			return [f, _bench_dir(Vector3(0.0, -1.0, -0.25))]
 		"pocket":   # in the hoodie's front pocket: fingers in and down, the palm on the belly
-			return [Vector3(inward.x * 0.85, -0.45, -0.15).normalized(), Vector3(0.0, 0.0, -1.0)]
+			return [Vector3(inward.x * 0.85, -0.2, 0.1).normalized(), Vector3(0.0, 0.0, -1.0)]
 		"watchtap":
 			return _aim_dirs(h, "watch")
 		"smooth":   # palm down, fingers forward
@@ -2487,7 +2529,7 @@ func _anchor(h: String, what: String) -> Vector3:
 		"around":
 			return _theirs("UpperArm." + ("R" if who == "pax" else "L"), Vector3(0.0, 0.07, 0.06), _anchor(h, "talk"))
 		"between":
-			return Vector3(-side * 0.44, hip.y + 0.07, lerpf(hip.z, knee.z, 0.35))
+			return Vector3(-side * 0.44, hip.y + 0.11, lerpf(hip.z, knee.z, 0.35))
 		"clap":     # apart, together once, then held there a moment
 			var since := float(_hand.get("since_" + h, 1.0))
 			var apart := 0.16 * smoothstep(0.0, 0.28, since) * (1.0 - smoothstep(0.34, 0.44, since))
@@ -2520,10 +2562,11 @@ func _anchor(h: String, what: String) -> Vector3:
 		"kite":   # from the chest up and out towards their window
 			return _from("Chest", "raise_" + h) + Vector3(0.0, -0.08, -0.04).lerp(Vector3(-s * 0.02, 0.32, -0.02), _kite()) \
 				+ Vector3(0.03 * sin(_t * 4.0), 0.0, 0.0)
-		"knees":   # forearms on the knees, hands hanging between them
-			return Vector3(-s * 0.02, knee.y - 0.02, knee.z - 0.08)
-		"lap":
-			return Vector3(s * 0.05, hip.y + 0.06, lerpf(hip.z, knee.z, 0.4))
+		"knees":   # leaning on them: the forearms over the knees, the hands clasped in front of them
+			return Vector3(s * CLASP, knee.y + 0.13 + (0.022 if h == "R" else 0.0), knee.z - 0.1)
+		"lap":     # clasped, lying on top of the thighs (not down between them)
+			var on := hip.lerp(knee, 0.5)
+			return Vector3(s * CLASP, on.y + 0.13 + (0.022 if h == "R" else 0.0), on.z)
 		"purse":   # hands crossed on top of the lap prop: each wrist on its own side, fingers over to the
 			# other, the right hand on top of the left
 			var top := _lap_xf * Vector3(0.0, _lap_top + 0.02, 0.0)
@@ -2549,7 +2592,7 @@ func _anchor(h: String, what: String) -> Vector3:
 			return _from("Chest", "raise_" + h) + Vector3(-s * 0.14 - 0.1, 0.03, -0.05)   # (0.16 up: the phone hid the face; then 5 cm up from -0.02;
 				# then 10 cm to her left, in front of the eyes: owner)
 		"toolbox", "tap":
-			return _bench_spot(Vector3(0.0, PaxProps.TOOLBOX_LID + 0.045, 0.04), hip + Vector3(s * 0.2, 0.05, -0.1))
+			return _bench_spot(Vector3(0.0, PaxProps.TOOLBOX_LID + 0.085, 0.04), hip + Vector3(s * 0.2, 0.05, -0.1))
 		"talk":   # a relaxed talking hand: over the near end of the thigh, a little in, elbow folded
 			return Vector3(hip.x - s * 0.05, hip.y + 0.2, lerpf(hip.z, knee.z, 0.3))
 		"thumb":  # a thumbs up in front of the chest
@@ -2624,14 +2667,14 @@ func _anchor(h: String, what: String) -> Vector3:
 			for ix in 9:
 				for iz in 5:
 					var sp := Vector2(-0.12 + ix * 0.03, 0.08 + iz * 0.025)   # (along the bag, across it towards them)
-					var at := _bench_spot(Vector3(sp.x, PaxProps.bag_top(sp.y) + 0.04, sp.y), best)
+					var at := _bench_spot(Vector3(sp.x, PaxProps.bag_top(sp.y) + 0.07, sp.y), best)
 					var d := sp.distance_to(BRACE_AT)
 					if d < best_d and at.distance_to(shoulder) <= _reach(h) * 0.95:
 						best = at
 						best_d = d
 			return best
 		"over":   # the arm thrown over the bag: the wrist on the far half of its top
-			return _bench_spot(Vector3(0.02, PaxProps.bag_top(-0.08) + 0.03, -0.08), _anchor(h, "bag"))
+			return _bench_spot(Vector3(0.02, PaxProps.bag_top(0.0) + 0.075, 0.0), _anchor(h, "bag"))
 		"pocket":
 			return _from("Chest", "pocket_" + h)
 		"ear":   # fingers on the earpiece in the left ear; with hair over the ear the fingertips come in
@@ -2696,7 +2739,7 @@ func _anchor(h: String, what: String) -> Vector3:
 		"offer":
 			return _from("Chest", "raise_" + h) + Vector3(-0.08, -0.15, -0.06)
 		"spread":
-			return _from("Chest", "raise_" + h) + Vector3(s * 0.15, -0.2, 0.08)
+			return _from("Chest", "raise_" + h) + Vector3(s * 0.15, -0.2 if h == "R" or type != "EXEC" else -0.1, 0.08 if h == "R" or type != "EXEC" else 0.0)   # (clear of the case)
 		"cupout":
 			return _from("Chest", "raise_" + h) + Vector3(s * 0.12, -0.25, 0.05)
 		# The Shady's
@@ -2806,7 +2849,7 @@ func _measure() -> void:
 		_local["crossfingers_" + h] = cx.basis * (cross[2] as Vector3).normalized()
 		_local["crosspalm_" + h] = cx.basis * (cross[3] as Vector3).normalized()
 		_local["self_" + h] = cx * (chest + Vector3(s * 0.04, -0.06, -0.2))
-		_local["pocket_" + h] = cx * (chest + Vector3(s * 0.07, -0.28, -0.14))   # the wrist at the hoodie pocket's side opening, the fingers inside the hoodie (s * 0.11, -0.12 forward: the arm hung at the side; -0.18: the hand lay on the belly)
+		_local["pocket_" + h] = cx * (chest + Vector3(s * 0.12, -0.24, -0.14))   # the wrist at the hoodie pocket's side opening, the fingers inside the hoodie (s * 0.11, -0.12 forward: the arm hung at the side; -0.18: the hand lay on the belly)
 
 
 ## The chest bone's own axes as person axes (as _measure saw them): chest space x this = upright person directions.
@@ -3150,7 +3193,9 @@ func _place_cup() -> void:
 	var m := r[2] as BoneAttachment3D
 	var palm := (w.global_basis * pr).normalized()
 	var b := person.global_basis * Basis(Vector3.RIGHT, cup_tilt)
-	var mid := w.global_position.lerp(m.global_position, 0.6) + palm * (PaxProps.CUP_R + 0.012) * ps
+	var out := (m.global_position - w.global_position).normalized()
+	var off := _cup_off()
+	var mid := w.global_position.lerp(m.global_position, 0.6) + (palm * off.x + out * off.y) * ps
 	_cup.global_transform = Transform3D(b, mid - b.y.normalized() * PaxProps.CUP_H * 0.45 * ps)
 	_cup_mid = person.global_transform.affine_inverse() * mid
 	if _stance_l == "ear":   # the call hand's reach as drawn (see _ear_reach)
@@ -3191,7 +3236,30 @@ func _wrist_for_cup(cup: Vector3, dirs: Array) -> Vector3:
 	palm = (palm - f * f.dot(palm)).normalized()
 	f = Vector3(-f.x, f.y, -f.z)        # skeleton -> person space (turned round)
 	palm = Vector3(-palm.x, palm.y, -palm.z)
-	return cup - f * 0.05 - palm * (PaxProps.CUP_R + 0.012)
+	var off := _cup_off()
+	return cup - f * (0.05 + off.y) - palm * off.x
+
+
+## The cup from the middle of the palm: [out from it, along the fingers] m, the grip the owner set for the stairs.
+func _cup_off() -> Vector2:
+	var cuts: GDScript = load("res://scripts/cutscenes.gd")   # (not a class: found when asked for)
+	var c: Array = cuts.get_script_constant_map().CUP_GRIP["f" if Models.is_female(int(person.get_meta("model", 0))) else "m"].cup
+	return Vector2(float(c[0]), float(c[1])) / 100.0
+
+
+## ... and its fingers round the cup (the index stood off it, owner).
+func _cup_fingers() -> void:
+	var sk := Models._skeleton(person)
+	var base := Models.neutral(person)
+	if _cup_turns.is_empty():
+		_cup_turns = load("res://scripts/cutscenes.gd").call("_cup_hold", Models.is_female(int(person.get_meta("model", 0))))
+	var g := _cup_turns
+	for bone: String in g:
+		if bone.begins_with("Wrist") or bone.contains("Arm"):
+			continue
+		var b := sk.find_bone(bone)
+		if b >= 0:
+			_aim.curls[b] = [(base[b] as Transform3D).basis.get_rotation_quaternion() * (g[bone] as Basis).get_rotation_quaternion(), 1.0]
 
 
 ## Hand `h`'s middle fingertip in the head's rest space (where PaxProps.hair_tuck measures the hair), or
@@ -3266,8 +3334,8 @@ func _sf_spot(h: String, what: String, delta: float) -> Vector3:
 			from = Vector3(0.22 * s, -0.38, 0.1)
 			# (the screen straight at the eyes: aimed partly at the driver the stick turned 3/4 in the hand, owner)
 		"sflap":      # down on the thigh, screen down: off
-			phone = eyes + Vector3(0.12 * s, -0.6 + SF_LIFT, -0.42)
-			from = Vector3(0.0, -0.08, 0.38)
+			phone = eyes + Vector3(0.12 * s, -0.55 + SF_LIFT, -0.44)   # (the hand further back went into the seat: owner's list)
+			from = Vector3(0.0, -0.02, 0.24)
 			screen = phone + Vector3(0.0, -1.0, -0.15)
 	phone += Vector3(sin(_t * 17.0), sin(_t * 13.0 + 1.0), 0.5 * sin(_t * 11.0 + 2.0)) * 0.03 * _sf_wiggle
 	# The hand holds the stick as with the screen at the eyes; turned any other way the stick spins round its own
