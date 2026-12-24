@@ -44,7 +44,7 @@ Read this file first; open only the scripts the task needs (see the map below) t
 - Screenshots: `& $g --path . --write-movie <scratchpad>\x\f.png --fixed-fps 30 --quit-after 100 -- <flags>`, then Read a few frames
 - Logo: `python tools/make_logo.py` -> assets/ui/skyfare_logo.svg (then `--import`); taxi traced from the 3D model (art/logo/README.md);
   `--kerning-page` -> export/logo_kerning.html (slider per SKYFARE pair; the owner pastes back a `GAPS = {...}` line for make_logo.py)
-  Icon (the taxi + SF on a dark tile, no arc or swoosh: owner, 2026-12-24): `python tools/make_icon.py` -> art/logo/skyfare_icon.svg, export/icon (sizes, .ico, preview.html) + the game's copies assets/ui/icon.png (window, project config/icon) and assets/ui/skyfare.ico (exe, export preset application/icon); needs Edge/Chrome + ffmpeg.
+  Icon (owner, 2026-12-24: close-up of the TAXI lamp + SF from 48 px up, slanted SF alone at 32 px and down, solid black border): `python tools/make_icon.py` -> art/logo/skyfare_icon.svg, export/icon (sizes, .ico, preview.html) + the game's copies assets/ui/icon.png (window, project config/icon) and assets/ui/skyfare.ico (every size: the window on Windows, config/windows_native_icon; the exe, export preset application/icon); needs Edge/Chrome + ffmpeg.
   Game taxi = the logo's car (car.gd `SKYFARE_TAXI`): `& $g --path . --script res://tools/logo_taxi3d.gd -- game assets/models/cars/skyfare_taxi.glb`
   (~2.5 min, then `--import`); placed at car.gd `TAXI_AT` so its cab lines up with the old one (sill, floor, bench: seats, stairs and door grips still fit);
   build it WITHOUT --headless (headless drops the textures: the domes' gradient = skyfare_taxi__albedo.png beside the glb);
