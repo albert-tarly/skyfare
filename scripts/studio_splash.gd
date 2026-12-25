@@ -99,6 +99,11 @@ func _process(delta: float) -> void:
 				queue_free()
 
 
+func _exit_tree() -> void:
+	if _phase == Phase.LOAD:   # (closed while it loads: not picked up, it would leak)
+		ResourceLoader.load_threaded_get(MAIN)
+
+
 func _go(p: Phase) -> void:
 	_phase = p
 	_t = 0.0

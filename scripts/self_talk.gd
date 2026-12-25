@@ -228,8 +228,14 @@ static func dawn_line(st: GameState, last := 0) -> int:
 func _need(moment: String, on: bool, off: bool) -> void:
 	if off:
 		_flags.erase(moment)
-	elif on and not _flags.has(moment) and _moment(moment):
-		_flags[moment] = true
+	elif on and not _flags.has(moment):
+		var wait := 0.0
+		if moment == "HUNGRY" and _may_talk(false, moment):   # (owner 2026-12-24: the stomach first, then the line)
+			wait = float(needs.call("growl"))
+		elif moment == "TIRED" and _may_talk(false, moment):   # (a yawn first: the owner's takes, 2026-12-24)
+			wait = float(needs.call("yawn"))
+		if _moment(moment, false, wait):
+			_flags[moment] = true
 
 
 ## An area's line, once per visit and not again for SELF_AREA_AGAIN. True when done with it (said or
@@ -314,6 +320,9 @@ func _say(key: String, react: bool) -> bool:
 		return false
 	var moment := key.trim_prefix("SELF_").rstrip("0123456789").trim_suffix("_")
 	var driver_f := Models.is_female(Career.look)
+	var own := "%s_%s" % [key, fares.get("last_rider")]   # (the tip line's own row for a woman / a couple)
+	if Passengers.has_key(own):
+		key = own
 	talk.play([Passengers.line(key, driver_f, driver_f)], "self", _cuts_in(moment))
 	_playing = moment
 	_playing_react = moment in REACTIONS

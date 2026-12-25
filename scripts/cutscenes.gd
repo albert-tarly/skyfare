@@ -43,10 +43,16 @@ const SILL := Vector3(0.65, 0.0, 0.6 + TAXI_FORWARD)   # (0.75: the legs poked t
 ## (LAND_STAIRS), land_in / land_front = LAND_IN / LAND_FRONT.
 static var fit := {"forward": TAXI_FORWARD, "yaw": 0.0, "top_x": LAND_OUT, "top_y": LAND_Y, "top_z": LAND_STAIRS,
 	"land_in": LAND_IN, "land_front": LAND_FRONT, "sill_x": SILL.x, "sill_z": SILL.z - TAXI_FORWARD}
+const STRIP := 0.03                       # width of the light strips on the treads and the landing
 const RAIL_H := 0.83                      # handrail height above the treads (owner: lower for everyone, to suit the short Old-Timers)
-const STAIR_RUN := 2.6                    # horizontal length of the stairs
+const STAIR_RUN := 3.1                    # horizontal length of the stairs (as long as when they ran slantwise, 2.6 across)
+const AHEAD := LAND_STAIRS                # the taxi stops this far on, so the stairs run square to it (owner 2026-12-24: they slanted 34 deg)
 const STAIR_STEPS := 9
 const STAIR_WIDTH := 0.85
+const NOTCH_GAP := 0.045                  # the notch in the landing the top tread lies in: wider than the stairs by this each side (the beams)
+const NOTCH_DEEP := 0.015                 # ... how far below the plate's top the treads lie in it
+const UNDER_DEEP := 0.025                 # ... and how much lower the one before it is by then, under the plate
+const NOTCH_RIM := 0.1                    # ... and the plate goes on this far past it at the tail end
 const CAR_ABOVE := 2.5                    # car centre above the passenger's feet (= Fares.HOVER)
 const FOOT_LIFT := 0.04                   # the lowest tread stands this far proud of the floor (level with it, they flickered)
 const FOOT_GAP := 0.7                     # from the waiting spot to the foot of the stairs
@@ -78,8 +84,8 @@ const COAST := 2                           # ... and coasting to a stop over thi
 var _pitch := 0.36
 var _belt_stop := 0.95                     # s, from full speed over COAST treads
 const FOLLOW := 0.4                       # the couple: he walks and rides this many seconds behind her (a foot or so)
-const STEP_BACK := 2                      # ... and waits this many treads down the stairs while she gets in
-const STEP_UP := 1.3                       # the couple, boarding: he climbs the last step to the door
+const STEP_BACK := 3                      # ... this many treads below her
+const WAIT_AT := Vector2(1.45, 1.8)        # ... and waits on the landing while she gets in (car x out, z back: its tail end, out of the door's swing). Two steps down the stairs before the landing had the room (owner 2026-12-24)
 const TURN2 := 0.3                        # getting out he turns to the stairs quickly, she's already on them
 const DRIFT_SINK := 5.0                   # m/s: the burning wreck sinks slowly
 const DRIFT_SIDE := 2.0                   # m/s of forward drift it keeps
@@ -198,7 +204,10 @@ var _snapped := false
 var _tourist: Tourist.Carry                # the Tourist's camera arm
 var _selfie: SelfieHold.Carry               # the Streamer's selfie stick (in the hand away from the car door)
 var _selfie_talk := 0.0                     # 0..1 talking to the camera (head beats, the free hand gesturing)
-const PANO_TIME := 3.4                      # getting out, on the top step: swinging round to show the chat the view
+const SELFIE_RIDE := 1.2                    # m/s down: the Streamer turns right round once on the way, to show the chat the view (owner 2026-12-25: on the
+										# stairs, not on the landing first: it saves 5 s); a little slower, for the turn
+const POWER_LEAD := 1.7                     # the Exec's door starts opening that many s before they step off the stairs ...
+const POWER_OPEN := 1.1                     # ... and takes that long
 const PANO_TURN := 1.6                      # rad the body swings out from the car and back
 var _bench_at := Transform3D.IDENTITY
 var _sitter: SitMoves                      # getting in and out from the landing on their own feet (SitMoves), every type
@@ -255,6 +264,7 @@ var _swapped := false
 var _burning: Array[Node] = []
 var _door_open := false                   # door sounds: open when it starts to swing, shut when it closes
 var _door_prev := 0.0
+var _door_now := 0.0
 var _fire_sound: AudioStreamPlayer
 var _fire_light: OmniLight3D
 
@@ -338,6 +348,7 @@ func play_stairs(boarding: bool, spot: Vector3, side: Vector3, shirt: Color, ski
 		stay_aboard = Callable()
 	_door_open = false   # a skipped scene can leave these mid-swing
 	_door_prev = 0.0
+	_door_now = 0.0
 	_passenger_done = false
 	_belt_seen = false
 	_shirt = shirt
@@ -356,6 +367,9 @@ func play_stairs(boarding: bool, spot: Vector3, side: Vector3, shirt: Color, ski
 		# The couple: she sits on the left and goes first, in and out (owner). So they get in by the right door (she
 		# slides on across) and out by the left one (she is next to it): nobody climbs over the other.
 		use_right = boarding
+	for arg in OS.get_cmdline_user_args():   # (tests: `--cut-side=r|l`, the taxi's side they use, whichever way it came)
+		if arg.begins_with("--cut-side="):
+			use_right = arg.ends_with("r")
 	_from = car.global_transform
 	_yaw0 = yaw_right if use_right else yaw_left
 	_sgn = 1.0 if use_right else -1.0
@@ -364,12 +378,10 @@ func play_stairs(boarding: bool, spot: Vector3, side: Vector3, shirt: Color, ski
 	var doors: Array = car.get("doors")
 	_door = doors[0 if use_right else 1] if doors.size() == 2 else null
 	_times = {}
-	_drunk = null
-	_sitter = null
-	_sitter2 = null
+	_free_moves()
 	var tipsy := Models.ENABLED and str(car.get("passenger_type")) == "PARTIER"
-	_packer = null
-	_ride_speed = TIPSY_RIDE if tipsy else PackMoves.RIDE if not boarding and str(car.get("passenger_type")) == "TOURIST" else RIDE_SPEED
+	_ride_speed = TIPSY_RIDE if tipsy else PackMoves.RIDE if not boarding and str(car.get("passenger_type")) == "TOURIST" \
+		else SELFIE_RIDE if not boarding and str(car.get("passenger_type")) == "STREAMER" else RIDE_SPEED
 	_build_stairs()
 
 	# The couple: the man (the fare's look) sits on the right, the woman (passenger2_look) on the left.
@@ -396,6 +408,7 @@ func play_stairs(boarding: bool, spot: Vector3, side: Vector3, shirt: Color, ski
 		_person2.visible = boarding
 	if Models.ENABLED:
 		_person = Models.person(look1, "Idle")
+		_person.add_child(Talker.new(_person, "pax"))   # (the VIP says one on the stairs)
 	else:
 		var capsule := CapsuleMesh.new()
 		capsule.radius = 0.3
@@ -472,8 +485,9 @@ func play_stairs(boarding: bool, spot: Vector3, side: Vector3, shirt: Color, ski
 	# it shut, turn to the stairs, ride down (hand on the rail) and walk away.
 	if boarding:
 		_times = {"walk": t, "ride": t + walk}
-		_times.open = _times.ride + ride + (_belt_stop / 2.0 if _couple else 0.0)
-		_times.belt_stop = float(_times.open) - (_belt_stop if _couple else 0.0)
+		_times.open = _times.ride + ride
+		# (the couple: on until it has carried him up too, STEP_BACK treads later)
+		_times.belt_stop = float(_times.open) + (STEP_BACK * _pitch / _ride_speed - _belt_stop / 2.0 if _couple else 0.0)
 		_times.turn = _times.open + OPEN_TIME
 		_times.sit = _times.turn + 0.15   # (the turn happens while the door swings open: owner)
 		_times.slide = _times.sit + SIT_TIME
@@ -484,16 +498,16 @@ func play_stairs(boarding: bool, spot: Vector3, side: Vector3, shirt: Color, ski
 		_times.door_close = t + 1.4 * WALK_SPEED / _walk_speed + (FOLLOW + 0.9 if _couple else 0.0)   # shut behind them
 		if _walk_speed < WALK_SPEED:   # (the Elder takes longer to clear the doorway, and the stoop trails behind the feet)
 			_times.door_close += 0.3
-		if _couple:   # he walks and rides a step behind her, waits a step down while she gets in (she
-			# leaves the door open), steps up as she slides across, gets in and pulls the door shut.
+		if _couple:   # he walks and rides a step behind her, waits on the landing while she gets in (she
+			# leaves the door open), gets in as she slides across and pulls the door shut.
 			var len2 := 0.0
 			for i in _path2.size() - 1:
 				len2 += _path2[i].distance_to(_path2[i + 1])
 			_times.walk2_len = maxf(len2 / WALK_SPEED, 0.4)
-			# (steps on when the treads have carried her STEP_BACK up: he stops that far below the door)
+			# (steps on when the treads have carried her STEP_BACK up)
 			_times.ride2 = _times.ride + up_to_speed.call(STEP_BACK)
 			_times.walk2 = float(_times.ride2) - float(_times.walk2_len)
-			_times.turn2 = _times.slide + STEP_UP
+			_times.turn2 = _times.slide
 			_times.sit2 = _times.turn2 + TURN_TIME
 			_times.slide2 = _times.sit2 + SIT_TIME
 			_times.inside2 = _times.slide2 + SLIDE_TIME
@@ -504,9 +518,6 @@ func play_stairs(boarding: bool, spot: Vector3, side: Vector3, shirt: Color, ski
 		_times.stand = _times.slide + SLIDE_TIME
 		_times.close = _times.stand + SIT_TIME
 		_times.turn = _times.close + (0.0 if _couple else CLOSE_TIME)   # she leaves it open for him
-		if not _couple and str(car.get("passenger_type")) == "STREAMER":
-			_times.pano = _times.turn
-			_times.turn += PANO_TIME
 		_times.ride = _times.turn + TURN_TIME
 		_times.walk = _times.ride + ride
 		_times.belt_stop = _times.walk
@@ -526,7 +537,6 @@ func play_stairs(boarding: bool, spot: Vector3, side: Vector3, shirt: Color, ski
 			# ... onto the next tread that comes out at the top.
 			var gone := ceilf((_times.turn2 + TURN2 - _times.ride - BELT_START / 2.0) * _ride_speed / _pitch)
 			_times.ride2 = _times.ride + up_to_speed.call(maxi(int(gone), COAST))
-			_times.door_auto = _times.ride2 + 0.4
 			_times.walk2 = _times.ride2 + ride - BELT_START / 2.0   # (the treads are up to speed by then)
 			_times.belt_stop = _times.walk2
 			# Arrives FOLLOW after her, but never faster than a brisk walk.
@@ -537,14 +547,15 @@ func play_stairs(boarding: bool, spot: Vector3, side: Vector3, shirt: Color, ski
 			_times.door_close = _times.walk2 + walk2 + 0.1
 		if not gate.is_empty():
 			_times.end = maxf(_times.end, _times.door_close + DOOR_TIME + 0.2)
-	if _drunk:
-		_tipsy_times(t, ride)
-	elif _tourist or _carry_kind == "bag":
-		_pack_times()
-	elif _couple:
-		_couple_times(ride, walk)
-	elif Models.ENABLED:
-		_sit_times()
+	_parked(func() -> void:
+		if _drunk:
+			_tipsy_times(t, ride)
+		elif _tourist or _carry_kind == "bag":
+			_pack_times()
+		elif _couple:
+			_couple_times(ride, walk)
+		elif Models.ENABLED:
+			_sit_times())
 
 	# Camera off the taxi's nose or tail (whichever has a clear view), a little out from the stop;
 	# it keeps the taxi door, the stairs and the building's doorway in view.
@@ -582,7 +593,7 @@ func _stairs_frame() -> void:
 			_sit_step(_sitter, _t >= float(_times.inside))
 		else:
 			_board_person()
-	elif _sitter and _t < float(_times.ride):
+	elif _sitter and _t < (_sitter.till if _selfie else float(_times.ride)):   # (the Streamer: turning round all the way down)
 		_sit_out_step()
 	else:
 		if _sitter:
@@ -615,7 +626,9 @@ func _board_person() -> void:
 		_face(_top - _foot)
 		var grip := _rail_grip()
 		_person.set_meta("rail_top", grip)   # (per person: the couple's second may ride while the first opens)
-		_arms(1.0, 0.0 if _brisk or _android else _ease(clampf(u / 0.15, 0.0, 1.0)), grip)
+		if _brisk:   # the Exec's door opens for them on their way up: they walk straight in (owner 2026-12-24)
+			_car_door(SitMoves.WIDE * _ease(clampf((_t - float(_times.open) + POWER_LEAD) / POWER_OPEN, 0.0, 1.0)))
+		_arms(1.0, 0.0 if _brisk or _android else _ease(clampf(u / 0.15, 0.0, 1.0)) * (1.0 - _ease(clampf((u - 0.84) / 0.16, 0.0, 1.0))), grip)   # (off the rail before the top: still on it, the arm jumped to the moves' in one frame)
 	elif _t >= float(_times.walk):
 		_play("Walk")
 		_anim_speed(_walk_speed / WALK_SPEED)
@@ -655,21 +668,16 @@ func _anim_speed(k: float) -> void:
 
 
 ## The couple's second one getting in (run through _as_second): a step behind her out of the doorway and
-## up the stairs, waits a step down while she gets in, then steps up, gets in and pulls the door shut.
+## up the stairs, waits on the landing while she gets in (_second_in), then gets in and pulls the door shut.
 func _board_second() -> void:
 	if _t >= _sit_from2:
 		pass   # (_second_in)
-	elif _t >= float(_times.slide):   # she's sliding across: he climbs the last step to the door
-		var u := _phase("slide", STEP_UP)
-		_face(_top - _foot)
-		_climb(_foot.lerp(_top, _ridden("ride2")), _top, u)
-		_arms(1.0, 1.0 - _ease(clampf((u - 0.6) / 0.4, 0.0, 1.0)), _rail_grip())
 	elif _t >= float(_times.ride2):
 		_hold_pose(0.0, 0.0, 1.0)
-		var u := _ridden("ride2")   # (the treads stop with him a step down from the door)
+		var u := _ridden("ride2")   # (the treads stop as he gets to the top)
 		_person.global_position = _foot.lerp(_top, u)
 		_face(_top - _foot)
-		_arms(1.0, _ease(clampf(u / 0.15, 0.0, 1.0)), _rail_grip())
+		_arms(1.0, _ease(clampf(u / 0.15, 0.0, 1.0)) * (1.0 - _ease(clampf((u - 0.9) / 0.1, 0.0, 1.0))), _rail_grip())
 	elif _t >= float(_times.walk2):
 		_play("Walk")
 		_walk(_phase("walk2", float(_times.walk2_len)))
@@ -679,10 +687,8 @@ func _board_second() -> void:
 
 
 ## The couple's second one getting out (run through _as_second): slides across right behind her, stands
-## up as she turns to the stairs, follows a step behind; the door swings shut by itself once he's off.
+## up as she turns to the stairs, shuts the door while she rides down, and follows her.
 func _alight_second() -> void:
-	if _t >= float(_times.door_auto):
-		_car_door(1.0 - _ease(_phase("door_auto", 0.8)))
 	if _t < float(_times.ride2):
 		pass   # (_sitter2)
 	elif _t < float(_times.walk2):
@@ -737,9 +743,8 @@ func _sit_step(m: SitMoves, over := false) -> void:
 		_seat_passenger()
 		return
 	_sit_arms(m)
+	_car_door(m.value("door", _t))   # (first: a hand on it goes where it is now, not where it was a frame ago)
 	m.frame(_t)
-	_ring_on(m.value("seat", _t) < 0.03)   # (the Android's ring would cut through the door frame)
-	_car_door(m.value("door", _t))
 
 
 func _sit_out_step() -> void:
@@ -768,10 +773,13 @@ func _sit_done(m: SitMoves) -> void:
 
 ## Which arm belongs to what they carry, and how much of the carrying poses (Models.hold) is left on them.
 func _sit_arms(m: SitMoves) -> void:
-	if m.ik and m.ik.active:   # (the rail arm's IK is off once the moves have the arms; its influence at 0 left it on in the studio)
+	var fade := 1.0 - _ease(clampf((_t - m.from) / 0.4, 0.0, 1.0)) if _boarding else _ease(clampf((_t - m.till + 0.5) / 0.5, 0.0, 1.0))
+	if _boarding and _shoulder and m.person == _shoulder_of and fade > 0.0:   # (off her bag's strap over a moment: it jumped)
+		m.ik.influence = fade
+		_ik_target.global_position = _strap_grip()
+	elif m.ik and m.ik.active:   # (the rail arm's IK is off once the moves have the arms; its influence at 0 left it on in the studio)
 		m.ik.influence = 0.0
 		m.ik.active = false
-	var fade := 1.0 - _ease(clampf((_t - m.from) / 0.4, 0.0, 1.0)) if _boarding else _ease(clampf((_t - m.till + 0.5) / 0.5, 0.0, 1.0))
 	Models.hold_weight(m.person, "look", 0.0 if not _boarding else fade)
 	if _couple:   # (a phone in the hand away from the door; her other hand leaves the bag's strap)
 		m.own_arm.F = 0.0
@@ -814,12 +822,28 @@ func _lap_u() -> float:
 	return 1.0 - _ease(clampf((_t - _sitter.down - 0.1) / 0.6, 0.0, 1.0))
 
 
+## The last scene's moves go. Their grips are functions that hold the moves themselves, so without let_go() every ride
+## left its set in memory (owner 2026-12-24: "31 ObjectDB instances were leaked at exit").
+func _free_moves() -> void:
+	for m: TipsyBody in [_drunk, _sitter, _sitter2, _packer]:
+		if m:
+			m.let_go()
+	_drunk = null
+	_sitter = null
+	_sitter2 = null
+	_packer = null
+
+
+func _exit_tree() -> void:
+	_free_moves()
+
+
 ## The stairs studio changed board_fit: the moves are written again (same person, same start).
 func rescore() -> void:
 	if not _sitter or _couple or _packer or _drunk:
 		return
 	_sitter.drop()
-	_sit_times()
+	_parked(_sit_times)
 
 
 ## The moves for person `p`, whose seat is on side `seat_sign` of the car (+1 = its right).
@@ -845,11 +869,12 @@ func _make_sitter(p: Node3D, seat_sign: float, ik: SkeletonModifier3D) -> SitMov
 		m.seat.y += float((p.get_meta("leg_cut") as Array)[0]) * m.seat_size
 	if str(car.get("passenger_type")) == "ELDER":
 		m.pace = ELDER_PACE
+		m.tread = ELDER_PACE
 		m.stoop = 0.25
 	elif _brisk:
 		m.pace = 0.9
 	m.to_car = func(w: Vector3) -> Vector3: return (_to.affine_inverse() * w) * Vector3(_sgn, 1.0, 1.0)
-	m.door_at = func(amount: float, what: Callable) -> Variant:
+	m.with_door = func(amount: float, what: Callable) -> Variant:
 		if not _door:
 			return what.call()
 		var was := _door.transform
@@ -876,12 +901,18 @@ func _make_sitter(p: Node3D, seat_sign: float, ik: SkeletonModifier3D) -> SitMov
 const ELDER_PACE := 1.25     # the Old-Timers take their time
 func _handle_grip(m: TipsyBody) -> Array:
 	var y := m.land_y + m.waist
-	return [TaxiDoors.grip(_door, y, _door_skin(y) + 0.04, 0.1) if _door else _top, m.to_taxi, m.to_front, "fist"]
+	if not _door:
+		return [_top, m.to_taxi, m.to_front, "fist"]
+	var at := TaxiDoors.grip(_door, y, 0.0, 0.0)   # (its own ways: the hand turns with the door)
+	return [TaxiDoors.grip(_door, y, _door_skin(y) + ON_SKIN, 0.05), TaxiDoors.grip(_door, y, -1.0, 0.0) - at, TaxiDoors.grip(_door, y, 0.0, 1.0) - at, "fist"]
 
 
-## How far out the car door's outside is at height `y` (from its hinge line): upright below the window, which leans in.
+const ON_SKIN := 0.025       # m from the knuckles' middle to what the hand is on
+
+## How far out the Skyfare taxi's rear door is at height `y`, from its hinge line, measured on the model (owner 2026-12-24: the hand
+## was in the air, 20 cm off: this was still the old car's): upright up to the belt line, the window above stands 11 cm further in and leans.
 func _door_skin(y: float) -> float:
-	return 0.04 - 0.44 * maxf(y - 0.12, 0.0)
+	return 0.02 if y < -0.07 else -0.11 - 0.17 * y
 
 
 func _car_spot(w: Vector3) -> Vector2:
@@ -909,7 +940,7 @@ func _sit_times() -> void:
 	if _boarding:
 		_sit_from = float(_times.open)
 		_sitter.sit_in(_sit_from, _car_spot(_top), _heading(_top - _foot),
-			{"door": "power", "shut": "power"} if _brisk else {})
+			{"door": "open", "door_now": SitMoves.WIDE, "shut": "power"} if _brisk else {})
 		_sitter.till = _sit_from + _sitter.length
 		_sitter.from = _sit_from
 		_sitter.ready(_sit_from)
@@ -922,19 +953,24 @@ func _sit_times() -> void:
 		return
 	_sit_from = float(_times.slide)
 	var how := {"door": "power" if _brisk else "push", "busy": busy}
+	if _brisk:   # (walks off, the door shuts behind them)
+		how.then = "past"
 	if _selfie:
-		how.look = PANO_TIME
+		how.look = float(_times.walk) - float(_times.ride)
+		var base: Vector3 = _sitter.origin.call(0.0)
+		_sitter.origin = func(t: float) -> Vector3: return base + (_foot - _top) \
+			* clampf((_belt(t) - _belt(float(_times.ride))) / maxf(_top.distance_to(_foot), 0.1), 0.0, 1.0)
 	_sitter.sit_out(_sit_from, _car_spot(_top), fposmod(_heading(_foot - _top), 360.0), how)
 	_sitter.from = _sit_from
 	_sitter.till = _sit_from + _sitter.length
-	_sitter.ready(_sit_from)
 	_times.stand = _sitter.down
 	_times.close = _sitter.taken if _sitter.stow != "" else _sitter.shutting
 	_times.turn = _sitter.leaving
 	if _selfie:
-		_times.pano = _sitter.till - PANO_TIME
+		_times.pano = _sitter.till - float(how.look)
 		_times.turn = _sitter.till
-	_shift_ride(_sitter.till)
+	_shift_ride(float(_times.get("pano", _sitter.till)))
+	_sitter.ready(_sit_from)   # (after the stairs' times: where the treads are comes from them)
 
 
 ## Getting out: the stairs start at `to`; everything after goes with them.
@@ -944,9 +980,9 @@ func _shift_ride(to: float) -> void:
 		_times[k] = float(_times[k]) + later
 
 
-## The couple. In: she opens the door, sits down and slides on across, leaving it open; he waits two treads down, comes up as
+## The couple. In: she opens the door, sits down and slides on across, leaving it open; he waits on the landing (WAIT_AT), comes as
 ## her legs go in, sits down after her and pulls it shut. Out: she pushes it open, gets out and waits at the stairs' top
-## till he is out; they ride down one behind the other, the door swings shut by itself.
+## till he is out and at the door; he shuts it as she rides down, then follows.
 func _couple_times(ride: float, walk: float) -> void:
 	_sitter = _make_sitter(_person, _sign1, _ik)
 	_sitter2 = _make_sitter(_person2, _sign2, _ik2)
@@ -955,11 +991,12 @@ func _couple_times(ride: float, walk: float) -> void:
 		_sitter.sit_in(_sit_from, _car_spot(_top), _heading(_top - _foot), {"shut": "leave"})
 		_times.turn = _sitter.in_gap
 		_times.sit = _sitter.down
-		_times.slide = _sitter.down + 1.3   # (he starts up the last steps)
+		_times.slide = _sitter.down + 1.3
 		_times.inside = _sit_from + _sitter.length
-		_sit_from2 = float(_times.slide) + STEP_UP
-		_sitter2.sit_in(_sit_from2, _car_spot(_top), _heading(_top - _foot), {"door": "open", "door_now": SitMoves.WIDE})
-		_times.turn2 = _sit_from2
+		_sit_from2 = float(_times.belt_stop) + _belt_stop   # (off the stairs; the door is hers until turn2)
+		_times.turn2 = maxf(float(_times.slide) + 0.8, _sit_from2 + 1.8)
+		_sitter2.sit_in(_sit_from2, _car_spot(_top), _heading(_top - _foot), {"door": "open", "door_now": SitMoves.WIDE,
+			"wait": WAIT_AT, "till": float(_times.turn2)})
 		_times.sit2 = _sitter2.down
 		_times.slide2 = _sitter2.down + 1.0
 		_times.inside2 = _sit_from2 + _sitter2.length
@@ -970,11 +1007,11 @@ func _couple_times(ride: float, walk: float) -> void:
 		_sit_from = float(_times.slide)
 		_sitter.sit_out(_sit_from, _car_spot(_top), down, {"then": "past", "busy": ["F"]})
 		_sit_from2 = _sitter.clear - 0.9   # (sliding across as she walks clear)
-		_sitter2.sit_out(_sit_from2, _car_spot(_top), down, {"door": "open", "then": "past", "busy": ["F"]})
+		_sitter2.sit_out(_sit_from2, _car_spot(_top), down, {"door": "open"})   # (the last one out shuts the door, owner 2026-12-25)
 		_times.stand = _sitter.down
 		_times.close = _sitter.leaving
 		_times.turn = _sitter.leaving
-		_shift_ride(maxf(_sit_from + _sitter.length, _sitter2.leaving - 0.1))
+		_shift_ride(maxf(_sit_from + _sitter.length, _sitter2.clear - 1.0))   # (off the top as he comes to stand there)
 		_times.slide2 = _sit_from2
 		_times.stand2 = _sitter2.down
 		_times.turn2 = _sitter2.leaving
@@ -982,7 +1019,6 @@ func _couple_times(ride: float, walk: float) -> void:
 		var steps_on := _sit_from2 + _sitter2.length
 		var gone := maxi(int(ceilf((steps_on - float(_times.ride) - BELT_START / 2.0) * _ride_speed / _pitch)), COAST)
 		_times.ride2 = float(_times.ride) + gone * _pitch / _ride_speed + BELT_START / 2.0
-		_times.door_auto = float(_times.ride2) + 0.4
 		_times.walk2 = float(_times.ride2) + ride - BELT_START / 2.0   # (the treads are up to speed by then)
 		_times.belt_stop = _times.walk2
 		var len2 := 0.0
@@ -1012,6 +1048,8 @@ func _couple_frame() -> void:
 			_as_second(_board_second)
 		elif _person2.visible:
 			_as_second(_second_in)
+			if _t < float(_times.turn2):
+				_car_door(_sitter.value("door", _t))
 		return
 	if _t < float(_times.ride):
 		_sit_out_step()
@@ -1023,7 +1061,8 @@ func _couple_frame() -> void:
 	if _t < float(_times.ride2):
 		_person2.visible = true
 		_as_second(func() -> void: _sit_step(_sitter2))
-		_car_door(_sitter.value("door", _t))
+		if _t < _sit_from2:   # (hers till he slides across; then his: he shuts it)
+			_car_door(_sitter.value("door", _t))
 	else:
 		_as_second(func() -> void:
 			_sit_done(_sitter2)
@@ -1044,11 +1083,11 @@ func _second_in() -> void:
 
 func _tipsy_board() -> void:
 	if _t < _sit_from:
+		_car_door(_drunk.value("door", _t))
 		_drunk.frame(_t)
 		if _t >= float(_times.ride) and not _belt_seen:
 			_belt_seen = true
 			stepped_on.emit()
-		_car_door(_drunk.value("door", _t))
 	elif not _passenger_done:
 		_drunk.mute()
 		_sit_step(_sitter, _t >= float(_times.inside))
@@ -1059,9 +1098,9 @@ func _tipsy_alight() -> void:
 		_sit_out_step()
 		return
 	_sit_done(_sitter)
-	_drunk.frame(_t)
 	if _t < float(_times.ride):
 		_car_door(_drunk.value("door", _t))
+	_drunk.frame(_t)
 	if not _gate.is_empty() and _t >= float(_times.gone):
 		_person.visible = false   # gone into the light in the doorway
 
@@ -1117,7 +1156,20 @@ func _door_edge(m: TipsyBody) -> Array:
 		return [_top, Vector3.FORWARD, Vector3.DOWN, "fist"]
 	var y := m.land_y + m.waist
 	var at := TaxiDoors.grip(_door, y, 0.0, 0.0)
-	return [TaxiDoors.grip(_door, y, _door_skin(y), 0.05), TaxiDoors.grip(_door, y, 0.0, 1.0) - at, at - TaxiDoors.grip(_door, y, 1.0, 0.0), "flat"]   # (flat on the outside: curled fingers went through the window)
+	return [TaxiDoors.grip(_door, y, _door_skin(y) + ON_SKIN, 0.05), TaxiDoors.grip(_door, y, 0.0, 1.0) - at, at - TaxiDoors.grip(_door, y, 1.0, 0.0), "flat"]   # (flat on the outside: curled fingers went through the window)
+
+
+## Runs `f` with the taxi where it will stand for the stairs. Everybody's moves are written before it has glided in: the
+## handle, measured on the taxi where it still was, sent them walking metres past the door, dragging their feet (owner
+## 2026-12-24: "like a spider"), at some stops and not at others.
+func _parked(f: Callable) -> void:
+	var body: Node3D = car.call("body")
+	var was := [car.global_transform, body.transform]
+	car.global_transform = _to
+	body.transform = Transform3D.IDENTITY
+	f.call()
+	car.global_transform = was[0]
+	body.transform = was[1]
 
 
 ## Their scene is longer; the phases TipsyBody doesn't have are only markers.
@@ -1125,12 +1177,15 @@ func _tipsy_times(t: float, ride: float) -> void:
 	var a_in := 0.0 if _gate.is_empty() else ((_gate.inside as Vector3) - _foot).dot((_foot - _spot).normalized())
 	var out_th := DOOR_TH
 	_sitter = _make_sitter(_person, 1.0, null)
+	_drunk.with_door = _sitter.with_door
 	_sitter.unsteady = 0.6
 	_sitter.pace = 1.15
 	var top := _car_spot(_top)
 	var stand := Vector2(LAND_AT_DOOR.x, LAND_AT_DOOR.z)
 	if _boarding:
-		stand = _sitter._reach_spot(_sitter.to_car.call(_handle_grip(_drunk)[0]), 5.0)
+		var there := _sitter._handle_spot(_sitter.to_car.call(_handle_grip(_drunk)[0]), 5.0)
+		stand = Vector2(there[0], there[1])
+		_drunk.grip_th = minf(float(there[2]), 2.0)
 	_drunk.door = Vector2(top.x - stand.x, top.y - stand.y)
 	if _boarding:
 		_times.walk = t
@@ -1328,9 +1383,10 @@ func _rail_clamp(p: Vector3) -> Vector3:
 	return xf * l
 
 
-## Inside of the car door near its rear edge, at armrest height (pulling it shut / pushing it open).
+## Inside of the car door (pulling it shut / pushing it open): on the ledge under its window (measured: it stands 0.17 in from the
+## hinge line at this height), half way along: as far from the hinge as an arm reaches with the door well open.
 func _inner_grip() -> Vector3:
-	return TaxiDoors.grip(_door, -0.1, -0.3, 0.14) if _door else _top   # (under the window: it leans in, a hand at its edge showed outside)
+	return TaxiDoors.grip(_door, 0.0, -0.17 - ON_SKIN, 0.55) if _door else _top
 
 
 ## Top of the car door's rear edge (a hand resting on it getting out, then pushing it shut). A raked door (the
@@ -1565,7 +1621,7 @@ func _tourist_frame(delta: float) -> void:
 
 ## The Streamer on the stairs (owner, 2026-12-18): streaming all the way. The stick held up in the hand away from the
 ## car door, talking to it (head beats) while the free hand gestures to the camera, until it takes the car door; held
-## close and low getting in or out of the seat; getting out they swing round on the top step to show the chat the view.
+## close and low getting in or out of the seat; getting out they turn right round once riding down, to show the chat the view.
 func _selfie_frame(delta: float) -> void:
 	var walk0 := float(_times.walk)
 	var talking := false
@@ -1581,7 +1637,7 @@ func _selfie_frame(delta: float) -> void:
 		_selfie.turn = 0.0
 		var pano := float(_times.get("pano", -1.0))
 		if pano >= 0.0 and _t >= pano and _t < float(_times.turn):   # out round, away from the car, and back
-			var u := (_t - pano) / PANO_TIME
+			var u := (_t - pano) / (float(_times.turn) - pano)
 			var f := _alight_facing()
 			var away := (_top - car.global_position) * Vector3(1, 0, 1)
 			var d := wrapf(atan2(-away.x, -away.z) - atan2(-f.x, -f.z), -PI, PI)
@@ -1620,8 +1676,7 @@ func _pack_times() -> void:
 	var back := -_packer.to_taxi * BAG_OUT
 	_packer.origin = func(t: float) -> Vector3:
 		if _boarding:   # (further out on the landing while the bag goes in, owner; back to the door to sit down)
-			var o := float(_times.open)
-			return _stand + back * (1.0 - smoothstep(o + _packer.throw_at + 0.2, o + _packer.board_time - 0.4, t))
+			return _stand + back
 		return _stand + (_foot - _top) * (clampf((_belt(t) - _belt(float(_times.ride))) / maxf(_top.distance_to(_foot), 0.1), 0.0, 1.0))
 	# (riding down: a hand on the rail on its own side, a little ahead; owner 2026-12-23)
 	var across := _packer.to_front.rotated(Vector3.UP, _packer.stairs)
@@ -1645,17 +1700,20 @@ func _pack_times() -> void:
 	})
 	var out_th := DOOR_TH
 	_sitter = _make_sitter(_person, 1.0, _ik)
+	_packer.with_door = _sitter.with_door
 	var stand := Vector2(LAND_AT_DOOR.x, LAND_AT_DOOR.z)
 	if _boarding:
-		var spot := _sitter._reach_spot(_sitter.to_car.call(_handle_grip(_packer)[0]), 30.0)
-		spot.x = maxf(spot.x, 1.24)   # (room for the knees)
-		_packer.door_at = Vector2(stand.x + BAG_OUT - spot.x, stand.y - spot.y)
+		stand = Vector2(float(board_fit.gap_x), float(board_fit.gap_z))   # (straight on to the opening once the bag is in: they went back to the door first, round in a circle. owner 2026-12-24)
+		var spot := _sitter._handle_spot(_sitter.to_car.call(_handle_grip(_packer)[0]), 30.0)
+		_packer.door_at = Vector2(LAND_AT_DOOR.x + BAG_OUT - float(spot[0]), LAND_AT_DOOR.z - float(spot[1]))
+		_packer.door_th = spot[2]
+		_packer.seat_at = Vector2(LAND_AT_DOOR.x + BAG_OUT - stand.x, LAND_AT_DOOR.z - stand.y)
 		var off := _top - (_stand + back)
 		_packer.come_from = Vector2(off.dot(_packer.to_taxi), off.dot(_packer.to_front))
 		_packer.come_th = rad_to_deg(atan2(along.dot(_packer.to_front), along.dot(_packer.to_taxi)))
 		_times.sit = float(_times.open) + _packer.board_time
 		_sit_from = float(_times.sit)
-		_sitter.sit_in(_sit_from, stand, out_th, {"door": "open", "at_door": true, "door_now": LoadMoves.WIDE_OPEN})
+		_sitter.sit_in(_sit_from, stand, 180.0, {"door": "open", "at_door": true, "door_now": LoadMoves.WIDE_OPEN})
 		_sitter.from = _sit_from
 		_sitter.till = _sit_from + _sitter.length
 		_sitter.ready(_sit_from)
@@ -1664,11 +1722,11 @@ func _pack_times() -> void:
 		_times.inside = _sitter.till
 		_times.retract = _times.inside + 0.1
 		_times.end = _times.retract + RETRACT + 0.2
-		_packer.stow(float(_times.open), out_th)
+		_packer.stow(float(_times.open), 180.0)
 		_packer.ready(float(_times.open))
 	else:
 		_sit_from = float(_times.slide)
-		_sitter.sit_out(_sit_from, _car_spot(_top), 180.0, {"wide": LoadMoves.WIDE_OPEN, "then": "hand", "at": stand, "th": out_th, "busy": ["F"]})
+		_sitter.sit_out(_sit_from, _car_spot(_top), 180.0, {"wide": LoadMoves.WIDE_OPEN, "then": "hand", "at": stand, "th": LoadMoves.OUT_TH, "busy": ["F"]})
 		_sitter.from = _sit_from
 		_sitter.till = _sit_from + _sitter.length
 		_sitter.ready(_sit_from)
@@ -1677,7 +1735,7 @@ func _pack_times() -> void:
 		_shift_ride(_sitter.till + _packer.close_time)
 		var over := _top - _stand   # (off the car door's spot to the stairs' middle: they rode down beside the rail, owner 2026-12-23)
 		_packer.leave = Vector2(over.dot(along), over.dot(_packer.to_front.rotated(Vector3.UP, _packer.stairs)))
-		_packer.fetch(float(_times.close), float(_times.ride), float(_times.walk), out_th)
+		_packer.fetch(float(_times.close), float(_times.ride), float(_times.walk), LoadMoves.OUT_TH)
 		_packer.ready(float(_times.close))
 
 
@@ -1699,8 +1757,8 @@ func _pack_board() -> void:
 		_ik.influence = 0.0
 	var gone := _t - float(_times.open) - _packer.throw_at
 	if _t < float(_times.sit):
-		_packer.frame(_t)
 		_car_door(_packer.value("door", _t))
+		_packer.frame(_t)
 	elif not _passenger_done:
 		_packer.mute()
 		_sit_step(_sitter, _t >= float(_times.inside))
@@ -1740,9 +1798,9 @@ func _pack_alight() -> void:
 		_sit_done(_sitter)
 		if _ik:
 			_ik.active = false
-		_packer.frame(_t)
 		if _t < float(_times.ride):
 			_car_door(_packer.value("door", _t))
+		_packer.frame(_t)
 	else:   # off, the thumbs under the straps
 		if _ik:
 			_ik.active = true
@@ -1914,16 +1972,25 @@ func _stick_frame() -> void:
 func _car_door(amount: float) -> void:
 	if _door:
 		TaxiDoors.open(_door, amount)
-		# Opening = swinging outwards past a few centimetres. (It used to be any amount above zero, so
-		# the last few frames of a closing swing set off open + slam over and over: the stuttering slam.)
-		if not _door_open and amount > 0.03 and amount > _door_prev:
-			_door_open = true
-			Sfx.play("fs/door_open", 5.0, randf_range(0.95, 1.05))
-		elif _door_open and amount < 0.12 and amount < _door_prev:
-			# The swing eases in slowly at the very end: the slam goes off as it reaches the frame.
-			_door_open = false
-			Sfx.play("fs/door_close", -5.0, randf_range(0.95, 1.05), "Effects", 0.2)   # the file starts with ~0.23 s of quiet
-		_door_prev = amount
+		_door_now = amount
+
+
+## The door's sounds, once a frame by where it ended up (owner 2026-12-25: the couple's two scores each set the door
+## every frame, and every change between them opened and slammed it).
+func _door_sound() -> void:
+	if not _door:
+		return
+	var amount := _door_now
+	# Opening = swinging outwards past a few centimetres. (It used to be any amount above zero, so
+	# the last few frames of a closing swing set off open + slam over and over: the stuttering slam.)
+	if not _door_open and amount > 0.03 and amount > _door_prev:
+		_door_open = true
+		Sfx.play("fs/door_open", 5.0, randf_range(0.95, 1.05))
+	elif _door_open and amount < 0.12 and amount < _door_prev:
+		# The swing eases in slowly at the very end: the slam goes off as it reaches the frame.
+		_door_open = false
+		Sfx.play("fs/door_close", -5.0, randf_range(0.95, 1.05), "Effects", 0.2)   # the file starts with ~0.23 s of quiet
+	_door_prev = amount
 
 
 ## Along the walking path (_path) by distance, facing where they're going; round a corner they turn
@@ -2006,7 +2073,7 @@ func _place_taxi() -> void:
 	var door := Vector3(float(fit.top_x), _land_y(), float(fit.top_z) + float(fit.forward))
 	var centre := _foot + _side * (STAIR_RUN + float(fit.top_x)) + Vector3.UP * (CAR_ABOVE - _low())
 	_to = Transform3D(Basis(Vector3.UP, _yaw0), centre)
-	_to.origin -= _to.basis.z * float(fit.forward)   # (the stairs stay where they are)
+	_to.origin -= _to.basis.z * (float(fit.forward) + AHEAD)   # (the stairs stay where they are)
 	var stand := _to * (door * Vector3(_sgn, 1.0, 1.0))
 	if float(fit.yaw) != 0.0:   # turned round the stairs' top
 		var r := Transform3D(Basis(Vector3.UP, deg_to_rad(float(fit.yaw))), Vector3.ZERO)
@@ -2044,16 +2111,18 @@ func _build_stairs() -> void:
 	_pitch = d.length() / STAIR_STEPS
 	_belt_stop = 2.0 * COAST * _pitch / _ride_speed
 	_build_landing(metal, depth)
-	for i in STAIR_STEPS + 1:
+	for i in STAIR_STEPS + 2:
 		var step := Node3D.new()
 		step.basis = tread_basis
 		_stairs.add_child(step)
-		_box(step, Vector3(STAIR_WIDTH, 0.05, depth), Vector3(0, -0.025, 0), metal)
+		# (the strip has its edge to itself: sharing a face with the metal, the two flickered)
+		_box(step, Vector3(STAIR_WIDTH, 0.05, depth - STRIP), Vector3(0, -0.025, -STRIP / 2.0), metal)
+		_box(step, Vector3(STAIR_WIDTH - 0.01, 0.032, STRIP), Vector3(0, -0.034, depth / 2.0 - STRIP / 2.0 - 0.005), metal)
 		var nose := StandardMaterial3D.new()
 		nose.albedo_color = Color(0.3, 0.95, 1.0)
 		nose.emission_enabled = true
 		nose.emission = Color(0.3, 0.95, 1.0)
-		_box(step, Vector3(STAIR_WIDTH, 0.02, 0.03), Vector3(0, -0.008, depth / 2.0 - 0.015), nose)   # (flush with the tread)
+		_box(step, Vector3(STAIR_WIDTH, 0.02, STRIP), Vector3(0, -0.01, depth / 2.0 - STRIP / 2.0), nose)   # (flush with the tread)
 		_noses.append(nose)
 		_steps.append(step)
 		_step_at.append(float(i) / STAIR_STEPS)
@@ -2079,14 +2148,14 @@ func _build_stairs() -> void:
 
 
 ## The landing along the car's side (LAND_*): a plate sliding out from under the sill (_landing scales from its inner
-## edge), overhanging the stairs' top by half a tread so the top tread runs in under it; cyan strips along its outer
-## edge and both ends.
+## edge). The top tread lies level in a notch in its outer edge, the treads run in under it from there (_extend_stairs);
+## cyan strips along the outer edge and both ends.
 func _build_landing(metal: Material, depth: float) -> void:
 	var y := _land_y()
 	var x0 := float(fit.land_in)
-	var x1 := float(fit.top_x) + depth / 2.0
+	var x1 := float(fit.top_x) + depth / 2.0 + 0.006   # (just past the top tread's edge: in one plane they flickered)
 	var z0 := float(fit.land_front)
-	var z1 := float(fit.top_z) + float(fit.forward) + STAIR_WIDTH / 2.0
+	var z1 := float(fit.top_z) + float(fit.forward) + STAIR_WIDTH / 2.0 + NOTCH_GAP + NOTCH_RIM
 	_landing = Node3D.new()
 	_stairs.add_child(_landing)
 	_landing.global_transform = _to * Transform3D(Basis.IDENTITY, Vector3(x0 * _sgn, y, 0.0))
@@ -2094,21 +2163,36 @@ func _build_landing(metal: Material, depth: float) -> void:
 	var plate := Node3D.new()   # (+x = out, either side)
 	plate.scale.x = _sgn
 	_landing.add_child(plate)
-	_box(plate, Vector3(w, 0.05, z1 - z0), Vector3(w / 2.0, -0.022, (z0 + z1) / 2.0), metal)
+	# The notch for the top tread (owner 2026-12-24: they stepped onto the plate's edge and it turned into a moving stair).
+	var mid := float(fit.top_z) + float(fit.forward)
+	var half := STAIR_WIDTH / 2.0 + NOTCH_GAP
+	var n0 := mid - half
+	var n1 := mid + half
+	var wn := float(fit.top_x) - depth / 2.0 - 0.006 - x0
+	var g := STRIP
+	# (each box: x from, to, z from, to. The strips have the edges to themselves; the metal under them stands back 5 mm)
+	var slab := func(xa: float, xb: float, za: float, zb: float, y_mid: float, h: float, mat: Material) -> void:
+		_box(plate, Vector3(xb - xa, h, zb - za), Vector3((xa + xb) / 2.0, y_mid, (za + zb) / 2.0), mat)
+	for m: Array in [[0.0, wn, z0 + g, z1 - g], [wn, w - g, z0 + g, n0], [wn, w, n1, z1 - g]]:
+		slab.call(m[0], m[1], m[2], m[3], -0.022, 0.05, metal)
+	for m: Array in [[0.0, wn - 0.005, z0 + 0.005, z1 - 0.005], [wn - 0.005, w - 0.005, z0 + 0.005, n0 - 0.005],
+			[wn - 0.005, w - 0.005, n1 + 0.005, z1 - 0.005]]:
+		slab.call(m[0], m[1], m[2], m[3], -0.032, 0.028, metal)
 	var dark := StandardMaterial3D.new()   # (the tread mat on top, a shade darker)
 	dark.albedo_color = Color(0.2, 0.21, 0.23)
 	dark.roughness = 0.8
 	Sonar.apply(dark)
-	_box(plate, Vector3(w - 0.12, 0.006, z1 - z0 - 0.12), Vector3(w / 2.0, 0.004, (z0 + z1) / 2.0), dark)
+	slab.call(0.06, wn - 0.05, z0 + 0.06, z1 - 0.06, 0.004, 0.006, dark)
+	slab.call(wn - 0.05, w - 0.06, z0 + 0.06, n0 - 0.05, 0.004, 0.006, dark)
 	var glow := StandardMaterial3D.new()
 	glow.albedo_color = Color(0.3, 0.95, 1.0)
 	glow.emission_enabled = true
 	glow.emission = Color(0.3, 0.95, 1.0)
 	glow.emission_energy_multiplier = 1.5
 	Sonar.apply(glow)
-	_box(plate, Vector3(0.03, 0.02, z1 - z0), Vector3(w - 0.015, -0.008, (z0 + z1) / 2.0), glow)   # outer edge
-	for z in [z0 + 0.015, z1 - 0.015]:
-		_box(plate, Vector3(w, 0.02, 0.03), Vector3(w / 2.0, -0.008, z), glow)
+	# (the outer edge up to the notch and both ends; none round the notch: too many lines, owner 2026-12-24)
+	for m: Array in [[w - g, w, z0, n0], [0.0, w - g, z0, z0 + g], [0.0, w, z1 - g, z1]]:
+		slab.call(m[0], m[1], m[2], m[3], -0.007, 0.02, glow)
 
 
 ## How far (m) the treads have run at scene time `t`: still until the first one steps on (_times.ride), up
@@ -2124,9 +2208,9 @@ func _belt(t: float) -> float:
 		+ slow - slow * slow / (2.0 * _belt_stop))
 
 
-## The treads' loop in stair lengths: one tread more than fits on the stairs.
+## The treads' loop in stair lengths: one more than fits on the stairs, and one under the landing.
 func _loop() -> float:
-	return (STAIR_STEPS + 1.0) / STAIR_STEPS
+	return (STAIR_STEPS + 2.0) / STAIR_STEPS
 
 
 ## How fast they run now, 0..1 of _ride_speed.
@@ -2147,19 +2231,25 @@ func _extend_stairs(e_all: float) -> void:
 	var e := clampf((e_all - LAND_SHARE * 0.75) / (1.0 - LAND_SHARE * 0.75), 0.0, 1.0)
 	_rails.visible = e > 0.01
 	# The treads run like an escalator under the people on them (_belt): up into the taxi when boarding,
-	# down out of it when alighting. A tread leaving one end comes back at the other (inside the car body
+	# down out of it when alighting. A tread leaving one end comes back at the other (under the landing
 	# at the top, from the floor at the bottom).
 	var speed := 0.0
 	if _times.has("belt_stop"):   # (not while play_stairs() is still building them)
 		_scroll = fposmod((-1.0 if _boarding else 1.0) * _belt(_t) / maxf(_top.distance_to(_foot), 0.1), _loop())
 		speed = _belt_speed()
 	for i in _steps.size():
-		var at := fposmod(_step_at[i] + _scroll + 0.0001, _loop()) - 0.0001   # (0 = level with the door, 1 = the floor)
+		var under := 1.0 / STAIR_STEPS + 0.0001
+		var at := fposmod(_step_at[i] + _scroll + under, _loop()) - under   # (0 = level in the landing's notch, 1 = the floor; below 0: on in under the landing)
 		_steps[i].visible = e > 0.01 and at <= 1.0 + 0.5 / STAIR_STEPS   # (on down into the floor, then back to the top)
-		_steps[i].global_position = _top.lerp(_foot, at * e)
-		# Running lights chase up (boarding) or down the stairs.
-		var phase := _t * 7.0 + (float(i) if _boarding else -float(i)) * 0.9
-		_noses[i].emission_energy_multiplier = 1.0 + 3.0 * speed * maxf(0.0, sin(phase))   # (steady while they stand)
+		if at >= 0.0:
+			_steps[i].global_position = _top.lerp(_foot, at * e)
+		else:
+			_steps[i].global_position = _top + (_foot - _top) * Vector3(1, 0, 1) * at * e
+		# (a bit lower as they get to the landing: in under it just below its top, the two flickered)
+		_steps[i].global_position.y -= NOTCH_DEEP * clampf(1.0 - at * STAIR_STEPS, 0.0, 1.0)
+		# (and the one under the landing lower still: at rest its lit edge lay level in the top tread's back edge and flickered)
+		_steps[i].global_position.y -= UNDER_DEEP * clampf(-at * STAIR_STEPS, 0.0, 1.0)
+		_noses[i].emission_energy_multiplier = 1.0 + 0.5 * speed   # (steady, a touch brighter while they run: no blinking, owner)
 	_rails.scale = Vector3(1.0, 1.0, maxf(e, 0.001))
 	# Motor: a higher whine while the stairs slide out / in; while out it spins up and down with the treads,
 	# nearly silent when they stand.
@@ -2186,85 +2276,44 @@ func _play(anim: String) -> void:
 		Models.play(_person, anim)
 
 
-## The Android's ring of light goes out while ducking through the car door: it would cut through the frame.
-func _ring_on(yes: bool) -> void:
-	if _person.has_meta("ring"):
-		(_person.get_meta("ring") as HeadRing).on = yes
-
-
 ## Still pose (see Models.pose); the next _play() lets the animation run again.
 func _hold_pose(sit: float, duck: float, together: float) -> void:
-	_ring_on(true)
+	if _anim == "Walk":
+		_stride_from(_person)
 	_anim = "pose"
 	Models.pose(_person, sit, duck, together)
+	_stride_out(_person)
 
 
-## Climbing STEP_BACK (2) treads from standing at `a` to standing at `b` (feet, world; facing that way), `u`
-## 0..1: the right foot onto the next tread, the left past it onto the landing, the right up beside it; the
-## body follows over them (the hips no higher than the planted legs reach). The feet stay flat and where
-## they're planted (leg IK in the walking plane from the neutral pose's own leg lengths).
-func _climb(a: Vector3, b: Vector3, u: float) -> void:
-	var sk := Models._skeleton(_person)
+const STRIDE_OUT := 0.32   # s from the last stride of a walk to standing still (owner 2026-12-24: feet together in one frame)
+
+
+## Remembers the walk's pose as it is now ...
+func _stride_from(p: Node3D) -> void:
+	var sk := Models._skeleton(p)
 	if not sk:
-		_person.global_position = a.lerp(b, _ease(u))
 		return
-	_hold_pose(0.0, 0.0, 1.0)
-	var rest: Array = _person.get_meta("neutral_globals")
-	var k := sk.global_transform.basis.get_scale().y   # skeleton units -> metres
-	var run := Vector2(b.x - a.x, b.z - a.z).length()
-	var body := lerpf(smoothstep(0.1, 0.95, u), u, 0.3)
-	var feet := {}   # side -> [forward, up] of the foot from `a`
-	# [start, end, from, to]: when each foot is in the air and between which shares of the climb.
-	for side: String in ["R", "L"]:
-		var at := Vector2.ZERO
-		for m: Array in ([[0.0, 0.32, 0.0, 0.5], [0.68, 1.0, 0.5, 1.0]] if side == "R" else [[0.32, 0.68, 0.0, 1.0]]):
-			var f := clampf((u - float(m[0])) / (float(m[1]) - float(m[0])), 0.0, 1.0)
-			if f <= 0.0:
-				break
-			var part := float(m[3]) - float(m[2])
-			at = Vector2(run * (float(m[2]) + part * smoothstep(0.12, 1.0, f)),   # up first, then over the edge
-				(b.y - a.y) * (float(m[2]) + part * smoothstep(0.0, 0.7, f)) + 0.05 * sin(PI * f))
-		feet[side] = at
-	var legs := {}
-	var y := (b.y - a.y) * body
-	for side: String in ["R", "L"]:
-		var hip: Vector3 = (rest[sk.find_bone("UpperLeg." + side)] as Transform3D).origin * k
-		var knee: Vector3 = (rest[sk.find_bone("LowerLeg." + side)] as Transform3D).origin * k
-		var foot: Vector3 = (rest[sk.find_bone("Foot." + side)] as Transform3D).origin * k
-		var thigh := Vector2(knee.z - hip.z, knee.y - hip.y)
-		var shin := Vector2(foot.z - knee.z, foot.y - knee.y)
-		var down := Vector2(foot.z - hip.z, foot.y - hip.y)
-		legs[side] = [thigh, shin, down]
-		# The hips no higher than this leg can reach down from.
-		var reach := maxf((thigh.length() + shin.length()) * 0.995, down.length())
-		var fwd: float = down.x + (feet[side] as Vector2).x - run * body
-		y = minf(y, (feet[side] as Vector2).y + down.y + sqrt(maxf(reach * reach - fwd * fwd, 0.01)))
-	var turns := {}
-	for side: String in ["R", "L"]:
-		var thigh: Vector2 = legs[side][0]
-		var shin: Vector2 = legs[side][1]
-		var to: Vector2 = legs[side][2] + (feet[side] as Vector2) - Vector2(run * body, y)   # hip -> foot
-		var l1 := thigh.length()
-		var l2 := shin.length()
-		var d := clampf(to.length(), absf(l1 - l2) + 0.01, l1 + l2 - 0.0001)
-		var at_hip := acos(clampf((l1 * l1 + d * d - l2 * l2) / (2.0 * l1 * d), -1.0, 1.0))
-		var aim := atan2(to.x, -to.y)   # forward of straight down
-		var a1 := aim + at_hip          # the knee bends forward
-		var knee_at := Vector2(sin(a1), -cos(a1)) * l1
-		var rest_of := to.normalized() * d - knee_at
-		var a2 := atan2(rest_of.x, -rest_of.y)
-		var t1 := a1 - atan2(thigh.x, -thigh.y)
-		var t2 := a2 - atan2(shin.x, -shin.y)
-		turns["UpperLeg." + side] = Basis(Vector3.RIGHT, -t1)
-		turns["LowerLeg." + side] = Basis(Vector3.RIGHT, t1 - t2)
-	var lean := 0.16 * sin(PI * clampf(u / 0.9, 0.0, 1.0))   # the weight goes forward over the leading foot
-	turns["Abdomen"] = Basis(Vector3.RIGHT, lean)
-	Models.pose(_person, 0.0, 0.0, 1.0, "Idle_Neutral", 0.0, Vector2.ZERO, 0.0, turns)
-	var neutral := Models.neutral(_person)
-	for side: String in ["R", "L"]:   # (the foot bones follow the shins: keep the soles level)
-		var foot := sk.find_bone("Foot." + side)
-		sk.set_bone_pose_rotation(foot, neutral[foot].basis.get_rotation_quaternion())
-	_person.global_position = Vector3(lerpf(a.x, b.x, body), a.y + y, lerpf(a.z, b.z, body))
+	var was: Array[Transform3D] = []
+	for b in sk.get_bone_count():
+		was.append(sk.get_bone_pose(b))
+	p.set_meta("stride", [_t, was])
+
+
+## ... and goes on from it into the pose just set.
+func _stride_out(p: Node3D) -> void:
+	if not p.has_meta("stride"):
+		return
+	var from: Array = p.get_meta("stride")
+	var u := (_t - float(from[0])) / STRIDE_OUT
+	if u >= 1.0 or u < 0.0:
+		p.remove_meta("stride")
+		return
+	var sk := Models._skeleton(p)
+	var k := smoothstep(0.0, 1.0, u)
+	for b in sk.get_bone_count():
+		var a: Transform3D = from[1][b]
+		sk.set_bone_pose_position(b, a.origin.lerp(sk.get_bone_pose_position(b), k))
+		sk.set_bone_pose_rotation(b, a.basis.get_rotation_quaternion().slerp(sk.get_bone_pose_rotation(b), k))
 
 
 ## Getting out they face the way the car points, turned 15 degrees in towards the driver, so the hand
@@ -2931,6 +2980,7 @@ func _process(delta: float) -> void:
 	match _kind:
 		"stairs":
 			_stairs_frame()
+			_door_sound()
 		"dock":
 			_dock_frame()
 		"crash":

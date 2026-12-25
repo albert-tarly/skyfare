@@ -15,13 +15,15 @@ var needs: Node
 const WIDTH := 440.0
 const PULSE_TIME := 4.0
 const BANK_PILL_TIME := 5.0
-const BANK_ROWS := 12
+const BANK_ROWS := 9
 const BANK_GREEN := Color(0.3, 0.85, 0.75)   # the bank app's own accent (Hailr is taxi yellow)
 const NAVI_TEAL := Color(0.31, 0.76, 0.85)    # the Navi app's (and its route beam's) accent
 const NAVI_KINDS := ["fuel", "food", "pod", "home"]
 
 var _panel: PanelContainer
-var _text: RichTextLabel
+var _text: RichTextLabel              # Hailr: the driver's profile, then the ride or the lock line
+var _offers: RichTextLabel            # Hailr: the ride offers (see-through while Navi leads)
+const OFFERS_LOCKED := 0.4            # ... their opacity then
 var _pill: PanelContainer
 var _pill_label: Label
 var _pill_style: StyleBoxFlat
@@ -64,7 +66,10 @@ func _ready() -> void:
 	row.add_theme_constant_override("separation", 12)
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_panel.add_child(row)
-	row.add_child(_text)
+	var col := HudKit.vbox(0, row)
+	col.add_child(_text)
+	_offers = _text.duplicate()
+	col.add_child(_offers)
 	_photo = TextureRect.new()
 	_photo.custom_minimum_size = PHOTO
 	_photo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
@@ -246,41 +251,47 @@ func _refresh_bank() -> void:
 	_bank_shown = rows.size()
 	var acc := "#" + BANK_GREEN.to_html(false)
 	var dim := "#" + HudKit.DIM.to_html(false)
-	var out := _tabs("bank") + "\n[color=%s][font_size=15]%s[/font_size][/color]" % [acc, _esc(tr("BANK_TITLE"))]
+	var out := _tabs("bank")   # balance, goal, debt, statement: each a block of its own with air round it (owner)
 	if st:
-		out += "\n[font_size=24]%s[/font_size]" % _esc(tr("BANK_BALANCE") % Economy.money(st.money))
+		out += _gap(12) + "[font_size=24]%s[/font_size]" % _esc(tr("BANK_BALANCE") % Economy.money(st.money))
 		if st.rule("goal"):
 			var saved := st.money - st.debt
 			var lit := clampi(ceili(saved / Economy.GOAL * 30.0 - 0.01), 0, 30)
-			out += "\n[font_size=14][color=%s]%s[/color][color=#3a4048]%s[/color]  [color=%s]%s[/color][/font_size]" % [
+			out += _gap(4) + "[font_size=14][color=%s]%s[/color][color=#3a4048]%s[/color]  [color=%s]%s[/color][/font_size]" % [
 				"#" + HudKit.GOOD.to_html(false), "▬".repeat(lit), "▬".repeat(30 - lit), dim,
 				_esc(tr("HUD_GOAL") % [Economy.money(saved), Economy.money(Economy.GOAL)])]
 		if st.debt > 0.0:   # owed to the leasing company: pay it off early here
 			var warn := "#" + HudKit.WARN.to_html(false)
-			out += "\n[color=%s]%s[/color]" % [warn, _esc(tr("BANK_DEBT_LINE") % Economy.money(st.debt))]
+			out += _gap(12) + "[color=%s]%s[/color]" % [warn, _esc(tr("BANK_DEBT_LINE") % Economy.money(st.debt))]
 			out += "\n[font_size=14]%s[/font_size]" % _esc(tr("BANK_DEBT_KEYS") % Economy.money(minf(st.debt, Economy.DEBT_PAY_STEP)))
+	out += _gap(16) + "[color=%s]%s[/color]" % [acc, _esc(tr("BANK_TITLE"))] + "\n"
 	if rows.is_empty():
-		out += "\n\n[color=%s]%s[/color]" % [dim, _esc(tr("BANK_EMPTY"))]
+		out += "[color=%s]%s[/color]" % [dim, _esc(tr("BANK_EMPTY"))]
 	else:
-		out += "\n[table=4]"
+		out += "[table=4]"
 		var n := 0
 		for i in range(rows.size() - 1, -1, -1):
 			var e: Dictionary = rows[i]
 			var a := float(e.a)
 			var amount := ("+" if a > 0.0 else "−") + Economy.money(absf(a))
 			var col := HudKit.GOOD.to_html(false) if a > 0.0 else HudKit.INFO.to_html(false)
-			out += "[cell][color=%s]%s  [/color][/cell][cell]%s  [/cell][cell][right][color=#%s][b]%s[/b][/color][/right][/cell][cell][right][color=%s]  %s[/color][/right][/cell]" % [
+			out += "[cell padding=0,4,12,4][color=%s]%s[/color][/cell][cell padding=0,4,12,4]%s[/cell][cell padding=0,4,0,4][right][color=#%s][b]%s[/b][/color][/right][/cell][cell padding=14,4,0,4][right][color=%s]%s[/color][/right][/cell]" % [
 				dim, _esc(GameState.when_text(float(e.m))), _esc(tr(str(e.k))), col, _esc(amount), dim,
 				_esc(Economy.money(float(e.b)))]
 			n += 1
 			if n >= BANK_ROWS:
 				break
 		out += "[/table]"
-	out += "\n[color=%s]%s[/color]" % [dim, _esc(tr("BANK_HINT"))]
+	out += _gap(12) + "[color=%s]%s[/color]" % [dim, _esc(tr("BANK_HINT"))]
 	_bank_text.text = out
 
 
-## The phone's two apps as tabs on top of either screen, the open one lit: Tab goes to the next.
+## A line break with about `px` of empty space (BBCode has no margins: an empty line in a small font).
+static func _gap(px: int) -> String:
+	return "\n[font_size=%d] [/font_size]\n" % px
+
+
+## The phone's apps as tabs on top of either screen, the open one lit: Tab goes to the next.
 func _tabs(active: String) -> String:
 	var on := "#" + ({"hailr": HudKit.JOB, "bank": BANK_GREEN, "navi": NAVI_TEAL}[active] as Color).to_html(false)
 	var off := "#" + HudKit.DIM.to_html(false)
@@ -308,8 +319,12 @@ func _refresh() -> void:
 	var st: GameState = fares.get("state")
 	var job := "#" + HudKit.JOB.to_html(false)
 	var dim := "#" + HudKit.DIM.to_html(false)
-	var out := _tabs("hailr") + "\n[color=%s][font_size=15]%s[/font_size][/color]" % [job, _esc(tr("PHONE_TITLE")
-		+ ("  ·  " + tr("PHONE_DRIVER") % Career.shown_name(st.driver_name) + "  ★ %.2f" % st.rating() if st else ""))]
+	var out := _tabs("hailr")
+	if st:   # the driver's profile: name, rating, rides taken to the drop-off
+		out += "\n\n[font_size=20]%s[/font_size]   [color=#%s]★ %.2f[/color]   [color=%s]%s[/color]" % [
+			_esc(Career.shown_name(st.driver_name)), HudKit.rating_color(st.rating(), HudKit.JOB).to_html(false),
+			st.rating(), dim, _esc(Plural.n(st.completed, "WORD_RIDES"))]
+	_offers.visible = stage == 0
 	if stage != 0:   # on a ride: the ride itself, no offers until the drop-off
 		var fare: Dictionary = fares.get("fare")
 		if not fare.is_empty():
@@ -326,10 +341,14 @@ func _refresh() -> void:
 			_text.text = out
 		return
 	_show_photo({})
-	if offers.is_empty():
-		out += "\n\n" + _esc(tr("PHONE_SEARCHING"))
 	if routing:   # offers keep coming in, but can't be taken until the route is done or cancelled
 		out += "\n\n[color=#%s]%s[/color]" % [NAVI_TEAL.to_html(false), _esc(tr("PHONE_NAVI_LOCK") % _goal_text())]
+	if out != _text.text:
+		_text.text = out
+	_offers.modulate.a = OFFERS_LOCKED if routing else 1.0
+	out = "\n[color=%s][font_size=15]%s[/font_size][/color]" % [job, _esc(tr("PHONE_TITLE"))]
+	if offers.is_empty():
+		out += "\n\n" + _esc(tr("PHONE_SEARCHING"))
 	var p := car.global_position
 	for i in offers.size():
 		var o: Dictionary = offers[i]
@@ -352,8 +371,8 @@ func _refresh() -> void:
 			World.floor_at(pickup.y), Economy.distance(o.trip)])]
 	out += "\n\n[color=%s]%s   ·   %s[/color]" % [dim, _esc(tr("PHONE_NEW_IN") % maxi(0, int(fares.get("offer_timer")))),
 		_esc(tr("PHONE_HINT"))]
-	if out != _text.text:
-		_text.text = out
+	if out != _offers.text:
+		_offers.text = out
 
 
 ## The rider's photo beside the ride card once they're on board (`fare` empty: none). Made once per ride.
@@ -404,7 +423,7 @@ func _refresh_navi() -> void:
 	var p := car.global_position
 	var service: Dictionary = navigator.get("service")
 	var on_ride := int(fares.get("stage")) != 0
-	var out := _tabs("navi") + "\n[color=%s][font_size=15]%s[/font_size][/color]" % [teal, _esc(tr("NAVI_TITLE"))]
+	var out := _tabs("navi") + "\n\n[color=%s][font_size=15]%s[/font_size][/color]" % [teal, _esc(tr("NAVI_TITLE"))]
 	for i in NAVI_KINDS.size():
 		var kind: String = NAVI_KINDS[i]
 		var st := {}

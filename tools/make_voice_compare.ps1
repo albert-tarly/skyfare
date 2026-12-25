@@ -4,7 +4,7 @@
 #   powershell -File tools/make_voice_compare.ps1 -New export/voice_ab/partier_drunk_v2 [-Label "drunk v2"]
 #   several trials side by side (one pick among old + each): -New dirA,dirB -Names v3a,v3b
 # Takes shown = those in any trial folder (a decided take is moved/deleted from all of them = "settled").
-param([Parameter(Mandatory = $true)][string[]]$New, [string]$OldName = "old", [string[]]$Names = @(), [string]$Label = "new", [string]$Filter = "", [string]$Out = "export/voice_compare.html")   # -Out: another page in export/
+param([Parameter(Mandatory = $true)][string[]]$New, [string]$OldName = "old", [string[]]$Names = @(), [string]$Label = "new", [string]$Filter = "", [string]$Out = "export/voice_compare.html", [string]$Hints = "")   # -Out: another page in export/
 $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $PSScriptRoot
 $langs = @("en", "uk", "ru")
@@ -17,11 +17,14 @@ $csv = Import-Csv -Path (Join-Path $root "i18n/strings.csv") -Encoding UTF8
 $byKey = @{}
 foreach ($row in $csv) { $byKey[$row.keys] = $row }
 function KeyOf([string]$id) {
-    if ($id -match '^self_(.+)_(\d+)_[mf]$') { return "SELF_$($Matches[1].ToUpper())_$($Matches[2])" }
-    if ($id -like "pax_couple_*") { return $id.ToUpper() }
+    if ($id -match '^(self_.+)_[mf]$') { return $Matches[1].ToUpper() }
+    if ($id -like "pax_couple_*") { return $(if ($byKey[$id.ToUpper()]) { $id.ToUpper() } else { $id.ToUpper() -replace "_(MM|FF)$", "" }) }
     if ($id -match '^(pax_.+)_[mf]$') { return $Matches[1].ToUpper() }
     return ""
 }
+# -Hints <file>: a line under a caption, "lang/id | what the candidates are" per line (UTF-8)
+$hint = @{}
+if ($Hints) { foreach ($l in Get-Content (Join-Path $root $Hints) -Encoding UTF8) { $q = $l -split " \| ", 2; if ($q.Count -eq 2) { $hint[$q[0].Trim()] = $q[1].Trim() } } }
 function Esc([string]$s) { [System.Net.WebUtility]::HtmlEncode($s) }
 function Rel([string]$p) { "../" + $p.Substring($root.Length + 1).Replace("\", "/") + "?v=" + (Get-Item $p).LastWriteTime.Ticks }
 
@@ -39,7 +42,7 @@ foreach ($id in $ids) {
         $old = Join-Path $root "assets/audio/voice/$lang/$id.mp3"
         $nw = Join-Path $newDir "$lang/$id.mp3"
         if (-not @($dirs | Where-Object { Test-Path (Join-Path $_ "$lang/$id.mp3") }).Count) { [void]$rows.Append("<td class='done'>settled</td>"); continue }   # no trial take left = already decided
-        [void]$rows.Append("<td><div class='cap'>$(Esc $text)</div>")
+        [void]$rows.Append("<td><div class='cap'>$(Esc $text)</div>$(if ($hint["$lang/$id"]) { "<div class='who'>$(Esc $hint["$lang/$id"])</div>" })")
         $cands = @(, @($OldName, $old))
         for ($i = 0; $i -lt $dirs.Count; $i++) { $cands += , @($Names[$i], (Join-Path $dirs[$i] "$lang/$id.mp3")) }
         foreach ($p in $cands) {

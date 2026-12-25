@@ -208,3 +208,17 @@ Part of the `character-acting` skill (rig facts and the owner's way of working a
   forearms are measured off the mesh once; every step the wrist and the elbow are moved out of thighs, belly, face, cushion and the bag beside them (`BENCH_BOX`).
   Don't add per-body lifts for sinking hands: fix the spot only if the pose itself is wrong. `HOLDING` = the hand stays on its thing, only the elbow moves;
   the Tourist's camera moves with the hand, and `push()` moves it for the other hand. Compare with `--no-arm-room`.
+- **A handbag on the lap stands upright** (owner 2026-12-24): lying flat it was a muddle with the hands on it once the knees came up. Hands along its top edge, set back (`BAG_HANDS_BACK`), fingers straight across: pointing forward they drape over the front and hide it. The handle's end rests on the thighs (`SwingBag._lap_hi`).
+- **A cup on the thigh** (the Exec): pax_acting.gd `_cup_rest` measures the gap from the cup's bottom to the thigh's own surface (`ArmRoom._row`) and lifts or
+  lowers the hand (`_cup_lift`): +6 cm on the man, -3 cm on the woman. A fixed height sank into him.
+- **A fist** seen from the front looks like an open hand while the thumb sticks out and the back of the hand faces the camera: fold the thumb across
+  and turn the palm three quarters to the camera. Curls alone still read as an open hand (this rig's palm is 12 cm, the fingers 9): driver_punch.gd
+  `_make_fist` also draws the knuckles in towards the wrist (`PALM_IN`, HandAim `pulls`) and aims each thumb piece at a spot in front of the fingers.
+  More than ~3.5 rad of curl in all pushes the fingertips out through the back of the hand.
+- **A blow is one sweep** (the driver's punch, driver_punch.gd): wind-up, stop, strike read as two moves. One curve through the
+  raised fist, the way covered = time squared, top speed at the hit. The fist never passes behind the head.
+  Judge it in the mirror, not only from the side: `tools/punch_studio.ps1` shows the game's mirror and four sides, frame by frame.
+- **A hand looks tiny next to a face that is right at the camera** (the mirror): move them away from the lens, with a small lean (10 deg; 25 was too much for the owner)
+  (rear_view.gd PUNCH_FACE), don't scale the hand; pin the hit in the camera's space so the fist still lands on the same spot.
+- **Elbow side vector nearly in line with the wrist = the elbow whips round or stalls.** Print the elbow's height per frame:
+  it must rise a little more each frame. Keep the side vector well off the shoulder-wrist line and re-check when the targets move.

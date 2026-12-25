@@ -537,6 +537,7 @@ static func person(pick: int, anim := "Idle") -> Node3D:
 	if int(parts.style) == STYLE_ELDER:
 		holder.set_meta("elder", true)
 	holder.set_meta("model", int(parts.model))   # PEOPLE index (per-body fixes, e.g. PaxActing's knee hand)
+	holder.set_meta("skin", int(parts.skin))     # SKINS index (Mouth: lips and nose)
 	holder.set_meta("size", FEMALE_SIZE if is_female(pick) else 1.0)
 	holder.scale = Vector3.ONE * size_of(holder)
 	holder.add_child(model)
@@ -562,6 +563,7 @@ static func person(pick: int, anim := "Idle") -> Node3D:
 		var leather := vip_leather(person_file(pick), int(parts.outfit))
 		holder.set_meta("bag", BAGS[leather[1]])
 		PaxProps.wear_gloves(holder, GLOVES[leather[0]])
+	Mouth.wear(holder, Mouth.lipstick(pick))
 	var ap := model.find_child("AnimationPlayer", true, false) as AnimationPlayer
 	if ap and anim != "":
 		ap.get_animation("Idle").loop_mode = Animation.LOOP_LINEAR

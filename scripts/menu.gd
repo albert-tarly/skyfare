@@ -968,7 +968,7 @@ func _screen_rules() -> void:
 const CONTROLS := [
 	["CTRL_FLY", "W / S", "RT / LT"], ["CTRL_TURN", "A / D", "L-stick ← →"], ["CTRL_STRAFE", "Q / E", "R-stick ← →"],
 	["CTRL_UPDOWN", "Space / Ctrl", "R-stick ↑ ↓"], ["CTRL_BOOST", "Shift", "A"], ["CTRL_SONAR", "R", "Y"],
-	["CTRL_PHONE", "Tab", "D-pad ↑"], ["CTRL_ACCEPT", "1 / 2 / 3", "D-pad ← ↓ →"], ["CTRL_MIRROR", "M", "X"],
+	["CTRL_PHONE", "Tab", "D-pad ↑"], ["CTRL_ACCEPT", "1 / 2 / 3", "D-pad ← ↓ →"], ["CTRL_MIRROR", "M", "X"], ["CTRL_FRONT", "F", "X"],
 	["CTRL_NAVI", "1-4", "D-pad ← ↓ →"], ["CTRL_ROUTE_OFF", "0", "—"],
 	["CTRL_USE", "G", "B"], ["CTRL_SLEEP", "Z", "RB"], ["CTRL_BREATHE", "V", "LB"], ["CTRL_TOW", "T", "L3"],
 	["CTRL_HOME", "H", "R3"], ["CTRL_RESET", "Backspace", "Back"], ["CTRL_SKIP", "Enter", "Start"],

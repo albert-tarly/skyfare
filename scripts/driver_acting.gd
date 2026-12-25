@@ -3,14 +3,15 @@ extends RefCounted
 ## The driver in the mirror (owner 2026-12-13: he didn't react to the passenger at all). His eyes are
 ## on the road; he glances up into the mirror when the passenger starts talking (and now and then while
 ## they go on), when he answers them, and every so often on a quiet ride. While he speaks his head
-## moves with the words (the rig has no jaw: the head is one piece, so no mouth). Car._update_sway
+## moves with the words (his mouth: talker.gd). Car._update_sway
 ## passes extra() to Models.pose every physics step. Head turns are the rig's (faces +Z, their left +X).
 
-const ROAD := Vector2(0.32, 0.14)     # head turn from the mirror pose to the road: left (+) and down (+)
+const ROAD_DOWN := 0.05               # rad: a little lower than in the mirror, on the road
 const GLANCE := Vector2(1.4, 2.4)     # seconds in the mirror when someone starts a line
 const REGLANCE := Vector2(3.5, 6.0)   # ...and again after this while a long line goes on
 const QUIET_GLANCE := Vector2(9.0, 16.0)   # a look at the passenger on a quiet ride, every...
 
+var stare := 0.0        # 1 = no glances into the mirror (the punch: they look up at the panel)
 var _mirror := 0.0      # 0 = road, 1 = in the mirror (smoothed)
 var _hold := 0.0        # seconds left looking into the mirror
 var _next := 6.0        # seconds until the next look
@@ -22,6 +23,11 @@ var _rng := RandomNumberGenerator.new()
 
 func _init() -> void:
 	_rng.randomize()
+
+
+## 0 = eyes on the road, 1 = in the mirror (Car turns the head there: it knows the angle).
+func looking() -> float:
+	return _mirror * (1.0 - stare)
 
 
 ## The head/neck turns for this step. `pax`: someone sits in the back.
@@ -49,8 +55,8 @@ func extra(delta: float, pax: bool) -> Dictionary:
 	var beat := absf(sin(_t * 8.5)) * (0.5 + 0.5 * sin(_t * 2.9))
 	var nod := _talk * (0.06 * beat - 0.02)
 	var sway := _talk * 0.03 * sin(_t * 3.7)
-	var turn := ROAD * (1.0 - _mirror)
+	var down := ROAD_DOWN * (1.0 - looking()) * (1.0 - stare)
 	return {
-		"Neck": Basis(Vector3.UP, turn.x * 0.4) * Basis(Vector3.RIGHT, turn.y * 0.4),
-		"Head": Basis(Vector3.UP, turn.x * 0.6 + sway) * Basis(Vector3.RIGHT, turn.y * 0.6 + nod),
+		"Neck": Basis(Vector3.RIGHT, down * 0.4),
+		"Head": Basis(Vector3.UP, sway) * Basis(Vector3.RIGHT, down * 0.6 + nod),
 	}

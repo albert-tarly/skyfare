@@ -77,7 +77,8 @@ car is: quit out in the city and you carry on from that spot.
 | Breathe (calm down) | hold V | Left shoulder |
 | Tow (when out of fuel) | T | Left stick click |
 | Route home (no ride active; press again to cancel) | H | Right stick click |
-| Mirror layout (inset / split / off) | M | X |
+| Mirror layout (inset / split / off) | M | tap X |
+| Look at the taxi from the front | hold F | hold X |
 | Skip a cut-in scene | Enter | Start |
 | Reset car | Backspace | Back |
 | Pause menu | Esc | Start |

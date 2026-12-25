@@ -84,6 +84,9 @@ var _sub_token := 0
 var _scene_id := 0                      # delayed lines are dropped if their scene was skipped
 var _in_scene := false
 var _tv_voice: AudioStreamPlayer
+var _enter_due := -1                    # the coming-home line (0 = any) waiting for the one begun in the car to end, -1 = none
+var _silence := 10.0                    # s since anybody last spoke, but for the lines said up here
+const ENTER_AFTER := 2.0                # s of silence between the two (owner 2026-12-25)
 var _dawn := false                      # 06:00 struck upstairs: the lease line at the next quiet moment
 var _dawn_last := 0
 var left_quietly := false               # nothing was said at the door: the garage line may play (self_talk.gd)
@@ -152,7 +155,7 @@ func enter() -> void:
 	_scene(1.6, func(t: float) -> void:
 		cutscenes.call("set_fade", 1.0 - clampf(t / 1.1, 0.0, 1.0))
 		_door.position.z = -(DOOR_Z1 - DOOR_Z0) * (1.0 - _ease(clampf((t - 0.2) / 0.8, 0.0, 1.0))),
-		1.0, _say.bind("enter", _first_enter_line()))
+		1.0, func() -> void: _enter_due = _first_enter_line())
 	state.save_game()
 
 
@@ -169,7 +172,7 @@ func _first_enter_line() -> int:
 func _leave() -> void:
 	_ui.visible = false
 	# One line on the way to work: here at the door, or (said nothing here) out of the garage.
-	left_quietly = _sub_layer.visible or randf() < QUIET_LEAVE
+	left_quietly = _sub_layer.visible or _silence <= 0.0 or randf() < QUIET_LEAVE
 	if not left_quietly:
 		_say("door")
 	var from := Vector3(-6.7, 0.0, 10.9)
@@ -191,6 +194,7 @@ func _leave() -> void:
 
 func _out_of_room() -> void:
 	inside = false
+	_enter_due = -1
 	visible = false
 	_dawn = false
 	_armed = false
@@ -219,6 +223,7 @@ func _restore_overlays() -> void:
 func _process(delta: float) -> void:
 	if not car or state.over:
 		return
+	_silence = 0.0 if _car_line() else _silence + delta
 	if _test:
 		_run_test(delta)
 	if not inside:
@@ -235,7 +240,9 @@ func _process(delta: float) -> void:
 	if state.over:
 		return
 	needs.call("home_tick", delta)
-	if _dawn and not _sub_layer.visible:
+	if _enter_due >= 0 and _silence >= ENTER_AFTER:
+		_say("enter", _enter_due)
+	if _dawn and _enter_due < 0 and _silence >= ENTER_AFTER and not _sub_layer.visible:
 		_dawn = false
 		_say_dawn()
 	car.set("scripted", true)
@@ -443,6 +450,10 @@ func _line_length(group: String, n: int) -> float:
 ## The driver says a line of `group` (male/female take by the look), with a subtitle; "tv_news" =
 ## the anchor on the set instead. n = 0: a random one.
 func _say(group: String, n := 0) -> void:
+	if group != "tv_news":
+		_enter_due = -1   # (they are on to something else already)
+		if _silence <= 0.0:   # (still finishing the line from the car: not over it)
+			return
 	if n == 0:
 		n = _pick(group)
 	if group == "tv_news":
@@ -455,6 +466,16 @@ func _say(group: String, n := 0) -> void:
 	print("[home] says ", line)
 	Sfx.voice(line, -2.0)
 	_subtitle(text, Color(1.0, 0.9, 0.72), _take_length(line, text))
+
+
+## Whether a line begun in the car is still being said.
+func _car_line() -> bool:
+	if not RideTalk.now.is_empty() and Sfx.voice_stream(str(RideTalk.now.get("voice", ""))) == null:   # (a caption alone)
+		return true
+	for p: AudioStreamPlayer in Sfx._voice_pool:
+		if p.playing and not str(p.get_meta("take", "")).get_slice("/", 1).begins_with("home_") and not str(p.get_meta("take", "")).contains("/self_dawn"):
+			return true
+	return false
 
 
 ## The morning line, when 06:00 finds the driver at home (the same takes as out in the car).
@@ -1322,6 +1343,7 @@ func _build_driver() -> void:
 	add_child(_me_root)
 	_me = Models.person(state.look if state else Career.look, "Idle")
 	_me_root.add_child(_me)
+	_me.add_child(Talker.new(_me, "driver"))
 	_body = HomeBody.new(_me, _me_root, self)
 
 

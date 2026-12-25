@@ -6,6 +6,7 @@ extends CanvasLayer
 ## One line at a time from a queue; a line with no recorded take shows its caption for a reading time.
 
 const GAP := 0.35                    # seconds between lines
+const AFTER_BREATH := 0.3            # silence between a calming breath and a line that waited for it
 const HOLD := 0.4                    # caption stays this long after the take ends
 const COLORS := {"pax": Color(0.55, 0.8, 1.0), "pax2": Color(0.8, 0.62, 1.0), "driver": HudKit.JOB}
 const VOLUME_DB := -1.0
@@ -13,7 +14,6 @@ const STRIP_W := 540.0               # = hud.gd TOP_W (the mirror's width)
 
 var mirror: CanvasLayer              # rear_view.gd (mode 0 = corner inset)
 var cutscenes: Node
-var home: Node
 
 var kind := ""                       # what is playing: "board", "talk", "rough", "bye", "self" ("" = nothing)
 var _queue: Array[Dictionary] = []
@@ -23,6 +23,7 @@ var _len := 0.0
 var _wait := 0.0
 var _quiet := 0.0                    # seconds of silence left after the last line (Economy.TALK_QUIET)
 var _hold := 0.0                     # a crash burst: no conversation line starts for this long (hold())
+var _hush := 0.0                     # the driver is breathing it off: nobody starts a line (hush())
 var _player: AudioStreamPlayer
 ## The line being said right now ({key, voice, text, who}, empty in a pause or when quiet), how long it has
 ## been playing and how long it is: PaxActing acts on it.
@@ -55,6 +56,8 @@ const BAR_PAD := 26.0   # px at least between a subtitle in a cut-in and the scr
 func play(lines: Array[Dictionary], what: String, interrupt := false, after := -1.0, lead := 0.0) -> void:
 	if lines.is_empty():
 		return
+	if _hush > 0.0:
+		lead = maxf(lead, AFTER_BREATH)
 	if lead > 0.0:
 		lines = lines.duplicate()
 		lines.push_front({"pause": lead, "kind": what})
@@ -96,6 +99,19 @@ func react(lines: Array[Dictionary], what: String, lead: float) -> void:
 	_queue = queue
 	_wait = 0.0
 	_next()
+
+
+## Drops a reaction (`what`) that hasn't begun to speak: the drop-off came first (owner, 2026-12-24). One already
+## speaking finishes. True if there was one.
+func drop_reaction(what: String) -> bool:
+	if kind == what and _line.has("pause"):
+		stop()
+		return true
+	for i in _queue.size():   # (still behind the driver's line)
+		if _queue[i].has("pause") and str(_queue[i].get("kind", "")) == what:
+			_queue.resize(i)
+			return true
+	return false
 
 
 ## Seconds left of any voice playing that isn't this talk's own (Needs' rage outbursts play straight through Sfx).
@@ -148,7 +164,7 @@ func busy() -> bool:
 ## another): calm lines (the conversation, the driver musing) wait it out; reactions (a crash, a scrape,
 ## the goodbye) don't.
 func quiet() -> bool:
-	return _quiet > 0.0 or _hold > 0.0
+	return _quiet > 0.0 or _hold > 0.0 or _hush > 0.0
 
 
 ## A bang: the conversation (and calm self-talk) starts no new line until `seconds` after the last bang of a
@@ -173,6 +189,22 @@ func cut() -> void:
 	if busy():
 		stop()
 	_quiet = Economy.TALK_QUIET
+
+
+## The driver breathes it off (Needs, every frame of it): cuts the line being said, whoever's it is, and the rest
+## of its exchange; a reaction or goodbye still waiting its turn stays, and starts once the breath is over. The
+## police loudspeaker outside goes on.
+func hush() -> void:
+	_hush = 0.15
+	if Sfx.hush_voices():
+		_quiet = Economy.TALK_QUIET
+	if not busy() or _line.has("pause"):
+		return
+	_player = null   # (fading out)
+	while not _queue.is_empty() and not _queue[0].has("pause"):
+		_queue.pop_front()
+	print("[talk] cut by a breath: %s" % _line.get("key", ""))
+	_next()
 
 
 ## Height of the strip while it shows under the mirror (hud.gd moves the job card down by it), else 0.
@@ -217,6 +249,7 @@ func _next() -> void:
 func _process(delta: float) -> void:
 	_quiet = maxf(0.0, _quiet - delta)
 	_hold = maxf(0.0, _hold - delta)
+	_hush = maxf(0.0, _hush - delta)
 	if _line.is_empty():
 		return
 	_t += delta
@@ -226,12 +259,10 @@ func _process(delta: float) -> void:
 	var gap := 0.0 if _line.has("pause") else _gap_after(str(_line.get("voice", "")))
 	if _t >= _len + minf(HOLD, maxf(gap, 0.0) + 0.05):
 		_panel.visible = false
-	if _t >= _len + gap and not (_hold > 0.0 and kind in ["talk", "board", "self"]):
+	if _t >= _len + gap and _hush <= 0.0 and not (_hold > 0.0 and kind in ["talk", "board", "self"]):
 		_next()
 	if not _panel.visible:
 		return
-	var at_home := home != null and bool(home.get("inside"))
-	_panel.visible = not at_home
 	var vs := get_viewport().get_visible_rect().size
 	_panel.reset_size()
 	if _under_mirror() and not in_bar:

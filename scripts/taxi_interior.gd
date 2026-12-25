@@ -113,9 +113,11 @@ static func build(parent: Node3D, exterior: Node3D, skyfare := false) -> void:
 	_sweep(bench, CENTRE_REST, -0.055, 0.055, 0.03, leather_dark)                    # fold-down armrest
 
 	# Parcel shelf under the rear window, with round speakers.
-	_box(parent, Vector3(1.2, 0.03, 0.16), Vector3(0, 0.29, 1.42), trim)   # (not moved back: it poked out of the rear window)
+	# (the Skyfare taxi's window comes down lower there: the shelf's top stuck out through its middle. owner 2026-12-24)
+	var shelf := Vector3(0, 0.25, 1.4) if skyfare else Vector3(0, 0.29, 1.42)
+	_box(parent, Vector3(1.0 if skyfare else 1.2, 0.03, 0.16), shelf, trim)
 	for x in [-0.4, 0.4]:
-		_cyl(parent, 0.06, 0.015, Vector3(x, 0.305, 1.42), Vector3.UP, carpet)
+		_cyl(parent, 0.06, 0.015, shelf + Vector3(x, 0.015, 0), Vector3.UP, carpet)
 
 	# Headliner closing the roof (the shell is cut at its height), with a dome light.
 	var lining := _mat(Color(0.55, 0.52, 0.5), 0.95)

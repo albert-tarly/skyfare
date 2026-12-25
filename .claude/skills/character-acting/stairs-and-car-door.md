@@ -122,3 +122,38 @@ Part of the `character-acting` skill. `scripts/cutscenes.gd`; the Partier's own 
   (b) A held spot out of reach pulls the body after the hand: `TipsyBody.DRAG` caps it; put the feet nearer, let go before sitting.
   Check: `--body-glide` (30 fps headless) then `python tools/body_glide.py <logs>`.
 - **The taxi hovers 10 cm lower at the stairs for the Old-Timers** (`Cutscenes.ELDER_LOW`, owner's idea): `_land_y()` instead of `fit.top_y` everywhere.
+- **"Like a spider", crossed steps to the driver's door, then a jump back** (owner 2026-12-24, Worker): the moves are written before the
+  taxi has glided in, and the handle was measured on the taxi where it still WAS (up to 2 m off, depending on the stop). Everything planned
+  from the car now runs inside `Cutscenes._parked()`. Any new moves measured on the car go in there too.
+- **Steps are worked out, not written** (`Gait`, `TipsyBody.on_feet`): hand-timed steps fit one distance and one body; anything else crossed
+  the feet or left them behind, and the hips follow feet left behind down to the floor. Write the body's way only, give each walk the time
+  its length needs (`SitMoves._walk_time`), and let it go FORWARDS (heading along the way first): half a metre sideways in 0.5 s looked like a jump.
+- Test at several stops (`--pax-seed=1..9`), both sides (`--cut-side=r|l`), once in real time: one seed hid this bug for a day.
+- **Few, long steps** (owner 2026-12-24: "many short quick steps"): `Gait.WORTH` = how far off its place a foot must be before it steps, `Gait.swivel` =
+  a standing foot turns with the body, `SLOW` / `FAST` = s per step. About 10 steps in, 10 out; check `[steps]`: none under 0.36 s.
+- **No detours, no circles**: turn while walking on, and always the short way round (headings are plain numbers: 25 to -205 is most of a circle).
+- **One-frame whips** (owner 2026-12-24, Tourist and Shady before sitting down): two headings keyed almost at the same time. `SitMoves.sit_in` wrote its
+  walk-to-the-gap turn although they stood there already; the Partier's `top + ALONG` key lands late (written under RIDE_PACE). Check `[glitch] ... turn`: none.
+- **The Exec's door is powered** (owner 2026-12-24: they walk into a door that is already open and walk away from it): it opens while they ride up
+  (cutscenes.gd `POWER_LEAD`, `POWER_OPEN`), sit_in gets `door: open`, `shut: power`; out = `then: past`, the door shuts itself behind them. No hand on it.
+- **The Streamer's panorama** = one full even turn on the spot (sit_moves.gd, "look"), riding down since 2026-12-25 (owner: saves time;
+  `SELFIE_RIDE`): the moves go on till the bottom, their `origin` moves with the treads; it ends `LOOK_REST` early or the last step twitches into the walk. The 22 deg version was too little: the owner missed it.
+- **No sidesteps** (owner 2026-12-24, the Streamer: "turn towards the nose and walk forward"): first round to the way they go, then walk, then turn to
+  the thing (`SitMoves._set_off`); out of the opening door's way = one step straight BACK (`_back_off` along `BACK_TH`), never aside; the turn with the
+  back to the seat only once they are in the gap. They shut the door from a spot already back by the stairs (`_shut_spot`), without moving. A look round
+  (the Streamer's view for the chat) = the full turn above, on the spot. Check `[path]` "side" (m at 50-130 deg to the way they face): 0-2 cm,
+  the bag carriers up to 17 while they swing the bag in.
+- **A hand on the car door** (owner: "hanging in the air near the door"). Three causes: the grip was worked out from the OLD car's side (now `_door_skin`,
+  measured on the real door: measure again when the car changes); the door was moved AFTER the hand (`_car_door` goes before `frame()`, always); the
+  spot was beyond the arm. `TipsyBody.meet(w, grip, door key)` fits the door to the hand: how far open it is when they meet and when the hand lets go
+  (the last bit swings by itself). `_reach_spot` / `_handle_spot` = where to stand for it. Check `[hold]`: 0-3 cm on every frame.
+  The `size` track must be applied in `_body()`, before the arm is measured.
+- **Square stairs** (owner 2026-12-24: "closer to perpendicular", more of the doorway in view): they slanted 34 deg because the
+  taxi's middle stopped opposite the doorway while the stairs meet it by the tail. The taxi now stops `AHEAD` (= `LAND_STAIRS`)
+  further on; `STAIR_RUN` 3.1. Headings in LoadMoves that mean "along the stairs" go through `_on_stairs(th)`, the walk to
+  their top through `_to_top(a)`: never fixed car headings.
+- **Onto the first tread**: the walk clip snapped to feet together in one frame; `_hold_pose` blends out of the stride over `STRIDE_OUT`.
+- **Things on the bench** move with it: `BENCH_DROP` / `BENCH_BACK` belong in every bench spot (`Car.pack_spot` had missed them,
+  the pack floated 10 cm).
+- **The couple's second person waits on the landing** (`WAIT_AT`, owner 2026-12-24), riding up `STEP_BACK` treads behind: walk straight on, then turn; coming up closer they bumped, turning first made a sidestep.
+- **Flicker = two faces at one height.** A tread at rest overlaps the next by 8 %: the one hidden under the landing must lie lower (`UNDER_DEEP`). Check the stairs standing still as well as running.

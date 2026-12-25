@@ -1,13 +1,14 @@
 class_name SwingBag
 extends Node3D
 ## The VIP woman's handbag (handbag.glb, jeremy, CC-BY: LICENSES.md) cut in two at load: the bag, and its
-## handle on a hinge that swings by itself (owner: the handle must not just stick out). Lying on the lap the
-## bag's bottom faces the knees and the handle lies folded forward over it (owner), jumping with the car's
+## handle on a hinge that swings by itself (owner: the handle must not just stick out). On the lap the bag
+## stands upright on its bottom, square to the thighs, its front to the knees (owner, 2026-12-24: lying flat it was
+## a muddle under the hands), the handle folded forward down its front, jumping with the car's
 ## bumps and turns; carried in the crook of the
 ## arm (cutscenes.gd) the whole bag swings under the forearm like a pendulum and the handle stays taut.
 ##
-## The node itself is the lap frame (PaxActing.lap_spot: origin under the bag's middle on its bottom face,
-## long side along x, the bottom towards -z = the knees, the handle's feet towards her); `model` is the mesh in model units (scaled).
+## The node itself is the lap frame (PaxActing.lap_spot: origin under the middle of the bag's bottom,
+## long side along x, y up off the thighs, -z = the knees); `model` is the mesh in model units (scaled).
 ## Call step() every frame after moving it.
 
 const MODEL := "res://assets/models/props/handbag.glb"
@@ -15,8 +16,8 @@ const UNITS_LONG := 5.51        # the model's long side (z)
 const UNITS_THICK := Vector2(-0.325, 2.24)   # its thickness (x)
 const UNITS_MID := 2.0          # model y of the bag's middle (bottom 0, handle top 9.98)
 const SPLIT_Y := 4.5            # model y: triangles reaching above this are the handle
-const LAP_LO := 2.2             # rad: lying, a bump lifts the handle at most this far (well past upright: it always falls forward) ...
-const LAP_HI := 2.9             # ... and rests folded forward over the bag's top, towards its bottom
+const LAP_LO := 1.75            # rad: on the lap, a bump lifts the handle at most this far (well past upright: it always falls forward) ...
+const LAP_REST := 0.06          # ... and it rests folded forward, its end this much (rad) short of the thighs (_lap_hi)
 const LAP_FOLD := 3.0           # rad/s: laid down from the carry (angle 0), it tips over to LAP_LO this fast
 const DAMP := 2.2               # 1/s: how fast its swinging dies down
 const SWING_MAX := 0.7          # rad: carried, the bag swings at most this far from hanging straight
@@ -25,12 +26,13 @@ const ACC_MAX := 40.0           # m/s2: a jump in position counts as no more tha
 static var _body_mesh: ArrayMesh
 static var _handle_mesh: ArrayMesh
 static var _hinge_at := Vector3.ZERO    # model units: the handle's hinge (its feet on the bag's top)
+static var _lap_hi := 2.4                # rad: the handle's rest on the lap, its end on the thighs in front of the bag
 static var _top := 9.98                 # model units: the handle's top
 
 var model := Node3D.new()        # model units, scaled to the bag's size
 var hinge := Node3D.new()        # turns about model z (the bag's long side)
 var size := 0.15                 # m, the long side
-var angle := LAP_HI              # the handle's turn about the hinge: 0 = straight out of the bag (model +y),
+var angle := 0.0              # the handle's turn about the hinge: 0 = straight out of the bag (model +y),
 var spin := 0.0                  # + = towards model -x (lying on the lap: up, then forward)
 var _d := Vector3.DOWN           # carried: from the hang point to the bag
 var _v := Vector3.ZERO
@@ -64,19 +66,20 @@ func _init(long := 0.15, leather := Color(0.05, 0.05, 0.06)) -> void:
 				m.roughness = 0.5
 				mi.set_surface_override_material(s, m)
 	model.transform = lap_local()
+	angle = _lap_hi
 
 
-## The model lying flat on its side in the lap frame (model x = thickness -> down, y = bottom to handle ->
-## back towards her (+z), so the bottom faces the knees; z = long side -> -x).
+## The model standing upright in the lap frame (model x = thickness -> towards her (+z), y = bottom to handle -> up,
+## z = long side -> -x).
 func lap_local() -> Transform3D:
 	var k := size / UNITS_LONG
-	var b := Basis(Vector3(0.0, -1.0, 0.0), Vector3(0.0, 0.0, 1.0), Vector3(-1.0, 0.0, 0.0))
-	return Transform3D(b.scaled(Vector3.ONE * k), Vector3(0.0, UNITS_THICK.y * k, -UNITS_MID * k))
+	var b := Basis(Vector3(0.0, 0.0, 1.0), Vector3(0.0, 1.0, 0.0), Vector3(-1.0, 0.0, 0.0))
+	return Transform3D(b.scaled(Vector3.ONE * k), Vector3(0.0, 0.0, -(UNITS_THICK.x + UNITS_THICK.y) * 0.5 * k))
 
 
-## Its thickness lying flat (m, unscaled): where hands rest on it.
+## Its height standing (m, unscaled), without the handle: where hands rest on it.
 func lap_top() -> float:
-	return (UNITS_THICK.y - UNITS_THICK.x) * size / UNITS_LONG
+	return _body_mesh.get_aabb().end.y * size / UNITS_LONG
 
 
 ## Carried: where the model goes (world) hanging from `point` (the top of the handle, on the forearm),
@@ -146,8 +149,8 @@ func step(dt: float, taut := false) -> void:
 		elif angle < LAP_LO:
 			angle = LAP_LO
 			spin = -spin * 0.25
-		elif angle > LAP_HI:
-			angle = LAP_HI
+		elif angle > _lap_hi:
+			angle = _lap_hi
 			spin = -spin * 0.25
 	hinge.basis = Basis(Vector3(0.0, 0.0, 1.0), angle)
 	if taut:
@@ -200,4 +203,5 @@ static func _split() -> void:
 			(parts[1] as SurfaceTool).commit(_handle_mesh)
 	_hinge_at = Vector3((xs.x + xs.y) * 0.5, low, 0.0)
 	_top = top
+	_lap_hi = PI - acos(clampf(low / (top - low), 0.0, 1.0)) - LAP_REST
 	scene.free()

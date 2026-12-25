@@ -310,7 +310,8 @@ func _set_heat(h: int) -> void:
 			get_tree().create_timer(1.2, false).timeout.connect(func() -> void:
 				if heat == 1 and not _stopped:
 					_hush_cab()
-					Sfx.voice("cop_pull_over", 0.0, "Megaphone"))
+					Sfx.voice("cop_pull_over", 0.0, "Megaphone")
+					_tell_passenger())
 		2:
 			_unseen = 0.0
 			_chase_time = 0.0
@@ -324,6 +325,12 @@ func _set_heat(h: int) -> void:
 	var c := _nearest_chaser(car.global_position)
 	if not c.is_empty():   # a short whoop when they light up
 		Sfx.play_at("fs/amb_siren", (c.node as Node3D).global_position, 2.0, 1.1, "World", 500.0, 1.6)
+
+
+## The passenger's word on it (Fares waits out the loudspeaker).
+func _tell_passenger() -> void:
+	if fares:
+		fares.call("police_lights")
 
 
 func _reason_text() -> String:
@@ -1661,6 +1668,7 @@ func _arrest_cabin(node: Node3D, model: Node3D, side: float) -> Node3D:
 	root.add_child(drum)
 	var cop := Models.person(2, "")
 	cop.name = "Officer"
+	cop.add_child(Talker.new(cop, "cop"))
 	cop.scale = Vector3.ONE * OFFICER_SCALE   # the low cab (the taxi's passengers get the same treatment)
 	var seat := Vector3(side * 0.45, -0.48 - Models.SIT_DROP * OFFICER_SCALE, 0.05 + OFFICER_BACK)
 	cop.position = seat
@@ -1885,6 +1893,8 @@ func _cab_interior(parent: Node3D) -> Node3D:
 	for i in 2:
 		var cop := Models.person(2 if i == 0 else 8, "")
 		cop.name = "Driver" if i == 0 else "Partner"
+		if i == 0:
+			cop.add_child(Talker.new(cop, "cop"))
 		cop.scale = Vector3.ONE   # (caps, seats and the camera are set up for one size)
 		cop.position = Vector3(-0.42 if i == 0 else 0.42, -0.55 - Models.SIT_DROP, 0.05)
 		root.add_child(cop)
@@ -1988,6 +1998,8 @@ func _cab_box(parent: Node3D, size: Vector3, pos: Vector3, mat: Material, rot :=
 
 func _open_stop() -> void:
 	_stopped = true
+	if fares:
+		fares.call("police_stopped")
 	state.paused = true
 	car.velocity = Vector3.ZERO
 	car.set("scripted", true)

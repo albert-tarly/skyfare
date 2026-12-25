@@ -60,6 +60,7 @@ var _only_type := ""                     # --pax=<TYPE>
 var _only_couple := ""                   # --couple=mf|mm|ff
 var _only_sex := ""                      # --pax-sex=m|f (one passenger)
 var _only_model := -1                    # --pax-model=<Models.PEOPLE index> (review renders: one body model)
+var last_rider := "HE"                   # HE / SHE / THEY: who got off last (self_talk.gd, "before she changes her mind")
 var auto_talk := true                    # false: lines only when someone else plays them (acting_demo.gd)
 
 
@@ -471,6 +472,8 @@ func _arrived(point: Vector3) -> bool:
 func _stairs_scene(boarding: bool) -> void:
 	if not boarding:   # they finish what they were saying, a beat, the goodbye, then they get off
 		fare.settle = _settle()
+		if talk:   # a crash just before the stop: no reaction any more, straight to the goodbye
+			talk.drop_reaction("rough")
 		_say_part("GOOD" if fare.settle.good else "BAD", "bye", false, Economy.PAX_BYE_PAUSE)
 		if cutscenes:
 			cutscenes.set("stay_aboard", func() -> bool: return talk != null and talk.busy())
@@ -639,12 +642,14 @@ func _complete() -> void:
 	state.earn(tip, "BANK_TIP")
 	if fare.sick:
 		state.charge(Economy.PAX_CLEANING_FEE, "BANK_CLEANING")
+	state.completed += 1
 	state.add_rating(stars)
 	if needs:
 		needs.call("on_ride_result", stars, tip)
 		if fare.type == "WORKER" and int(fare.bumps) == 0:   # a calm ride with a calm passenger
 			needs.set("rage", maxf(0.0, float(needs.get("rage")) - Economy.PAX_WORKER_CALM))
 	var paid: bool = s.paid
+	last_rider = "THEY" if fare.type == "COUPLE" else ("SHE" if fare.female else "HE")
 	_finish()
 	ride_done.emit(stars, tip, paid)
 
@@ -883,7 +888,31 @@ func _is_true(key: String) -> bool:
 			return s.get("paid", false) and not fare.sick
 		"SHADY_BAD_1":
 			return fare.shady_seen and fare.tail != "lost"
+		"SHADY_POLICE_1":   # "I told you to lose the tail!"
+			return fare.tail == "on"
+		"SHADY_POLICE_2":
+			return fare.tail != "on"
 	return true
+
+
+## The police want this taxi: the passenger says something about it, once a ride (owner, 2026-12-24), when they are told
+## to stop, after the loudspeaker; not as a chase starts (owner 2026-12-25; the Streamer's "we're in a real cop chase now!" too: it
+## shows how naive they are).
+func police_lights() -> void:
+	if stage != Stage.ON_BOARD or not (auto_talk and talk) or fare.get("police_said", false) or _pax_asleep():
+		return
+	if cutscenes and bool(cutscenes.get("busy")):
+		return
+	if _true_beats("POLICE").is_empty():
+		return
+	fare["police_said"] = true
+	_say_part("POLICE", "police", true, -1.0, [], Economy.PAX_POLICE_PAUSE)
+
+
+## They have stopped the taxi: a line about them that hasn't begun is late now (it may still come at the next stop).
+func police_stopped() -> void:
+	if talk and talk.drop_reaction("police"):
+		fare["police_said"] = false
 
 
 ## The couple's pair ("mf" for everyone else and for rides saved before same-sex couples).
@@ -912,27 +941,41 @@ func _ride_events(delta: float) -> void:
 			talk.play(lines, "talk")
 	var kmh := float(car.call("speed_kmh"))
 	var p := car.global_position
+	# A challenge or a change of plans comes after the conversation, never before or over it (owner, 2026-12-24).
+	fare.calm = 0.0 if talk and talk.busy() else float(fare.get("calm", 0.0)) + delta
+	var said: bool = fare.talked or not auto_talk or talk == null or _pax_asleep()
+	var free: bool = said and float(fare.calm) >= Economy.PAX_TASK_PAUSE
 	match str(fare.type):
 		"PARTIER":
-			if fare.reroute and t > 25.0:
+			if fare.reroute and t > 25.0 and free:
 				fare.reroute = false
 				_reroute()
 		"SHADY":
-			if fare.tail == "none" and t > 12.0:
+			if fare.tail == "none" and t > 12.0 and free and _eta() >= Economy.PAX_TASK_ETA:
 				fare.tail = "on"
-				state.say(tr("MSG_PAX_TAIL"), "warn", "pax")
+				state.say(_tail_text(), "warn", "pax")
+				Sfx.play("k/question_001", -6.0)
 			elif fare.tail == "on":
 				if World.in_smog(p) or kmh > Economy.PAX_SHADY_TAIL_KMH:
 					fare.tail_t = float(fare.tail_t) + delta
 				if float(fare.tail_t) >= Economy.PAX_SHADY_TAIL_TIME:
 					fare.tail = "lost"
-					state.say(tr("MSG_PAX_TAIL_LOST") % Economy.money(float(fare.price) * Economy.PAX_SHADY_TAIL_BONUS), "good", "pax")
+					state.say(tr("MSG_PAX_TAIL_LOST") % _tail_tip(), "good", "pax_done")
+					Sfx.play("k/confirmation_002", -6.0)
 		"STREAMER":
-			if fare.dare == "" and t > 30.0:
-				fare.dare = "speed" if _rng.randf() < 0.5 else "dive"
+			# (only one they have to do something for: owner 2026-12-24, "passed" came up with no challenge seen)
+			var dares: Array[String] = []
+			if fare.dare == "" and t > 30.0 and free and _eta() >= Economy.PAX_TASK_ETA:
+				if kmh <= Economy.PAX_STREAMER_DARE_FROM:
+					dares.append("speed")
+				if p.y - Economy.PAX_STREAMER_DARE_DIVE >= Economy.PAX_STREAMER_DARE_ROOM:
+					dares.append("dive")
+			if not dares.is_empty():
+				fare.dare = dares[_rng.randi() % dares.size()]
 				fare.dare_t = Economy.PAX_STREAMER_DARE_TIME
 				fare.dare_y = p.y
 				state.say(_dare_text(), "warn", "pax")
+				Sfx.play("k/question_001", -6.0)
 				_pax_event("dare")
 			elif fare.dare in ["speed", "dive"]:
 				fare.dare_t = float(fare.dare_t) - delta
@@ -941,11 +984,12 @@ func _ride_events(delta: float) -> void:
 				if done:
 					fare.dare = "done"
 					fare.dare_done = true
-					state.say(tr("MSG_PAX_DARE_DONE"), "good", "pax")
+					state.say(tr("MSG_PAX_DARE_DONE") % _dare_tip(), "good", "pax_done")   # (its own banner: the dare's stays readable)
+					Sfx.play("k/confirmation_002", -6.0)
 					_pax_event("dared")
 				elif float(fare.dare_t) <= 0.0:
 					fare.dare = "failed"
-					state.say(tr("MSG_PAX_DARE_FAILED"), "feed", "pax")
+					state.say(tr("MSG_PAX_DARE_FAILED"), "warn", "pax_done")
 
 
 ## The partier changes their mind once: a new drop-off nearby, paid by the extra distance.
@@ -1039,6 +1083,9 @@ func _on_crashed(strength: float) -> void:
 	if talk.kind in ["talk", "board", "self"]:
 		talk.stop()
 	talk.hold(Economy.PAX_ROUGH_PAUSE)
+	if _eta() < Economy.PAX_ROUGH_ETA:   # nearly there: the goodbye comes next, not a reaction
+		talk.drop_reaction("rough")
+		return
 	if talk.kind == "rough":
 		_say_part("ROUGH", "rough", true, -1.0, [], Economy.PAX_ROUGH_PAUSE)   # (only restarts the wait)
 	elif float(fare.t) - float(fare.rough_t) >= Economy.PAX_ROUGH_GAP:
@@ -1047,19 +1094,41 @@ func _on_crashed(strength: float) -> void:
 
 
 func _dare_text() -> String:
-	return tr("MSG_PAX_DARE_SPEED") % int(Economy.PAX_STREAMER_DARE_KMH) if fare.dare == "speed" \
-		else tr("MSG_PAX_DARE_DIVE") % Plural.n(int(Economy.PAX_STREAMER_DARE_DIVE / World.FLOOR_HEIGHT), "WORD_FLOORS")
+	var secs := int(Economy.PAX_STREAMER_DARE_TIME)
+	return tr("MSG_PAX_DARE_SPEED") % [int(Economy.PAX_STREAMER_DARE_KMH), secs, _dare_tip()] if fare.dare == "speed" \
+		else tr("MSG_PAX_DARE_DIVE") % [Plural.n(int(Economy.PAX_STREAMER_DARE_DIVE / World.FLOOR_HEIGHT), "WORD_FLOORS"), secs, _dare_tip()]
+
+
+func _tail_text() -> String:
+	return tr("MSG_PAX_TAIL") % [int(Economy.PAX_SHADY_TAIL_KMH), int(Economy.PAX_SHADY_TAIL_TIME), _tail_tip()]
+
+
+func _tail_tip() -> String:
+	return Economy.money(float(fare.price) * Economy.PAX_SHADY_TAIL_BONUS)
+
+
+func _dare_tip() -> String:
+	return Economy.money(float(fare.price) * Economy.PAX_STREAMER_DARE)
 
 
 ## A passenger's challenge still open (owner, 2026-12-21: keep it on screen until it's done or failed), for the
-## job card: {text, share 0..1 (Shady: how far the tail is lost; Streamer: time left)}, or {} for none.
+## job card: {text, share 0..1 of it done}, or {} for none. The Streamer's text counts: how far it is, the seconds left.
 func challenge() -> Dictionary:
 	if stage != Stage.ON_BOARD or fare.is_empty():
 		return {}
 	if fare.get("tail", "") == "on":
-		return {"text": tr("MSG_PAX_TAIL"), "share": float(fare.tail_t) / Economy.PAX_SHADY_TAIL_TIME}
+		return {"text": tr("HUD_TAIL") % [int(Economy.PAX_SHADY_TAIL_KMH), int(float(car.call("speed_kmh"))),
+			ceili(maxf(Economy.PAX_SHADY_TAIL_TIME - float(fare.tail_t), 0.0))],
+			"share": float(fare.tail_t) / Economy.PAX_SHADY_TAIL_TIME}
 	if fare.get("dare", "") in ["speed", "dive"]:
-		return {"text": _dare_text(), "share": float(fare.dare_t) / Economy.PAX_STREAMER_DARE_TIME}
+		var left := ceili(float(fare.dare_t))
+		if fare.dare == "speed":
+			var kmh := float(car.call("speed_kmh"))
+			return {"text": tr("HUD_DARE_SPEED") % [int(Economy.PAX_STREAMER_DARE_KMH), int(kmh), left],
+				"share": kmh / Economy.PAX_STREAMER_DARE_KMH}
+		var down := clampf(float(fare.dare_y) - car.global_position.y, 0.0, Economy.PAX_STREAMER_DARE_DIVE)
+		return {"text": tr("HUD_DARE_DIVE") % [Plural.n(maxi(int((Economy.PAX_STREAMER_DARE_DIVE - down) / World.FLOOR_HEIGHT), 1), "WORD_FLOORS"), left],
+			"share": down / Economy.PAX_STREAMER_DARE_DIVE}
 	return {}
 
 

@@ -43,7 +43,7 @@ const SHARED_TAKES := {
 	"PAX_ANDROID_BOARD_2_B_D": "PAX_ANDROID_BOARD_1_B_D",
 }
 
-const PARTS := ["BOARD", "TALK1", "TALK2", "ROUGH", "GOOD", "BAD"]
+const PARTS := ["BOARD", "TALK1", "TALK2", "ROUGH", "GOOD", "BAD", "POLICE"]
 
 static var _cache := {}
 
@@ -140,7 +140,7 @@ static func has_key(key: String) -> bool:
 	return TranslationServer.translate(key) != key
 
 
-## The beats of one part of a type: BOARD/ROUGH/GOOD/BAD = one beat per variant (n), a beat being its
+## The beats of one part of a type: BOARD/ROUGH/GOOD/BAD/POLICE = one beat per variant (n), a beat being its
 ## lines in order (_A, _B...); TALK1/TALK2 = one beat, the whole conversation in order. Both _TO_M and
 ## _TO_F keys are listed: lines() keeps the one for the driver.
 static func beats(type: String, part: String) -> Array:

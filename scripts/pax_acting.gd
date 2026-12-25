@@ -51,6 +51,9 @@ const ACTS := {
 	# The arguing couple (plan): each line has an act for both: "/1" = P1 (on the right), "/2" = P2 (behind the driver).
 	# "turn" + = the body towards the other one; "cock" + = the head tilted that way.
 	"COUPLE": {
+		# the police pull the taxi over / chase it: a look out at them first
+		"POLICE_1_P2/1": {"at": [[0.0, {"L": "lazy", "look": "window"}], [0.5, {"L": "lazy", "look": "partner", "shrug": 0.6}]]},
+		"POLICE_1_P2/2": {"at": [[0.0, {"L": "lazy", "R": "lapbag", "look": "window"}], [0.35, {"L": "cross", "R": "cross", "look": "partner", "turn": 0.2}]]},
 		# "Tell the driver where we're going." / "You tell the driver. You always know best."
 		"BOARD_1_A/1": {"at": [[0.0, {"L": "scroll", "look": "partner", "turn": 0.15}], [0.4, {"L": "scroll", "R": "offer", "look": "driver", "nod": 0.8}]]},
 		"BOARD_1_A/2": {"at": [[0.0, {"L": "scroll", "look": DOWN_PHONE}], [0.75, {"L": "scroll", "look": "partner"}]]},
@@ -162,6 +165,9 @@ const ACTS := {
 		"GOOD_3": {"at": [[0.0, {"R": "shush", "look": "driver"}], [0.5, {"look": "driver"}]]},
 		"BAD_1": {"at": [[0.0, {"R": "lapel", "look": Vector2(0.0, 0.4)}], [0.6, {"R": "arms", "look": "driver", "shrug": 1.0}]]},
 		"BAD_2": {"at": [[0.0, {"look": Vector2(0.4, 0.3)}], [0.75, {"R": "wave", "look": "driver"}]]},
+		# "Ooh, disco lights! | Where's the music?": a fist in the air at the window, then arms open to the driver
+		"POLICE": {"at": [[0.0, {"look": "window"}], [0.12, {"R": "fist", "look": "window", "party": 1.0}],
+			[0.55, {"R": "arms", "look": "driver", "shrug": 0.8}]]},
 	},
 	# The Tourist (plan): amazed by everything; the camera lives in the left hand, the right one points, waves and
 	# joins it at the eye ("click" = a photo once the camera is there).
@@ -207,10 +213,15 @@ const ACTS := {
 		"GOOD_2": {"at": [[0.0, {"R": "offer", "look": "driver"}]]},
 		# "That was... a lot of walls.": the camera hugged, a look at them
 		"BAD": {"at": [[0.0, {"L": "camchest", "R": "camr", "look": "window"}], [0.5, {"L": "camchest", "R": "camr", "look": "driver"}]]},
+		# "Cool, police! | Are they going to chase us?": up to the window with the camera, then an eager lean to the driver
+		"POLICE": {"at": [[0.0, {"L": "camchest", "R": "camr", "look": "window", "side": 0.5}],
+			[0.4, {"L": "camchest", "R": "camr", "look": "driver", "fwd": 0.3}]]},
 	},
 	# The Android (plan): nothing moves but the head, in snaps, and the ring of light round it ("lamp" = HeadRing.mode).
 	# "cock" = the head tilted to the side, "dip" = down (a stiff nod), both snapped too.
 	"ANDROID": {
+		# the police pull the taxi over / chase it: a look out at them first
+		"POLICE": {"at": [[0.0, {"look": "window", "lamp": "red"}], [0.35, {"look": "driver"}]]},
 		"BOARD_1": {"at": [[0.0, {"look": "driver", "lamp": "flash"}], [0.6, {"look": "driver"}]]},
 		# "You will not take it. That is acceptable.": a tiny tilt of the head
 		"BOARD_2": {"at": [[0.0, {"look": "driver"}], [0.45, {"look": "driver", "cock": 0.16}]]},
@@ -233,6 +244,8 @@ const ACTS := {
 		"BAD": {"at": [[0.0, {"look": "driver"}], [0.12, {"look": "driver", "dip": 0.3}], [0.24, {"look": "driver"}]]},
 	},
 	"ELDER": {
+		# the police pull the taxi over / chase it: a look out at them first
+		"POLICE": {"at": [[0.0, {"R": "heart", "look": "window"}], [0.4, {"R": "heart", "look": "driver"}], [0.9, {"look": "driver"}]]},
 		# "these old knees": a little lean forward, both hands patting the knees (owner)
 		"BOARD_1": {"at": [[0.0, {"look": "driver"}], [0.3, {"L": "kneepat", "R": "kneepat", "fwd": 0.3, "look": Vector2(0.0, 0.4)}],
 			[0.62, {"L": "kneepat", "R": "kneepat", "fwd": 0.3, "look": "driver"}], [0.85, {"L": "kneepat", "R": "kneepat", "look": "driver"}]]},
@@ -261,6 +274,8 @@ const ACTS := {
 		"BAD": {"at": [[0.0, {"look": Vector2(0.3, 0.2), "shake": 1.0}]]},
 	},
 	"WORKER": {
+		# the police pull the taxi over / chase it: a look out at them first
+		"POLICE": {"at": [[0.0, {"look": "window"}], [0.3, {"look": "driver"}], [0.55, {"slump": 0.12, "look": Vector2(0.0, -0.4), "eyes": 1.0}]]},
 		"BOARD_1": {"at": [[0.0, {"look": "driver"}], [0.55, DOZE_BACK]],
 			"after": "doze", "sleep": true},
 		"BOARD_2": {"at": [[0.0, {"R": "raise", "look": "driver"}], [0.35, {"R": "eyes", "eyes": 1.0, "look": Vector2(0.0, 0.25)}],
@@ -283,6 +298,8 @@ const ACTS := {
 	# The VIP (plan): the bag on the lap, hands crossed on it; small, slow, disdainful gestures with the right
 	# hand, the left stays on the bag
 	"VIP": {
+		# the police pull the taxi over / chase it: a look out at them first
+		"POLICE": {"at": [[0.0, {"look": "window"}], [0.3, {"look": "driver", "shake": 0.6}], [0.75, {"look": "window"}]]},
 		# "Gently, please. I've just had my spine aligned.": settles in slowly, a hand to the lower back,
 		# eyes shut for a moment
 		"BOARD_1": {"at": [[0.0, {"R": "back", "slump": -0.12, "look": Vector2(0.0, 0.1)}],
@@ -316,6 +333,8 @@ const ACTS := {
 	# The Exec (plan): the coffee cup never leaves the right hand, so the left one gestures; the cup hand
 	# chops, sips, spreads and jabs with the cup in it.
 	"EXEC": {
+		# the police pull the taxi over / chase it: a look out at them first
+		"POLICE": {"at": [[0.0, {"look": "window"}], [0.4, {"look": "driver", "shake": 0.7}]]},
 		# "I have nine minutes. You have eight." taps the watch, then points forward
 		"BOARD_1": {"at": [[0.0, {"L": "watchtap", "look": Vector2(-0.2, 0.55)}], [0.55, {"L": "point", "look": Vector2(0.15, 0.0)}],
 			[0.92, {}]]},
@@ -349,6 +368,8 @@ const ACTS := {
 	# the right hand comes out of the pocket to gesture. Looking back = turned round to the rear window
 	# over the left shoulder, the right hand bracing on the bag (like the "rear" idle).
 	"SHADY": {
+		# the police pull the taxi over / chase it: a look out at them first
+		"POLICE": {"at": [[0.0, {"L": "over", "R": "brace", "look": "window"}], [0.3, {"L": "over", "R": "brace", "look": "driver", "twist": 0.4}]], "after": "hold"},
 		# "Don't look at me. Look at the road.": straight into the mirror, two fingers from the eyes forward
 		"BOARD_1": {"at": [[0.0, {"look": "driver"}], [0.3, {"R": "brow", "look": "driver"}],
 			[0.5, {"R": "point", "look": "driver"}], [0.85, {"look": "driver"}]]},
@@ -378,6 +399,8 @@ const ACTS := {
 		"ROUGH": {"at": [[0.0, {"L": "over", "R": "brace", "look": "driver", "twist": 0.4}], [0.85, {"look": "driver"}]]},
 	},
 	"STREAMER": {
+		# the police pull the taxi over / chase it: a look out at them first
+		"POLICE": {"at": [[0.0, {"look": "window"}], [0.2, {"look": "phone", "laugh": 0.6}], [0.65, {"L": "wave", "look": "phone"}]]},
 		# "Hiii chat! We're in a REAL flying cab. | Say hi to the driver! | ...Say hi!": a wave to the camera, then the
 		# phone swung round to film the driver, shaken on the second "say hi"
 		"BOARD_1": {"at": [[0.0, {"L": "wave", "look": "phone"}], [0.45, {"R": "sfshow", "look": "driver"}],
@@ -848,8 +871,6 @@ func _ready() -> void:
 		person.add_child(_selfie)
 	if type == "ANDROID":
 		_ring = person.get_meta("ring") if person.has_meta("ring") else null
-		if _ring:
-			_ring.level = 0.0   # went out to get through the door: lights up again once seated
 	if type == "ELDER":
 		_stick = PaxProps.walking_stick()
 		for mi: MeshInstance3D in _stick.find_children("*", "MeshInstance3D", true, false):
@@ -1023,6 +1044,7 @@ func pose(lean: Vector2, delta: float) -> void:
 		_cam_hands(delta)
 	if _cup and _aim:
 		_cup_fingers()
+		_cup_rest(delta)
 
 
 ## The stick stands upright while a hand is on it. With both off it falls sideways against the left knee; then one
@@ -1798,6 +1820,7 @@ const LAP_THIGH := 0.075   # m from the thigh bone up to the top of the thigh
 # m more per body model (PEOPLE index), measured on the seated skinned mesh (Dec 2026): the cloth's top under
 # the prop is that far above the plain thigh line (F_Formal's skirt +2.3 cm, F_Suit's trousers -1.5 cm).
 const LAP_LIFT := {7: 0.025, 8: -0.012}
+const BAG_HANDS_BACK := 0.045
 const PURSE_HANDS := Vector3(0.06, 0.03, 0.02)   # crossed hands on the lap prop: wrist out to the side, the
                                                  # right hand that much higher, forward
 const KNEEPAT_AT := 0.66     # a knee pat: the wrist that far along the thigh (hip 0 .. knee 1), the fingers over the knee
@@ -2079,7 +2102,8 @@ func _aim_dirs(h: String, what: String, final := false) -> Array:
 		"lap", "knees":   # one hand over the other, fingers across and forward
 			return [(inward * 0.85 + Vector3(0.0, -0.12, 0.5)).normalized(), (Vector3.DOWN + inward * -0.12).normalized()]
 		"purse":   # palm down, fingers across to the other side and a little forward
-			return [(inward * 0.95 + Vector3(0.0, -0.05, 0.3)).normalized(), Vector3.DOWN]
+			# (on her standing bag straight across, not down over its front)
+			return [(inward * 0.95 + Vector3(0.0, 0.06, 0.0) if _lap is SwingBag else inward * 0.95 + Vector3(0.0, -0.05, 0.3)).normalized(), Vector3.DOWN]
 		"show":    # the top hand held up, palm towards her face, fingers up and across
 			var sf := _show_dirs()
 			return [sf[0], sf[1]]
@@ -2571,7 +2595,8 @@ func _anchor(h: String, what: String) -> Vector3:
 			# other, the right hand on top of the left
 			var top := _lap_xf * Vector3(0.0, _lap_top + 0.02, 0.0)
 			var up_r := PURSE_HANDS.y if h == "R" else 0.0
-			return top + Vector3(s * PURSE_HANDS.x, up_r, -PURSE_HANDS.z)
+			var back := BAG_HANDS_BACK if _lap is SwingBag else 0.0   # (her bag stands: the hands lie along its top edge, its front in sight)
+			return top + Vector3(s * PURSE_HANDS.x, up_r, -PURSE_HANDS.z + back)
 		"show":    # the top hand up in front of the chest, a little in (as "tip", 3 cm higher)
 			return _from("Chest", "raise_" + h) + Vector3(-s * 0.1, -0.03, 0.0)
 		"glove":   # beyond the fingertip being pinched; moving to the next, it lifts off over the tips
@@ -2645,7 +2670,7 @@ func _anchor(h: String, what: String) -> Vector3:
 			return best
 		"cup":   # on the thigh near the knee, the cup standing on it inside the hand
 			return _anchor(h, "knee") + Vector3(s * 0.03, 0.06, 0.0) \
-				+ (CUP_FIX.get(int(person.get_meta("model", -1)), Vector3.ZERO) as Vector3)
+				+ (CUP_FIX.get(int(person.get_meta("model", -1)), Vector3.ZERO) as Vector3) + Vector3.UP * _cup_lift
 		"chop":  # the cup hand up off the leg, short chops with the words of the call
 			return _anchor(h, "cup") + Vector3(-s * 0.04, 0.12 + 0.05 * absf(sin(_t * 7.0)), -0.06)
 		"sip":   # the cup's rim at the lips (the cup sits in front of the palm, inward of the wrist)
@@ -2674,7 +2699,7 @@ func _anchor(h: String, what: String) -> Vector3:
 						best_d = d
 			return best
 		"over":   # the arm thrown over the bag: the wrist on the far half of its top
-			return _bench_spot(Vector3(0.02, PaxProps.bag_top(0.0) + 0.075, 0.0), _anchor(h, "bag"))
+			return _bench_spot(Vector3(0.02, PaxProps.bag_top(0.0) + (0.075 if Models.size_of(person) < 1.0 else 0.11), 0.0), _anchor(h, "bag"))   # (his hand is bigger)
 		"pocket":
 			return _from("Chest", "pocket_" + h)
 		"ear":   # fingers on the earpiece in the left ear; with hair over the ear the fingertips come in
@@ -3241,6 +3266,32 @@ func _wrist_for_cup(cup: Vector3, dirs: Array) -> Vector3:
 
 
 ## The cup from the middle of the palm: [out from it, along the fingers] m, the grip the owner set for the stairs.
+## The cup on the lap: its bottom exactly on the thigh, whatever the body and the seat (owner 2026-12-24: it stood inside the
+## man's leg once the seats were lowered). Measured where the cup really is (_place_cup), the hand moved until it fits.
+var _cup_lift := 0.0
+func _cup_rest(delta: float) -> void:
+	if _stance_r != "cup" or _cup_mid == Vector3.ZERO or not _room or _room.body.is_empty():
+		return
+	var low := _cup_mid - Vector3.UP * PaxProps.CUP_H * 0.45
+	var top := -INF
+	for h: String in ["L", "R"]:
+		var hip := _bone_at("UpperLeg." + h)
+		var knee := _bone_at("LowerLeg." + h)
+		for dz: float in [-PaxProps.CUP_R * 0.8, 0.0, PaxProps.CUP_R * 0.8]:   # (the leg slopes under it: the highest of it)
+			var t := clampf((low.z + dz - hip.z) / minf(knee.z - hip.z, -0.05), 0.0, 1.0)
+			var row := ArmRoom._row(_room.body["thigh" + h], t)
+			var mid := hip.lerp(knee, t)
+			var out := maxf(absf(low.x - mid.x) - PaxProps.CUP_R * 0.6, 0.0) / maxf(row.y, 0.03)
+			if out < 1.0:
+				top = maxf(top, mid.y + row.x * sqrt(1.0 - out * out))
+	if top > -INF:
+		_cup_gap = low.y - top
+		_cup_lift = clampf(_cup_lift - _cup_gap * minf(1.0, delta * 5.0), -0.12, 0.25)
+
+
+var _cup_gap := 0.0   # m between the thigh and the cup's bottom just now (- = inside)
+
+
 func _cup_off() -> Vector2:
 	var cuts: GDScript = load("res://scripts/cutscenes.gd")   # (not a class: found when asked for)
 	var c: Array = cuts.get_script_constant_map().CUP_GRIP["f" if Models.is_female(int(person.get_meta("model", 0))) else "m"].cup

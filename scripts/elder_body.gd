@@ -51,6 +51,8 @@ static func wear(model: Node3D, female: bool, curly := false, outfit := 0) -> vo
 				head = _wattle(_nape(head))
 				if cut == HAIR_FRINGE:
 					head = _fringe(head, mi.skin, sk, _hair_of(mi.mesh as ArrayMesh))
+				if female:
+					head = _temples(head, mi.skin, sk)
 				if not female:
 					head = _beard(head, mi.skin, sk, _hair_of(mi.mesh as ArrayMesh))
 				_made[key] = _curls(head, mi.skin, sk) if curly else head
@@ -572,6 +574,52 @@ static func _beard(mesh: ArrayMesh, skin: Skin, sk: Skeleton3D, hair: Material) 
 	var out := st.commit(mesh.duplicate() as ArrayMesh)
 	out.surface_set_material(out.get_surface_count() - 1, hair)
 	return out
+
+
+## Her temples: the model has no skin under the hair, and an old lady's thin hair showed the hole (owner, 2026-12-25).
+## The face's open edge at the temples and the forehead goes on back round the skull, under the hair.
+const TEMPLE_BACK := 0.045    # m a step, two steps
+const TEMPLE_IN := 0.93       # of the skull the curls lie on
+static func _temples(mesh: ArrayMesh, skin: Skin, sk: Skeleton3D) -> ArrayMesh:
+	for si in mesh.get_surface_count():
+		var m := mesh.surface_get_material(si)
+		if not m or m.resource_name != "Skin":
+			continue
+		var a := mesh.surface_get_arrays(si)
+		var v: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
+		var order := PackedInt32Array(range(v.size()))
+		if a[Mesh.ARRAY_INDEX] != null and not (a[Mesh.ARRAY_INDEX] as PackedInt32Array).is_empty():
+			order = a[Mesh.ARRAY_INDEX]
+		var edges := {}   # [corner, corner] -> the exact corners, empty = two triangles share it
+		for f in range(0, order.size(), 3):
+			for k in 3:
+				var e := [v[order[f + k]].snapped(Vector3.ONE * 0.0005), v[order[f + (k + 1) % 3]].snapped(Vector3.ONE * 0.0005)]
+				e.sort()
+				edges[e] = [] if edges.has(e) else [v[order[f + k]], v[order[f + (k + 1) % 3]]]
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		var head := _head_bind(skin, sk)
+		var back := func(p: Vector3) -> Vector3:
+			var d := (p - Vector3(0.0, 0.0, TEMPLE_BACK) - SKULL) / SKULL_R
+			return SKULL + d / maxf(d.length(), 0.001) * TEMPLE_IN * SKULL_R
+		for e: Array in edges:
+			if (edges[e] as Array).is_empty():
+				continue
+			var p0: Vector3 = edges[e][0]
+			var p1: Vector3 = edges[e][1]
+			if minf(p0.y, p1.y) < 1.645 or minf(p0.z, p1.z) < 0.03:
+				continue
+			for k in 2:
+				var q0: Vector3 = back.call(p0)
+				var q1: Vector3 = back.call(p1)
+				_hair_tri(st, head, p0, p1, q0, SKULL)
+				_hair_tri(st, head, p1, q1, q0, SKULL)
+				p0 = q0
+				p1 = q1
+		var out := st.commit(mesh.duplicate() as ArrayMesh)
+		out.surface_set_material(out.get_surface_count() - 1, m)
+		return out
+	return mesh
 
 
 ## The part of a skin surface `wanted` (by a triangle's middle) as a layer of hair `thick` m off it, with a wall

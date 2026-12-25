@@ -16,6 +16,7 @@ const KEYS := {
 	"reset_car": [KEY_BACKSPACE],
 	"sonar": [KEY_R],
 	"mirror_view": [KEY_M],
+	"front_view": [KEY_F],    # held; on the pad: X held (chase_camera.gd), a tap of it is the mirror
 	"phone": [KEY_TAB],
 	"fare_1": [KEY_1],
 	"fare_2": [KEY_2],

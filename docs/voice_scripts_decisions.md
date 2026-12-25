@@ -35,7 +35,7 @@ Owner review of [voice_scripts_review.html](voice_scripts_review.html) (draft 1)
 
 ## Text conventions (i18n/strings.csv)
 
-- `PAX_<TYPE>_<PART>_<n>[_A|_B][_D|_P2][_TO_M|_TO_F]`. PART = BOARD, TALK1, TALK2, ROUGH, GOOD, BAD.
+- `PAX_<TYPE>_<PART>_<n>[_A|_B][_D|_P2][_TO_M|_TO_F]`. PART = BOARD, TALK1, TALK2, ROUGH, GOOD, BAD, POLICE (2026-12-24: the patrol wants the taxi).
   A beat of several lines (the couple) uses `_A`, `_B` in order.
 - Speaker from the key: no suffix = the passenger, `_D` = the driver, `_P2` = the second passenger.
 - Arguing couple: the first passenger is the **man**, `_P2` the **woman** (fixed pair, so their UK/RU forms fit each other).

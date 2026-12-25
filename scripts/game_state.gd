@@ -27,7 +27,8 @@ var total_minutes := 0.0             # in-game minutes since day 1, 06:00
 var lease_paid := false              # this morning's lease was charged and there was money for it
 var strikes := 0                     # missed lease payments in a row
 var ratings: Array[float] = []
-var rides := 0
+var rides := 0                       # rated ones, cancelled and aborted too
+var completed := 0                   # rides taken to the drop-off (the Hailr profile)
 ## The bank statement, newest last: {m: game minute, a: amount (+ in, - out), k: CSV key of what it was,
 ## b: balance after, d: debt added (a totalled car: no money moves, the debt grows)}.
 var ledger: Array[Dictionary] = []
@@ -282,6 +283,7 @@ func _write_save(extra: Dictionary) -> void:
 		"strikes": strikes,
 		"ratings": ratings,
 		"rides": rides,
+		"completed": completed,
 		"ledger": ledger,
 		"damage": car.get("damage") if car else 0.0,
 		"sonar": car.get("sonar_health") if car else 100.0,
@@ -319,6 +321,7 @@ func load_game() -> bool:
 	total_minutes = float(d.get("total_minutes", 0.0))
 	strikes = int(d.get("strikes", 0))
 	rides = int(d.get("rides", 0))
+	completed = int(d.get("completed", rides))   # (older saves only counted all of them)
 	creative = bool(d.get("creative", false))
 	rules = Rules.normalized(d.get("rules", {}) if creative or Career.tutorial else {})
 	tutorial_step = int(d.get("tutorial_step", -1))

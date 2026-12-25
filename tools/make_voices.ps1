@@ -143,14 +143,21 @@ $ARGH = @{ en = "AAARGH!"; uk = (Cyr 0x410, 0x410, 0x410, 0x440, 0x433, 0x445, 0
 # Per-take settings that won the owner's trials (tools/voice_trials.ps1, 2026-12-07): id -> lang -> any of
 # langtag (native/accent/none), tags, after, stability, model, swap ("from>to;..."). They beat the defaults
 # for that take only (Russian accent with the native tag, a cut-off ending, no yawn, robotic tone, stress).
+$POLICE_UK = (Cyr 0x43F, 0x43E, 0x43B, 0x456, 0x446, 0x456, 0x44F) + "?"   # uk "politsiya?" -> "...?!"
+$KOPY_UK = (Cyr 0x41A, 0x43E, 0x43F, 0x438) + ">" + (Cyr 0x41A, 0x41E, 0x43F, 0x438)   # uk "Kopy": stress on the o
+$LELE_UK = (Cyr 0x41E, 0x439, 0x20, 0x43B, 0x435, 0x43B, 0x435) + ">" + (Cyr 0x41E, 0x439, 0x2C, 0x20, 0x43B, 0x44D, 0x2B, 0x43B, 0x44D)   # uk "Oy lele": stress on the first e
 $SMOG_SOFT = (Cyr 0x441, 0x43C, 0x43E, 0x433) + ">" + (Cyr 0x441, 0x43C, 0x43E, 0x445)   # uk "smog>smokh"
 # Takes the owner made by hand in the ElevenLabs site (lang/id): never overwritten in assets, not even with -Force.
 # Trials into another -OutDir still run.
-$HAND = @("uk/pax_couple_talk2_4_d_m", "uk/pax_streamer_talk1_4_d_m", "uk/pax_tourist_talk1_6_d_m", "ru/pax_exec_talk2_1_m",
+$HAND = @("en/driver_yawn_m", "en/driver_yawn_f", "uk/driver_yawn_m", "uk/driver_yawn_f", "ru/driver_yawn_m", "ru/driver_yawn_f",   # yawns by hand (2026-12-24)
+    "uk/pax_couple_talk2_4_d_m", "uk/pax_streamer_talk1_4_d_m", "uk/pax_tourist_talk1_6_d_m", "ru/pax_exec_talk2_1_m",
     "uk/self_fuel_2_m", "uk/self_fuel_2_f", "uk/self_idle_5_m", "uk/self_idle_5_f",
     "uk/pax_partier_talk2_5_m", "uk/pax_partier_talk2_5_f", "ru/pax_partier_talk2_5_m", "ru/pax_partier_talk2_5_f",   # retching by hand (2026-12-11)
     "uk/pax_exec_talk1_2_d_f",   # owner by hand 2026-12-12 (accent; tools/redo/exec_uk_f*.txt)
-    "uk/pax_android_board_3_b_d_f", "uk/pax_android_board_3_b_d_m", "uk/pax_tourist_board_1_b_d_m")   # by hand 2026-12-18 (tools/redo/board_redo3.txt)
+    "uk/pax_android_board_3_b_d_f", "uk/pax_android_board_3_b_d_m", "uk/pax_tourist_board_1_b_d_m",   # by hand 2026-12-18 (tools/redo/board_redo3.txt)
+    "ru/pax_partier_bad_3_f",   # by hand 2026-12-25, breath cut off the end
+    # Joined from pieces 2026-12-25: first sentence + the recorded hiccup (hiccup_m/_f) + second sentence; raw takes in export/voice_ab/settled/police
+    "en/pax_partier_police_1_m", "ru/pax_partier_police_1_m", "uk/pax_partier_police_1_m", "uk/pax_partier_police_1_f")
 $OVER = @{
     "driver_rage_1_m"  = @{ uk = @{ langtag = "accent" } }
     "driver_rage_1_f"  = @{ uk = @{ langtag = "accent" } }
@@ -176,6 +183,23 @@ $OVER = @{
     # The second splash line (2026-12-10) is a startled "careful now", not the shivering of WATER_1.
     "self_water_2_m"   = @{ en = @{ tags = "[startled] [wary] " }; uk = @{ tags = "[startled] [wary] " }; ru = @{ tags = "[startled] [wary] " } }
     "self_water_2_f"   = @{ en = @{ tags = "[startled] [wary] " }; uk = @{ tags = "[startled] [wary] " }; ru = @{ tags = "[startled] [wary] " } }
+    # Police / tip lines (2026-12-24, plans tools/redo/police_*.txt): a breath after takes the cut (+ a 70 ms fade after:
+    # tools/denoise.py --fade-only; most of the first takes got that fade too, owner's picks).
+    "pax_couple_police_1_p2_mm" = @{ en = @{ after = " [exhales]"; swap = "police?>police?!" }; uk = @{ after = " [exhales]"; swap = "$POLICE_UK>$POLICE_UK!" } }
+    "pax_shady_police_2_m" = @{ uk = @{ after = " [exhales]"; swap = $KOPY_UK }; en = @{ after = " [exhales]" } }
+    "pax_exec_police_1_f" = @{ en = @{ after = " [exhales]" } }
+    "pax_exec_talk2_4_d_m" = @{ en = @{ after = " [exhales]" } }
+    "self_tip_good_5_she_m" = @{ en = @{ after = " [exhales]" } }
+    "pax_elder_police_1_f" = @{ ru = @{ after = " [exhales]" } }
+    "self_tip_good_5_they_m" = @{ ru = @{ after = " [exhales]" }; uk = @{ after = " [exhales]" } }
+    "pax_android_police_1_f" = @{ uk = @{ after = " [exhales]" } }
+    "pax_vip_police_1_m" = @{ en = @{ after = " ... [exhales slowly]" } }
+    "self_tip_good_3_f" = @{ en = @{ after = " ... [exhales slowly]" } }
+    # Round 3: these four end in a breath that is cut off afterwards, in the silence before it (ffmpeg atrim + afade).
+    "pax_couple_police_1_p2" = @{ en = @{ after = " [exhales]"; swap = "What now, police?>What now? POLICE?!" } }
+    "pax_streamer_police_1_m" = @{ en = @{ after = " ... [exhales slowly]" }; uk = @{ after = " [exhales]" } }
+    "pax_worker_police_1_f" = @{ en = @{ after = " [exhales]" }; ru = @{ after = " [exhales]" }; uk = @{ after = " ... [exhales slowly]" } }
+    "pax_elder_police_1_m" = @{ en = @{ after = " ... [exhales slowly]"; swap = "police?>police?!" }; uk = @{ after = " [exhales]"; swap = "$LELE_UK;$POLICE_UK>$POLICE_UK!" } }
     "home_tv_news_5"   = @{ uk = @{ langtag = "accent"; swap = $SMOG_SOFT } }
 }
 
@@ -240,7 +264,13 @@ $PAX_ACT = @{
     STREAMER = @{ tags = "[bubbly] [loud] [talking to a camera] " }
     WORKER   = @{ tags = "[exhausted] [flat] [deadpan] " }
 }
-$PART_ACT = @{ ROUGH = "[startled] "; BAD = "[annoyed] "; GOOD = "" ; BOARD = ""; TALK1 = ""; TALK2 = "" }
+$PART_ACT = @{ ROUGH = "[startled] "; BAD = "[annoyed] "; GOOD = "" ; POLICE = ""; BOARD = ""; TALK1 = ""; TALK2 = "" }
+# Lines about the police (part POLICE): their own acting, in place of the type's tags where those would fight it
+$POLICE_ACT = @{
+    SHADY = "[panicked] [loud whisper] "; STREAMER = "[thrilled] [talking to a camera] "; EXEC = "[indignant] [impatient] "
+    VIP = "[posh] [disgusted] "; WORKER = "[exhausted] [deadpan] "; ELDER = "[elderly voice] [worried] [warm] "
+    TOURIST = "[thrilled] [wide-eyed] "
+}
 $DRIVER_REPLY = "[dry] [deadpan] [tired cab driver] "
 # Replies the driver mutters to themself, not to the rider (owner, 2026-12-18: "quietly to themselves")
 $DRIVER_ASIDE = "[muttering to self] [quietly] [dry] "
@@ -269,7 +299,7 @@ foreach ($row in (Import-Csv -Path (Join-Path $root "i18n/strings.csv") -Encodin
     $k = $row.keys
     if ($k -match '^PAX_COUPLE_.*_(FF|MM)$') { continue }   # same-sex couple word changes: made with their base row
     if ($SHARED.Contains($k)) { continue }   # plays another line's takes
-    if ($k -match '^SELF_(.+)_\d+$') {
+    if ($k -match '^SELF_(.+)_\d+(_SHE|_THEY)?$') {   # (_SHE / _THEY: who just got out, self_talk.gd)
         foreach ($g in @(@("m", $DRIVER_M), @("f", $DRIVER_F))) {
             $lines["$($k.ToLower())_$($g[0])"] = @{ key = $k; voice = $g[1]; form = $g[0]; style = 0.4; model = "eleven_v3"
                 stability = 0.5; tags = $SELF_ACT[$Matches[1]] }
@@ -306,7 +336,8 @@ foreach ($row in (Import-Csv -Path (Join-Path $root "i18n/strings.csv") -Encodin
         foreach ($g in @("m", "f")) {
             $role = "pax_$($type.ToLower())_$g"
             $lines["$($k.ToLower())_$g"] = @{ key = $k; voices = $PAX_PICKS[$role]; role = $role; form = $g; style = 0.4
-                model = "eleven_v3"; stability = $st; tags = $PART_ACT[$part] + $act.tags
+                model = "eleven_v3"; stability = $st
+                tags = $(if ($part -eq "POLICE" -and $POLICE_ACT[$type]) { $POLICE_ACT[$type] } else { $PART_ACT[$part] + $act.tags })
                 mid = $act.mid; drawl = $act.drawl; langtag = $(if ($act.langtag) { $act.langtag } else { $PAX_LANGTAG }); after = $(if ($part -in "ROUGH", "BAD") { "" } else { $act.after }) }
         }
     }

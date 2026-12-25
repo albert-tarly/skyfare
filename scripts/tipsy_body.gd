@@ -26,6 +26,8 @@ var stairs := 0.0            # rad, how far the stairs' way is turned from strai
 var sk: Skeleton3D
 
 var _tracks := {}            # name -> [[t, value], ...]
+var _afoot := []             # [from, to], s: the steps there come from Gait
+var tread := 1.0             # how much slower their feet are than others'
 var _steps := []             # {t, side, dur, at: {a, b, dy, th}}, by time
 var _hands := {"N": [], "F": []}   # [t, grip name, weight, seconds to get there]
 var _curl: HandAim
@@ -86,12 +88,32 @@ func _level(to: Vector3) -> float:
 const REACH_OUT := 0.5   # rad: ... that far out to the N side (straight ahead, the arm hanging down to a low handle went through the belly)
 
 
+const NEAR_CAR := 1.16       # m from the car's middle: no nearer to the taxi's side than this (their knees, the landing's edge)
+
+
+## Where they stand to open the door by `to` (car space), and the heading (`th`, or as much more square to the taxi as a
+## short or low arm needs): [x, z, th].
+func _handle_spot(to: Vector3, th: float) -> Array:
+	var far := _level(to)
+	var from: Vector3 = _shoulder()[0]
+	while th > -20.0 and NEAR_CAR + (_way(th) * from.x + _way(th + 90.0) * from.z).x - to.x > far * 0.95:
+		th -= 5.0
+	var p := _reach_spot(to, th, NEAR_CAR)
+	return [p.x, p.y, th]
+
+
 ## Where they stand (car x, z), facing `th`, to have `to` (car space) at the end of a comfortable arm ahead of the N shoulder
 ## and out to its side, the back upright.
-func _reach_spot(to: Vector3, th: float) -> Vector2:
+## `min_x`: no nearer to the taxi than that (their knees): along it instead, until the arm gets there.
+func _reach_spot(to: Vector3, th: float, min_x := 0.0) -> Vector2:
 	var from: Vector3 = _shoulder()[0]
 	var far := _level(to)
-	return Vector2(to.x, to.z) - _way(th) * (far * cos(REACH_OUT) + from.x) - _way(th + 90.0) * (from.z + far * sin(REACH_OUT))
+	var arm := _way(th) * from.x + _way(th + 90.0) * from.z   # (from their middle to the shoulder)
+	var p := Vector2(to.x, to.z) - _way(th) * far * cos(REACH_OUT) - _way(th + 90.0) * far * sin(REACH_OUT) - arm
+	if p.x < min_x:
+		var across := min_x + arm.x - to.x
+		p = Vector2(min_x, to.z + sqrt(maxf(far * far - across * across, 0.0)) - arm.y)
+	return p
 
 
 ## Nothing of it left on the skeleton (somebody else moves them now).
@@ -139,6 +161,12 @@ func _real(t: float) -> float:
 	return _base + stretch(t - _base, _pace) if not _pace.is_empty() else t
 
 
+func let_go() -> void:   # (the functions in here hold this object: it would never be freed)
+	grips.clear()
+	origin = Callable()
+	with_door = Callable()
+
+
 func key(at: float, values: Dictionary) -> void:
 	var t := _real(at)
 	for n: String in values:
@@ -174,6 +202,71 @@ func step(t: float, side: String, dur: float, at: Dictionary) -> void:
 	_steps.append({"t": _real(t), "side": side, "dur": _real(t) - _real(t - dur), "at": at})
 
 
+## On their feet from `t0` to `t1`: the steps are worked out from the body's way (Gait), none are written.
+func on_feet(t0: float, t1: float) -> void:
+	_afoot.append([_real(t0), _real(t1)])
+
+
+## Where the body is at `t` and which way it faces (a, b; rad), the stairs' own way turned in.
+func _way_at(t: float) -> Array:
+	var p := _place(t)
+	var turned := value("on", t) * stairs * _hand_of()
+	return [Vector2(float(p.a), float(p.b)).rotated(turned), deg_to_rad(float(p.th)) + turned]
+
+
+## +1 if turning from the taxi to its front goes round Vector3.UP the positive way.
+func _hand_of() -> float:
+	return signf(to_taxi.cross(to_front).y)
+
+
+## An ankle from the middle of its foot's place: (to the + side, ahead), m.
+func _ankle_off(side: String) -> Vector2:
+	var a: Vector3 = _ankle[side_of(side)]
+	return Vector2(a.x * (1.0 if near == "R" else -1.0), -a.z) * _size
+
+
+func _walk_it(t0: float, t1: float) -> void:
+	var feet := {}
+	for side: String in ["N", "F"]:
+		var at := {}
+		for s: Dictionary in _steps:
+			if s.side == side and float(s.t) <= t0 + 0.001:
+				at = s.at
+		var turned := float(at.way) * _hand_of()
+		var h := deg_to_rad(float(at.th)) + turned
+		var off := _ankle_off(side)
+		feet[side] = [Vector2(float(at.a), float(at.b)).rotated(turned) + Gait.side_way(h) * off.x + Vector2.from_angle(h) * off.y, h]
+	var n := _ankle_off("N")
+	var f := _ankle_off("F")
+	var legs := _size * (ElderBody.LEGS if person.has_meta("elder") else 1.0)
+	for s: Dictionary in Gait.plan(_way_at, feet, t0, t1, (n.x - f.x) * 0.5, (n.y + f.y) * 0.5, tread, legs):
+		var h := float(s.th)
+		var off := _ankle_off(s.side)
+		var c: Vector2 = (s.ankle as Vector2) - Gait.side_way(h) * off.x - Vector2.from_angle(h) * off.y
+		_steps.append({"t": s.t, "side": s.side, "dur": s.dur, "arc": s.arc, "at": {"a": c.x, "b": c.y, "dy": 0.0, "th": rad_to_deg(h), "way": 0.0}})
+	_steps.sort_custom(func(x: Dictionary, y: Dictionary) -> bool: return float(x.t) < float(y.t))
+
+
+## How much the feet swivel at `t` (Gait.swivel): only while they are on them.
+func _swivels(t: float) -> float:
+	var k := 0.0
+	for a: Array in _afoot:
+		k = maxf(k, smoothstep(float(a[0]) - 0.01, float(a[0]) + 0.2, t) * (1.0 - smoothstep(float(a[1]) + Gait.LATE - 0.2, float(a[1]) + Gait.LATE, t)))
+	return k
+
+
+## [the place, the yaw] of a foot as it is now: swivelled round its ankle after the body.
+func _swivelled(o: Vector3, at: Dictionary, side: String, h: float, k: float) -> Array:
+	var spot := _spot(o, at)
+	var way := _yaw(at)
+	if k <= 0.0:
+		return [spot, way]
+	var th := deg_to_rad(float(at.th)) + float(at.way) * _hand_of()
+	var turn := (Gait.swivel(th, h) - th) * _hand_of() * k
+	var ankle := Basis(Vector3.UP, way) * ((_ankle[side_of(side)] as Vector3) * Vector3(1, 0, 1) * _size)
+	return [spot + ankle - ankle.rotated(Vector3.UP, turn), way + turn]
+
+
 ## Works out where the feet land, once everything is written.
 func ready(start: float) -> void:
 	for n: String in _tracks:
@@ -204,6 +297,71 @@ func ready(start: float) -> void:
 			var n := deg_to_rad(float(s.at.th) + (90.0 if s.side == "N" else -90.0))
 			s.at.a += cos(n) * float(s.at.out)
 			s.at.b += sin(n) * float(s.at.out)
+	for a: Array in _afoot:
+		_walk_it(a[0], a[1])
+	_meet_door()
+
+
+# ---------------------------------------------------------------- a hand on the car door
+
+const TOUCH := 0.015         # m off its grip a hand still counts as on it
+var with_door := Callable()  # (amount, Callable) -> what the Callable gives with the door that far open
+var _meets := []             # {w, name, at: the door's key as the hand gets there, off: the grab() that lets go}
+
+
+## Hand `w` has the door by grips[`name`] from the door key `at` until its last grab() so far: once the score is written,
+## how far the door is open when it meets the hand, and when the hand lets go, come from what this arm really reaches
+## (owner 2026-12-24: hands hung in the air beside the door).
+func meet(w: String, name: String, at: Array) -> void:
+	_meets.append({"w": w, "name": name, "at": at, "off": _hands[w][-1]})
+
+
+## How far (m) hand `w` stays from the grip, the body as it is posed now and the door as far open as `amount`.
+func _short(w: String, name: String, amount: float) -> float:
+	return with_door.call(amount, func() -> float:
+		var arm := _arm(w)
+		var to := _taken(w, name)
+		var spot: Vector3 = (grips[name] as Callable).call()[0]
+		var wrist := ((to[0] as Vector3) - (arm[0] as Vector3)).limit_length((float(arm[1]) + float(arm[2])) * ARM_OUT)
+		return ((arm[0] as Vector3) + wrist + Basis(to[1] as Quaternion).x * float(_hand_len[side_of(w)])).distance_to(spot))
+
+
+func _meet_door() -> void:
+	if _meets.is_empty() or not with_door.is_valid():
+		return
+	var was := person.global_transform
+	var size := _size
+	var pose: Array[Transform3D] = []
+	for b in sk.get_bone_count():
+		pose.append(sk.get_bone_pose(b))
+	for m: Dictionary in _meets:
+		var at: Array = m.at
+		var off: Array = m.off
+		_body(float(at[0]))
+		if float(at[1]) > 0.12:   # (open already: it comes to the hand by itself that far)
+			var d := float(at[1])
+			var least := INF
+			while d > 0.12:
+				var gap := _short(m.w, m.name, d)
+				if gap < least:
+					least = gap
+					at[1] = d
+				if gap < TOUCH:
+					break
+				d -= 0.03
+		var most := _short(m.w, m.name, float(at[1])) + TOUCH
+		var t := float(at[0]) + 0.05
+		while t < float(off[0]):
+			_body(t)
+			if _short(m.w, m.name, value("door", t)) > most:
+				off[0] = t - 0.03
+				break
+			t += 0.033
+	mute()
+	_size = size
+	for b in pose.size():
+		sk.set_bone_pose(b, pose[b])
+	person.global_transform = was
 
 
 func _place(t: float) -> Dictionary:
@@ -250,6 +408,7 @@ static func _slope(k: Array, i: int) -> float:
 ## swings them round, past where they were going, until the roof and the door stop them.
 const AT_DOOR := 3.4        # (as written: at_door())
 const ALONG := 1.1          # s: from the stairs' top along the landing to the car door first
+var grip_th := 2.0          # the heading they have the handle from
 var door := Vector2.ZERO    # where that is from the stairs' top (a, b): the handle within the arm's reach (Cutscenes)
 static func at_door() -> float:
 	return ALONG + stretch(AT_DOOR, DOOR_PACE)
@@ -300,7 +459,7 @@ func board(start: float, ride: float, top: float, a_in: float, out_th: float) ->
 	grab("F", r + 1.25, "rail_up2", 1.0, 0.35)
 	# The handle: past it, then on it.
 	key(top, {"oa": 0.0, "ob": 0.0})
-	key(top + ALONG, {"oa": door.x, "ob": door.y, "th": 12.0, "f": 0.12, "s": 0.0, "sag": 0.03, "a": 0.0, "b": 0.02})
+	key(top + ALONG, {"oa": door.x, "ob": door.y, "f": 0.12, "s": 0.0, "sag": 0.03, "a": 0.0, "b": 0.02})   # (no heading: one here fell among the handle's, 32 deg off for a frame. owner 2026-12-24)
 	key(top + ALONG * 0.5, {"th": 48.0, "f": 0.22, "s": -0.12})
 	grab("N", top + 0.05, "rail_up", 0.0, 0.35)
 	walk(top, [0.3, 0.58, 0.86], "N")
@@ -314,14 +473,18 @@ func board(start: float, ride: float, top: float, a_in: float, out_th: float) ->
 	key(o + 0.4, {"a": 0.02, "f": 0.08, "hx": 0.35, "b": 0.07})
 	key(o + 0.7, {"a": 0.0, "b": 0.05, "f": 0.12, "sag": 0.05, "hy": 0.35, "hx": 0.45})
 	grab("N", o + 0.85, "handle", 1.0, 0.35)
-	key(o + 1.0, {"a": 0.0, "b": 0.03, "th": 2.0, "f": 0.08, "sag": 0.03, "hx": 0.3})
+	key(o + 1.0, {"a": 0.0, "b": 0.0, "th": grip_th, "f": 0.08, "sag": 0.03, "hx": 0.3})
 	# The door comes, they go with it and round, past the mark; caught by the roof and the door.
-	key(o + 1.35, {"a": -0.24})   # (back first: the door sweeps past the shins)
-	key(o + 1.5, {"door": 0.0, "wide": 0.0})
+	key(o + 1.25, {"a": 0.0, "b": 0.0, "th": grip_th, "f": 0.05})
+	key(o + 1.55, {"a": -0.24})   # (back as it comes: it sweeps past the shins)
+	key(o + 1.22, {"door": 0.0})
+	var pulled: Array = _tracks.door[-1]
+	key(o + 1.5, {"wide": 0.0})
 	key(o + 1.8, {"door": 0.25})
-	key(o + 1.6, {"a": -0.38, "b": 0.0, "th": 12.0, "f": -0.12, "s": 0.0, "hx": 0.0, "hy": 0.0, "wide": 0.3})
+	key(o + 1.72, {"a": -0.38, "b": 0.0, "th": 12.0, "f": -0.12, "s": 0.0, "hx": 0.0, "hy": 0.0, "wide": 0.3})
 	key(o + 1.95, {"a": -0.36, "th": 50.0, "f": -0.2, "sag": 0.05, "wide": 0.8, "flail": 0.0, "door": 1.0})
 	grab("N", o + 1.85, "handle", 0.0, 0.25)
+	meet("N", "handle", pulled)
 	key(o + 2.15, {"a": -0.2, "th": 105.0, "f": -0.12, "s": 0.26, "flail": 0.5, "hx": -0.5})
 	grab("F", o + 2.2, "roof", 1.0, 0.3)
 	hit(o + 2.5, {"th": 146.0, "s": 0.42})
@@ -371,6 +534,8 @@ func alight(start: float, ride: float, off: float, facing: float, a_in: float) -
 	grab("F", c + 0.85, "over2", 1.0, 0.25)
 	grab("N", c + 0.85, "edge", 1.0, 0.4)
 	key(c + 1.18, {"door": 0.9})
+	grab("N", c + 1.66, "edge", 0.0, 0.35)
+	meet("N", "edge", _tracks.door[-1])
 	key(c + 1.68, {"door": 0.0})
 	step(c + 1.12, "F", 0.28, {"a": -0.4, "b": 0.04, "dy": 0.0, "th": 45.0})
 	key(c + 1.18, {"a": -0.4})   # (back from it as it comes)
@@ -459,7 +624,18 @@ func loose(t: float, k: float) -> Dictionary:
 # ---------------------------------------------------------------- each frame
 
 func frame(t: float) -> void:
+	_body(t)
+	var dt := t - _last if _last >= 0.0 else 0.0
+	_last = t
+	for w: String in _hands:
+		_move_arm(w, _grip(w, t), float(own_arm[w]), dt)
+
+
+## The feet, the legs, the back.
+func _body(t: float) -> void:
 	_plant(true)
+	if _tracks.has("size"):   # (SitMoves: shrinking to the cab's size on the way in)
+		_size = value("size", t)
 	var o: Vector3 = origin.call(t)
 	var wob := (1.0 - 0.6 * value("flail", t)) * unsteady
 	var f := value("f", t) + 0.035 * sin(t * 1.7 + 1.0) * wob
@@ -470,6 +646,8 @@ func frame(t: float) -> void:
 
 	# The feet: where each is now, and how much of the weight it has.
 	var feet := {}
+	var heading: float = _way_at(t)[1]
+	var swivels := _swivels(t)
 	var mid := Vector3.ZERO
 	var weight := 0.0
 	for w: String in ["N", "F"]:
@@ -486,13 +664,18 @@ func frame(t: float) -> void:
 			u = clampf((t - (float(st.t) - float(st.dur))) / float(st.dur), 0.0, 1.0)
 		var up := sin(PI * u)
 		var go := smoothstep(0.05, 0.95, u)
-		var p0 := _spot(o, was.at)
-		var p1 := _spot(o, now.at)
+		var foot0 := _swivelled(o, was.at, w, heading, swivels)
+		var foot1 := _swivelled(o, now.at, w, heading, swivels)
+		var p0: Vector3 = foot0[0]
+		var p1: Vector3 = foot1[0]
 		var spot := p0.lerp(p1, go)
 		var far := clampf(p0.distance_to(p1) / 0.4, 0.4, 1.0)   # (a shuffle hardly leaves the floor)
+		if now.has("arc"):
+			var arc: Vector2 = now.arc
+			spot += (to_taxi * arc.x + to_front * arc.y) * up
 		var high := maxf(p0.y, p1.y) - lerpf(p0.y, p1.y, go)
 		spot.y += (LIFT * far + high) * up if u < 1.0 else 0.0
-		feet[side_of(w)] = [spot, lerp_angle(_yaw(was.at), _yaw(now.at), go), 0.5 * far * sin(TAU * minf(u, 0.5)) if u < 1.0 else 0.0]
+		feet[side_of(w)] = [spot, lerp_angle(foot0[1], foot1[1], go), 0.5 * far * sin(TAU * minf(u, 0.5)) if u < 1.0 else 0.0]
 		var bears := 1.0 - 0.85 * up
 		mid += spot * bears
 		weight += bears
@@ -502,8 +685,6 @@ func frame(t: float) -> void:
 	var body := _spot(o, {"a": value("a", t) + value("oa", t), "b": value("b", t) + value("ob", t), "dy": 0.0, "way": way})
 	body += (mid - body) * Vector3(1, 0, 1) * 0.22
 	var to_person := Models._local_xform(sk, person)
-	if _tracks.has("size"):   # (SitMoves: shrinking to the cab's size on the way in)
-		_size = value("size", t)
 	var seat := value("seat", t) if _tracks.has("seat") else 0.0
 	var free := body
 	for i in 4:   # (again if an arm holding on is too short: it pulls them along)
@@ -526,10 +707,6 @@ func frame(t: float) -> void:
 		var parent: Basis = (person.get_meta("bones") as Array)[sk.get_bone_parent(b)].basis
 		parent = (to_person.basis.orthonormalized().inverse() * parent).orthonormalized()
 		sk.set_bone_pose_rotation(b, (parent.inverse() * want).get_rotation_quaternion())
-	var dt := t - _last if _last >= 0.0 else 0.0
-	_last = t
-	for w: String in _hands:
-		_move_arm(w, _grip(w, t), float(own_arm[w]), dt)
 
 
 ## Over to the ordinary poses (the sill, the seat), once this frame's is set: the arms let go by `k` 0..1.

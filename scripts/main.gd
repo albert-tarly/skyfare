@@ -186,6 +186,7 @@ func _ready() -> void:
 	var mirror: CanvasLayer = RearViewScript.new()
 	mirror.set("car", car)
 	add_child(mirror)
+	needs.connect("punching", Callable(mirror, "punch"))
 	_hud.set("mirror", mirror)
 
 	var phone: CanvasLayer = PhoneScript.new()
@@ -251,7 +252,6 @@ func _ready() -> void:
 	talk.name = "RideTalk"
 	talk.mirror = mirror
 	talk.cutscenes = cutscenes
-	talk.home = _home
 	add_child(talk)
 	fares.set("talk", talk)
 	_hud.set("talk", talk)

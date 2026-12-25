@@ -41,6 +41,9 @@ var sonar_health := 100.0            # 0 = sonar broken (see Sonar); knocked dow
 var mirror_y := 0.95                 # rear-view camera height inside the cab
 var plate := ""                      # rear number plate text (Plates); a new car gets a new one
 var scripted := false                # a cut-in scene moves the car: no physics, no input
+var mirror_turn := 0.0               # rad: the mirror is this far round to the driver's right (rear_view.gd) ...
+var head_turned := 0.0               # ... and the head this far now (a glance, the punch; 0 = on the road)
+var punch_lean := 0.0                # the mirror's driver thrown back for the punch (0..1, rear_view.gd)
 var driver: Node3D                   # the driver, seen only in the mirror (placed by rear_view.gd)
 var driver_out: Node3D               # the same driver at the wheel facing forward, seen from outside (not in the mirror)
 var home: Node                       # the driver's room (set by main): driver_out is hidden while they are upstairs
@@ -50,6 +53,7 @@ var lean := Vector2.ZERO
 ## The driver's breath while calming down (Needs, hold V): 1 = chest full, shoulders and head up;
 ## 0 = breathed out, sitting as usual (Models.pose `breath`).
 var breath := 0.0
+var calming := 0.0                   # 0..1: settled back to breathe (driver_breath.gd)
 var doors: Array[Node3D] = []        # rear door pivots [right, left] (TaxiDoors.open to swing them)
 var controls := Vector3.ZERO         # smoothed (throttle, strafe, lift) this frame (CarAudio reads it)
 var boosting := false
@@ -67,6 +71,18 @@ var _t := 0.0
 var _yaw_rate := 0.0
 var _target_yaw := 0.0
 var _last_hit_msec := -1000
+## After a crash (owner 2026-12-24: held into the wall, the taxi hit it again every 250 ms and was a wreck within a second):
+const BOUNCE := 0.35        # it springs back from the wall with this share of the speed it hit it with ...
+const BOUNCE_MIN := 4.0     # ... m/s
+const BOUNCE_MAX := 16.0
+const BOUNCE_TIME := 0.45   # s, fading, whatever the keys say
+const HEAD_ON_KEEPS := 0.4  # share of the speed along the wall left after a head-on hit (a glancing one keeps it all)
+const WARY_TIME := 2.0      # s after it ...
+const WARY_SPEED := 5.0     # ... no faster than this at the same wall (under the 6 m/s that hurts); lasts while they press on it
+const WARY_ROOM := 5.0      # m: only while something is that near ahead (a car it clipped has flown on)
+var _wall := Vector3.ZERO   # the way out of what it hit last
+var _bounce := 0.0
+var _since_hit := INF
 var _last_spark_msec := -1000
 var _plate_labels: Array[Label3D] = []   # rear + front plate text
 var _body: Node3D
@@ -76,6 +92,8 @@ var _skin_mat: StandardMaterial3D
 var _passenger_parts: Array = []
 var passenger2_look := -1             # a second passenger on the other side of the bench (the couple), -1 = none
 var passenger_type := ""              # the rider's type (Passengers.TYPES): how they act (PaxActing), what they carry
+const DriverPunch := preload("res://scripts/driver_punch.gd")
+const DriverBreath := preload("res://scripts/driver_breath.gd")
 var _driver_acting := DriverActing.new()   # his glances into the mirror, head moving as he speaks
 var jolt := Jolt.new()                # the shake an impact gives everyone in the cab, on the same frames
 var _bench: Node3D                    # a prop on the free half of the bench (bench_prop)
@@ -207,6 +225,12 @@ func _physics_process(delta: float) -> void:
 		if _in_water and global_position.y > World.SEA_LEVEL + WATER_TOUCH + 0.6:
 			_in_water = false
 	velocity = flat + right * lateral + Vector3.UP * vertical
+	if _since_hit < WARY_TIME:
+		_since_hit += delta
+		var out := velocity.dot(_wall)
+		var least := lerpf(_bounce, 0.0, _since_hit / BOUNCE_TIME) if _since_hit < BOUNCE_TIME else -WARY_SPEED
+		if out < least and (least >= 0.0 or test_move(global_transform, -_wall * WARY_ROOM)):
+			velocity += _wall * (least - out)
 
 	var before := velocity
 	move_and_slide()
@@ -327,6 +351,8 @@ func _check_impacts(before: Vector3) -> void:
 		var n := hit.get_normal()
 		var impact := before.dot(-n)  # speed into the obstacle
 		var scrape := (before + n * impact).length()   # speed along it
+		if _since_hit < WARY_TIME and _since_hit > BOUNCE_TIME and n.dot(_wall) > 0.8:
+			_since_hit = BOUNCE_TIME   # (still pressing against it)
 		# Scraping along a wall shouldn't add damage every frame (250 ms between hits).
 		if impact > 6.0 and now - _last_hit_msec >= 250:
 			damage = minf(100.0, damage + (impact - 6.0) * 1.2)
@@ -337,6 +363,11 @@ func _check_impacts(before: Vector3) -> void:
 			_last_spark_msec = now
 			fx.contact(hit.get_position(), n, before, strength, true)
 			crashed.emit(strength)
+			_wall = n
+			_bounce = clampf(impact * BOUNCE, BOUNCE_MIN, BOUNCE_MAX)
+			_since_hit = 0.0
+			var along := before + n * impact
+			velocity = along * lerpf(1.0, HEAD_ON_KEEPS, impact / maxf(before.length(), 0.1)) + n * _bounce
 			return
 		if (impact > 1.5 or scrape > 6.0) and now - _last_spark_msec >= 70:
 			_last_spark_msec = now
@@ -384,12 +415,17 @@ func _update_sway(delta: float) -> void:
 				Models.pose(p, 1.0, 0.0, 0.3, "Idle_Neutral", PASSENGER_RECLINE, sway)
 	if driver:
 		# He holds the wheel and braces; his head is right at the mirror, so a little goes a long way.
+		_driver_acting.stare = punch_lean
+		head_turned = mirror_turn * _driver_acting.looking()
 		var acting := Jolt.compose(_driver_acting.extra(delta, passenger() != null), jolt.turns(0.7))
-		Models.pose(driver, 1.0, 0.0, 0.3, "Idle_Neutral", DRIVER_RECLINE, lean * 0.15, breath, acting)
+		acting = Jolt.compose(acting, DriverBreath.turns(calming * (1.0 - punch_lean), breath))
+		Models.pose(driver, 1.0, 0.0, 0.3, "Idle_Neutral", DRIVER_RECLINE, lean * 0.15, breath,
+			Jolt.compose(Jolt.compose(acting.duplicate(), DriverPunch.turns(punch_lean)), head_turn(head_turned)))
 		if driver_out:
 			driver_out.visible = not (home != null and bool(home.get("inside")))
 			if driver_out.visible:
-				Models.pose(driver_out, 1.0, 0.0, 0.3, "Idle_Neutral", DRIVER_RECLINE, lean * 0.15, breath, acting)
+				Models.pose(driver_out, 1.0, 0.0, 0.3, "Idle_Neutral", DRIVER_RECLINE, lean * 0.15, breath,
+					Jolt.compose(acting.duplicate(), head_turn(head_turned)))
 
 
 ## The Skyfare taxi (tools/logo_taxi3d.gd "game", the logo's car) instead of the Quaternius one. Its cab is
@@ -570,6 +606,7 @@ func set_passenger(on: bool, shirt := Color.WHITE, skin := Color(0.85, 0.65, 0.5
 				(mi as MeshInstance3D).layers = 1 | CarFx.LAYER_PASSENGER   # blood decals hit only them
 			_body.add_child(p)
 			p.add_child(PaxActing.new(p, passenger_type, 1.0, self))
+			p.add_child(Talker.new(p, "pax"))
 			Models.pose(p, 1.0, 0.0, 0.3, "Idle_Neutral", PASSENGER_RECLINE)
 			_passenger_parts = [p]
 			var kind := str(PaxActing.BENCH.get(passenger_type, ""))
@@ -584,6 +621,7 @@ func set_passenger(on: bool, shirt := Color.WHITE, skin := Color(0.85, 0.65, 0.5
 					(mi as MeshInstance3D).layers = 1 | CarFx.LAYER_PASSENGER
 				_body.add_child(q)
 				q.add_child(PaxActing.new(q, passenger_type, -1.0, self, "pax2"))
+				q.add_child(Talker.new(q, "pax2"))
 				Models.pose(q, 1.0, 0.0, 0.3, "Idle_Neutral", PASSENGER_RECLINE)
 				_passenger_parts.append(q)
 		return
@@ -609,7 +647,7 @@ static func pack_spot() -> Vector3:
 	for p: Vector2 in TaxiInterior.SEAT_SIDE:
 		if p.x > 0.95 and p.x < 1.1 and p.y > PACK_Y and p.y < PACK_Y + 0.4:
 			z = minf(z, p.x - (p.y - PACK_Y) * tan(PACK_TILT))
-	return Vector3(PACK_X, PACK_Y, z - 0.01)
+	return Vector3(PACK_X, PACK_Y - TaxiInterior.BENCH_DROP, z - 0.01 + TaxiInterior.BENCH_BACK)   # (the bench moved, the pack stayed up in the air. owner 2026-12-24)
 
 
 func bench_prop(kind: String) -> Node3D:
@@ -648,6 +686,16 @@ func repair() -> void:
 
 ## The cabbie at the wheel, on a render layer only the rear-view mirror sees (so the head can sit
 ## where the mirror needs it without poking through the body). rear_view.gd places it every frame.
+## The head turned `a` rad to their right, on a still body.
+static func head_turn(a: float) -> Dictionary:
+	return {"Neck": Basis(Vector3.UP, -a * 0.45), "Head": Basis(Vector3.UP, -a * 0.55)}
+
+
+## Where the mirror driver's head is (their space), sitting still and looking at the road.
+func driver_head() -> Transform3D:
+	return driver.get_meta("head_seated")
+
+
 func _build_driver() -> void:
 	if not USE_MODELS:
 		return
@@ -657,6 +705,7 @@ func _build_driver() -> void:
 		(mi as MeshInstance3D).layers = CarFx.LAYER_DRIVER
 		(mi as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_body.add_child(driver)
+	driver.add_child(Talker.new(driver, "driver"))
 	# Seated at the wheel. rear_view.gd frames his eye using where the head is when standing (the
 	# measured cut) and when seated, still; the lean then moves the head within the frame.
 	Models.pose(driver, 0.0)
@@ -672,6 +721,7 @@ func _build_driver() -> void:
 		for mi in driver_out.find_children("*", "MeshInstance3D", true, false):
 			(mi as MeshInstance3D).layers = CarFx.LAYER_DRIVER_OUT
 		_body.add_child(driver_out)
+		driver_out.add_child(Talker.new(driver_out, "driver"))
 		Models.pose(driver_out, 1.0, 0.0, 0.3, "Idle_Neutral", DRIVER_RECLINE)
 
 

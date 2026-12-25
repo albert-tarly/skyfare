@@ -1,0 +1,3 @@
+# Owner (2026-12-24), police / tips round 1. The Exec (male): a neither, but with a note to fade and denoise it: both that and new takes.
+# langs | ids | tags | langtag | swaps | swaps for take b | after
+ru | pax_elder_police_1_f,pax_worker_police_1_f,self_tip_good_5_they_m,pax_exec_police_1_m | | | | | [exhales]

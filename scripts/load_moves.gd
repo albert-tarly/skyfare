@@ -12,11 +12,15 @@ const LAND := 0.32           # m, how much longer the landing at the top of the 
 							 # (owner 2026-12-17: not down a tread and up again). The moves' origin is its inner end.
 const BACK_A := -0.3         # ... its outer end, where they come up, take their time with the bag, and go down from
 const BACK_B := 0.13
-const APPROACH := 1.15        # s: off the stairs and up to the car door first, on their feet (owner 2026-12-22: they stood where the stairs
+const APPROACH := 1.6        # s: off the stairs and up to the car door first, on their feet (owner 2026-12-22: they stood where the stairs
 							 # end and tipped the whole body over to the handle). The rest of the score runs from there.
 var come_from := Vector2(-LAND, 0.0)   # where the stairs let them off, from the moves' origin (a, b; Cutscenes) ...
 var come_th := 0.0           # ... and the way they face there, degrees
+var door_th := 30.0          # ... facing this way
 var door_at := Vector2(0.18, -0.05)   # ... where they open it from: the handle within their own arm's reach (Cutscenes, _reach_spot), upright
+
+const OUT_TH := 150.0        # getting out: the heading they shut the door from, nearly down the stairs already
+var seat_at := Vector2(0.25, 0.57)   # ... where they sit down from, in the opening (Cutscenes)
 
 var pack: Node3D
 var n := 1.0
@@ -24,7 +28,7 @@ var fly_time := 0.5          # s from the hands to the seat
 var settle := 0.35           # s rocking back
 var board_time := 4.7        # s from the hand on the car door's handle to sitting down
 var throw_at := 3.2          # ... the bag leaves the hands
-var close_time := 2.25       # getting out: the door shut, over to the stairs' top and turned down them
+var close_time := 3.1        # getting out: the door shut, over to the stairs' top and turned down them
 var leave := Vector2(-LAND, 0.0)   # ... where that top is from the spot at the car door (a, b along the stairs: Cutscenes)
 var _gone := false           # ... out of the hands
 var top := Vector3.ZERO      # the loop or handle it is dragged by (the bag's space)
@@ -64,22 +68,42 @@ func approach(o: float) -> float:
 	grab("N", o - 1.0, "rail", 1.0, 0.1)
 	grab("N", o + 0.1, "rail", 0.0, 0.35)
 	var d := o + APPROACH
-	var way := func(k: float, side: float) -> Dictionary:
-		return {"a": lerpf(come_from.x, door_at.x, k), "b": lerpf(come_from.y, door_at.y, k) + side, "dy": 0.0, "th": lerpf(come_th, 30.0, k)}
-	step(o + 0.38, "N", 0.32, way.call(0.4, 0.08))
-	step(o + 0.74, "F", 0.32, way.call(0.8, -0.08))
-	step(o + 1.06, "N", 0.28, way.call(1.0, 0.08))
-	step(o + 1.32, "F", 0.24, way.call(1.0, -0.08))
-	key(d, {"a": door_at.x, "b": door_at.y, "th": 30.0, "f": 0.0})
+	# (round to the way they go first, then there walking forwards, not sideways: owner 2026-12-24)
+	var go := rad_to_deg((door_at - come_from).angle())
+	key(o + 0.45, {"a": lerpf(come_from.x, door_at.x, 0.08), "b": lerpf(come_from.y, door_at.y, 0.08), "th": go})
+	key(d - 0.3, {"a": lerpf(come_from.x, door_at.x, 0.88), "b": lerpf(come_from.y, door_at.y, 0.88), "th": go})
+	key(d, {"a": door_at.x, "b": door_at.y, "th": door_th, "f": 0.0})
 	grab("N", d - 0.1, "handle", 1.0, 0.4)
-	key(d + 0.42, {"a": door_at.x, "b": door_at.y, "th": 30.0})   # (off in good time: they shot back from the door)
-	key(d + 0.6, {"door": 0.0, "f": 0.0, "hx": 0.0})
-	# (back in short steps: half a metre in one stride made them dip)
-	step(d + 0.52, "F", 0.24, {"a": lerpf(door_at.x, BACK_A, 0.45), "b": door_at.y - 0.08, "dy": 0.0, "th": 25.0})
-	key(d + 0.88, {"door": 0.16})   # (slowly at first: they step back from it)
+	key(d + 0.55, {"a": door_at.x, "b": door_at.y, "th": door_th})
+	key(d + 0.4, {"door": 0.0, "f": 0.0, "hx": 0.0})
+	grab("N", d + 1.0, "handle", 0.0, 0.3)
+	meet("N", "handle", _tracks.door[-1])   # (pulled open by it, as far as the arm goes)
+	key(d + 0.75, {"door": 0.2})
 	key(d + 1.35, {"door": WIDE_OPEN})
-	key(d + 0.8, {"a": lerpf(door_at.x, BACK_A, 0.55)})   # (away from it as it comes)
 	return d
+
+
+## Getting out, `c` = standing by the open door: the F hand shuts it, as far as that arm really reaches it (both kinds of bag).
+func shut_door(c: float) -> void:
+	key(c + 0.2, {"door": WIDE_OPEN})
+	grab("F", c + 0.66, "edge", 1.0, 0.36)
+	key(c + 1.04, {"door": 0.9})
+	var met: Array = _tracks.door[-1]
+	key(c + 1.75, {"door": 0.0})
+	grab("F", c + 1.7, "edge", 0.0, 0.35)
+	meet("F", "edge", met)
+	key(c + 1.2, {"on": 0.0})   # (from here places are along the stairs)
+	key(c + 1.7, {"on": 1.0})
+
+
+## Heading `th` (0 = facing the taxi), for keys once "on" is 1: those count from the stairs' own way.
+func _on_stairs(th: float) -> float:
+	return th - rad_to_deg(stairs * _hand_of())
+
+
+## The heading from (`a`, 0) by the car door over to the stairs' top, "on" = 1.
+func _to_top(a: float) -> float:
+	return fposmod(rad_to_deg((leave - Vector2(a, 0.0)).angle()), 360.0)
 
 
 func fetch(_c: float, _ride: float, _off: float, _facing: float) -> void:

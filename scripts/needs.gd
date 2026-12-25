@@ -37,15 +37,30 @@ var _refuel_units := 0.0
 var _refuel_cost := 0.0
 var _pump: AudioStreamPlayer          # fuel pump sound while refuelling
 const BREATH_HALF := 1.0             # holding V: in for this long, out for this long
+const DriverBreath := preload("res://scripts/driver_breath.gd")
 const BREATH_DB := -10.0             # owner: half as loud as the first try (-4)
 const RAGE_CHATTER := 70.0           # rage from which the driver rages out loud ...
 const CHATTER_GAP := Vector2(8.0, 15.0)   # ... every this many seconds after a line
 const STOMACH_FROM := 70.0           # hunger from which the stomach growls ...
 const STOMACH_GAP := Vector2(30.0, 50.0)   # ... every so many seconds
 const STOMACH_DB := 6.0              # a quiet recording (peaks at -12 dB)
+const GROWL := 2.7                   # s the growl lasts: the hungry line comes after it (SelfTalk)
+signal punching                      # the fist is on its way (rear_view.gd swings the arm; it lands PUNCH_SWING s later)
+const PUNCH_LINES := [1, 7, 10]      # DRIVER_RAGE_n after which the fist lands on the panel (sparks, Economy.PUNCH_DAMAGE; owner 2026-12-24:
+									# after "Move it" and "Hailr, I swear" too)
+const PUNCH_SWING := 0.5              # s the fist is on its way (= driver_punch.gd HIT)
+const PUNCH_AFTER := 0.35            # s after the line
+const PUNCH_EVERY := 30.0            # furious (RAGE_CHATTER+): a punch at least this often (owner 2026-12-25), 25-30 s apart
+const PUNCH_LEAD := 8.0              # s from the start of the longest punch line to the fist landing
+const DASH := Vector3(-0.3, 0.7, -0.75)   # over the windscreen, above the panel the fist hits (car space): the sparks seen from behind
 const RAGE_LINES := 10               # DRIVER_RAGE_1..10
 var _chatter_t := 2.0
 var _chatter_last := 0
+var _punch_last := 0
+var _punch_t := -1.0                # seconds until the fist lands (-1 = no punch coming)
+var _since_punch := 10.0             # furious seconds since the last punch (stands still while calm, at home, breathing)
+var _growled := -1e9                 # ms: the last growl
+var _calm := 0.0                     # 0..1: settled back to breathe it off
 var _breath_t := -1.0               # seconds into the current calming breath (-1 = none)
 var _blink := 0.0                   # seconds of black screen left (micro-sleep / blackout / sleeping)
 var _warn_timer := 0.0
@@ -212,9 +227,7 @@ func _apply_effects(delta: float) -> void:
 		state.say(tr("MSG_BLACKOUT"), "danger")
 	if rage >= 100.0:
 		rage = 70.0
-		car.set("damage", minf(100.0, float(car.get("damage")) + 5.0))
-		state.say(tr("MSG_PUNCH"), "warn")
-		Sfx.play("own/driver_panel_hit", -3.0)
+		_punch_t = PUNCH_SWING + 0.01
 	if at_home:
 		_blink = 0.0   # no micro-sleeps on the way through the room
 	_blink = maxf(0.0, _blink - delta)
@@ -224,6 +237,15 @@ func _apply_effects(delta: float) -> void:
 		car.set("thrust_scale", 0.3 if breathing else 1.0)
 	_breathe(delta, breathing and not at_home)
 	_rage_chatter(delta)
+	if _punch_t >= 0.0:   # ("Don't punch the dashboard...": breathing it off in time stops the fist)
+		var was := _punch_t
+		_punch_t -= delta
+		if at_home or car.get("scripted") or (_breath_t >= 0.0 and was > PUNCH_SWING):   # (once it flies, it lands)
+			_punch_t = -1.0
+		elif was > PUNCH_SWING and _punch_t <= PUNCH_SWING:
+			punching.emit()
+		elif _punch_t < 0.0:
+			_punch()
 	_stomach(delta)
 	# Screen: darker edges when tired, black during blinks, red tint when furious.
 	var dark := clampf((fatigue - 60.0) / 40.0, 0.0, 1.0) * 0.35
@@ -235,8 +257,21 @@ func _apply_effects(delta: float) -> void:
 
 ## Holding "breathe": quick deep breaths, one after another: in (el/breath_in) and out
 ## (el/breath_out), BREATH_HALF seconds each, the driver's chest and head rising and sinking with them
-## in the mirror (car.breath), the same curve both ways. Letting go finishes the breath under way.
+## in the mirror (car.breath; driver_breath.gd), the same curve both ways. Letting go finishes the breath under way.
+## It cuts whatever is being said in the cab, by anybody, and nobody starts until it's over (owner 2026-12-25).
 func _breathe(delta: float, holding: bool) -> void:
+	_draw_breath(delta, holding)
+	_calm = move_toward(_calm, 1.0 if _breath_t >= 0.0 else 0.0,
+		delta / (DriverBreath.SETTLE_IN if _breath_t >= 0.0 else DriverBreath.SETTLE_OUT))
+	car.set("calming", smoothstep(0.0, 1.0, _calm))
+	var driver: Node3D = car.get("driver")
+	if driver:
+		driver.set_meta("breath", DriverBreath.mouth(_breath_t, BREATH_HALF))
+	if _breath_t >= 0.0 and talk:
+		talk.call("hush")
+
+
+func _draw_breath(delta: float, holding: bool) -> void:
 	if _breath_t < 0.0:
 		if not holding:
 			return
@@ -252,29 +287,73 @@ func _breathe(delta: float, holding: bool) -> void:
 	if _breath_t >= 2.0 * BREATH_HALF:
 		_breath_t = -1.0
 		car.set("breath", 0.0)
-		_breathe(0.0, holding)   # still held: the next breath
+		_draw_breath(0.0, holding)   # still held: the next breath
 
 
 ## Furious (RAGE_CHATTER+): the driver rages to themself now and then (DRIVER_RAGE_1..10, voiced with
 ## screams; a male or female take by the driver's look), never the same line twice running. Quiet
-## at home and while breathing it off.
+## at home and while breathing it off. One plain line, then one that ends in a punch, so that the fist lands
+## at least every PUNCH_EVERY s; without a word if somebody else is talking when the time is up.
 func _rage_chatter(delta: float) -> void:
-	if rage < RAGE_CHATTER or at_home or _breath_t >= 0.0 or car.get("scripted") or (talk and talk.call("busy")):
+	if rage < RAGE_CHATTER:
+		_since_punch = minf(_since_punch, 10.0)
+	if rage < RAGE_CHATTER or at_home or _breath_t >= 0.0 or car.get("scripted"):
 		_chatter_t = maxf(_chatter_t, 2.0)   # a moment before the first outburst
 		return
-	_chatter_t -= delta
-	if _chatter_t > 0.0:
+	_since_punch += delta
+	if _punch_t < 0.0 and _since_punch >= PUNCH_EVERY - PUNCH_SWING:
+		_punch_t = PUNCH_SWING + 0.01
+	if talk and talk.call("busy"):
+		_chatter_t = maxf(_chatter_t, 2.0)
 		return
-	var n := randi_range(1, RAGE_LINES - 1)
-	if _chatter_last == 0:
-		n = randi_range(1, RAGE_LINES)
-	elif n >= _chatter_last:
-		n += 1   # skips the last one
+	_chatter_t -= delta
+	if _chatter_t > 0.0 or _punch_t >= 0.0:
+		return
+	var left := PUNCH_EVERY - PUNCH_LEAD - _since_punch   # s until the punch line has to start
+	var plain: Array = range(1, RAGE_LINES + 1).filter(func(i: int) -> bool: return i != _chatter_last and i not in PUNCH_LINES)
+	var n: int = plain.pick_random()
+	var length := _rage_length(n)
+	var punches := left < length + 4.0   # (no room for a plain line and a breather first)
+	if punches:
+		n = PUNCH_LINES.filter(func(i: int) -> bool: return i != _punch_last).pick_random()
+		length = _rage_length(n)
+		if _since_punch + length + PUNCH_AFTER + PUNCH_SWING > PUNCH_EVERY:
+			return   # too late for words: the fist comes by itself
+		_punch_last = n
+		_punch_t = length + PUNCH_AFTER + PUNCH_SWING
+		_chatter_t = length + randf_range(CHATTER_GAP.x, CHATTER_GAP.x + 2.0)
+	else:
+		_chatter_t = minf(length + randf_range(CHATTER_GAP.x, CHATTER_GAP.y), left)
 	_chatter_last = n
-	var line := "driver_rage_%d_%s" % [n, "f" if _female() else "m"]
-	var take := Sfx.voice_stream(line)
-	Sfx.voice(line, -2.0)
-	_chatter_t = randf_range(CHATTER_GAP.x, CHATTER_GAP.y) + (take.get_length() if take else 0.0)
+	Sfx.voice(_rage_line(n), -2.0)
+
+
+func _rage_line(n: int) -> String:
+	return "driver_rage_%d_%s" % [n, "f" if _female() else "m"]
+
+
+func _rage_length(n: int) -> float:
+	var take := Sfx.voice_stream(_rage_line(n))
+	return take.get_length() if take else 1.5
+
+
+## The fist on the panel: the bang and sparks off the instruments.
+func _punch() -> void:
+	_punch_t = -1.0
+	_since_punch = 0.0
+	Sfx.play("own/driver_panel_hit", -3.0)
+	if state.rule("damage"):
+		var dmg := float(car.get("damage"))
+		car.set("damage", maxf(dmg, minf(99.0, dmg + Economy.PUNCH_DAMAGE)))   # (a fist alone never totals the car)
+		state.say(tr("MSG_PUNCH") % int(Economy.PUNCH_DAMAGE), "warn")
+	var fx: Node = car.get("fx")
+	var body: Node3D = car.call("body")
+	if fx and body:   # (seen from behind too: up through the front, over the roof)
+		fx.call("sparks", body.global_transform * DASH, (body.global_basis * Vector3(0.0, 1.0, 0.25)).normalized(), 70)
+	var cam := get_viewport().get_camera_3d()
+	if cam and cam.has_method("_on_crashed"):
+		cam.call("_on_crashed", 0.25)
+	(car.get("jolt") as Jolt).hit(0.0)
 
 
 ## Hungry (the HUNGRY line's threshold): the stomach growls at once, then every STOMACH_GAP seconds.
@@ -287,8 +366,28 @@ func _stomach(delta: float) -> void:
 		return
 	_stomach_t -= delta
 	if _stomach_t <= 0.0:
-		_stomach_t = randf_range(STOMACH_GAP.x, STOMACH_GAP.y)
-		Sfx.play("own/driver_stomach", STOMACH_DB)
+		growl()
+
+
+## The stomach growls (at once, unless it just has). Seconds until it's quiet again.
+func growl() -> float:
+	var since := (Time.get_ticks_msec() - _growled) / 1000.0
+	if since < GROWL:
+		return GROWL - since
+	_growled = Time.get_ticks_msec()
+	_stomach_t = randf_range(STOMACH_GAP.x, STOMACH_GAP.y)
+	Sfx.play("own/driver_stomach", STOMACH_DB)
+	return GROWL
+
+
+## The driver yawns, in his or her own voice. Seconds until the line may follow.
+func yawn() -> float:
+	var line := "driver_yawn_" + ("f" if _female() else "m")
+	var take := Sfx.voice_stream(line)
+	if not take:
+		return 0.0
+	Sfx.voice(line, -2.0)
+	return take.get_length() + 0.15
 
 
 ## The driver's look is a woman's (Models.PEOPLE file names start with F_).

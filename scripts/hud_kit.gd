@@ -13,6 +13,11 @@ const WARN := Color(1.0, 0.6, 0.18)
 const DANGER := Color(1.0, 0.3, 0.25)
 const JOB := Color(1.0, 0.82, 0.2)
 const NOTICE := Color(1.0, 0.92, 0.55)   # centre notices (what just happened: slept, refuelled, paid...)
+## The driver's rating: orange as a warning once it shows below Economy.RATING_LOW.
+static func rating_color(rating: float, fine := INFO) -> Color:
+	return WARN if snappedf(rating, 0.01) < Economy.RATING_LOW else fine
+
+
 const POLICE_BLUE := Color(0.3, 0.48, 1.0)
 const BG := Color(0.03, 0.04, 0.07, 0.72)
 const EMPTY_SEG := Color(1.0, 1.0, 1.0, 0.14)

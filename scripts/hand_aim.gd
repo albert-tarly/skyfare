@@ -6,6 +6,7 @@ extends SkeletonModifier3D
 
 var aims := {}   # bone index -> [Basis (skeleton space, unscaled), weight 0..1]
 var curls := {}  # finger bone index -> radians of extra curl (+ closes the hand), or [its pose rotation, weight]
+var pulls := {}  # bone index -> its place in its parent's space moves by this (a fist's palm is shorter than an open hand's)
 var debug := "--acting-debug" in OS.get_cmdline_user_args()
 var targets := {}   # bone index -> the arm's IK target (debug: how far the wrist misses it)
 
@@ -13,6 +14,8 @@ func _process_modification() -> void:
 	var sk := get_skeleton()
 	if not sk:
 		return
+	for b: int in pulls:
+		sk.set_bone_pose_position(b, sk.get_bone_rest(b).origin + (pulls[b] as Vector3))
 	for b: int in curls:
 		var q := sk.get_bone_pose_rotation(b)
 		if curls[b] is Array:   # (whatever the animation does with the fingers)

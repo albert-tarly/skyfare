@@ -38,6 +38,9 @@ func _ready() -> void:
 		ResourceLoader.load_threaded_request(path)   # (the engine's own loader)
 	for m in Models.PEOPLE.size():
 		_jobs.append(_body.bind(m, 0, ""))
+		for skin: int in [3, 4, 5]:   # (lips and nose by skin: Mouth.FEATURES; the rest share one)
+			_jobs.append(_face.bind(m, skin))
+	_jobs.append(LipTrack.at.bind("", 0.0))   # (reads the mouths' file)
 	_jobs.append(_camera)
 	for type: String in Passengers.TYPES:
 		var row: Dictionary = Passengers.TYPES[type]
@@ -47,7 +50,8 @@ func _ready() -> void:
 		for m: int in (row.m as Array) + (row.f as Array):
 			if type == "ELDER":   # every haircut (picked by the outfit's seed)
 				for i in 16:
-					_jobs.append(_elder.bind(m, i % 2 == 1, i / 2))
+					for skin: int in ([5] if i % 2 == 1 else [0, 3, 4]):
+						_jobs.append(_elder.bind(m, skin, i / 2))
 			_jobs.append(_body.bind(m, style, type))
 	_total = _files.size() + _jobs.size()
 
@@ -74,6 +78,14 @@ func _process(_delta: float) -> void:
 		queue_free()
 
 
+## Closed while still loading: a file asked for on the loader's thread and never picked up leaks.
+func _exit_tree() -> void:
+	for path in _files:
+		ResourceLoader.load_threaded_get(path)
+	_files.clear()
+	_jobs.clear()
+
+
 func _body(m: int, style: int, type: String) -> void:
 	var p := Models.person(Models.make_look(m, 0, 0, 0, style), "")
 	Soles.measure(p)
@@ -84,11 +96,20 @@ func _body(m: int, style: int, type: String) -> void:
 	p.free()
 
 
-func _elder(m: int, curly: bool, outfit: int) -> void:
+func _face(m: int, skin: int) -> void:
+	Models.person(Models.make_look(m, skin, 0, 0, 0), "").free()
+
+
+func _elder(m: int, skin: int, outfit: int) -> void:
 	var model := Models._scene(Models.PEOPLE[m]).instantiate() as Node3D
 	Models._long_arms(model)
-	ElderBody.wear(model, m >= 6, curly, outfit)
-	model.free()
+	ElderBody.wear(model, m >= 6, skin in ElderBody.CURLY_SKINS, outfit)
+	var holder := Node3D.new()
+	holder.set_meta("model", m)
+	holder.set_meta("skin", skin)
+	holder.add_child(model)
+	Mouth.wear(holder)
+	holder.free()
 
 
 func _camera() -> void:

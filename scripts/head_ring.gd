@@ -22,8 +22,6 @@ static var _fits := {}        # body model -> [centre, radius] (rest model space
 
 var mode := ""
 var held := false
-var on := true                # off while ducking through the car door (it would cut through the frame), eased
-var level := 1.0              # 0 dark .. 1 lit
 var _arcs: MeshInstance3D
 var _mat := StandardMaterial3D.new()
 var _t := 0.0
@@ -136,7 +134,6 @@ func _build(r: float, on_layers: int) -> void:
 
 func _process(delta: float) -> void:
 	_t += delta
-	level = move_toward(level, 1.0 if on else 0.0, delta / (0.5 if on else 0.15))
 	if held:   # the nearest arc comes round under the fingertip and waits there
 		var step := TAU / ARCS
 		var to := deg_to_rad(TOUCH) + roundf((_turn - deg_to_rad(TOUCH)) / step) * step
@@ -168,9 +165,6 @@ func _light() -> void:
 			e = 4.5 if fmod(_t, 0.3) < 0.2 else 1.0
 		"send":
 			e = 4.0 if int(SEND[int(_t / 0.11) % SEND.size()]) == 1 else 0.4
-	_arcs.visible = level > 0.02
-	_arcs.transparency = 1.0 - level
-	e *= level
 	_mat.albedo_color = c * 0.5
 	_mat.emission = c
 	_mat.emission_energy_multiplier = e

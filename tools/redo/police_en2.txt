@@ -1,0 +1,4 @@
+# Round 2's own takes still stopped while loud (measured): a longer ending. The Old-Timer keeps "police?!" (owner).
+# langs | ids | tags | langtag | swaps | swaps for take b | after
+en | pax_elder_police_1_m | | | police?>police?! | | ... [exhales slowly]
+en | pax_vip_police_1_m,pax_shady_police_2_m,self_tip_good_3_f | | | | | ... [exhales slowly]

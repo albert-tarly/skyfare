@@ -1,0 +1,5 @@
+# Owner (2026-12-24), police / tips round 1: "cuts off too early" = a breath after it takes the cut; "police?!" as written.
+# langs | ids | tags | langtag | swaps | swaps for take b | after
+en | pax_couple_police_1_p2,pax_couple_police_1_p2_mm | | | police?>police?! | | [exhales]
+en | pax_elder_police_1_m | | | police?>police?! | | [exhales]
+en | pax_exec_police_1_f,pax_exec_talk2_4_d_m,pax_shady_police_2_m,pax_vip_police_1_m,pax_worker_police_1_f,self_tip_good_3_f,self_tip_good_5_she_m | | | | | [exhales]

@@ -22,7 +22,7 @@ var _arm_from := -1.0        # ... on the N arm ("ride"): where on it the strap 
 func _init(p: Node3D, hand: String, the_pack: Tourist.Pack) -> void:
 	super(p, hand, the_pack)
 	_by = n
-	board_time = APPROACH + 4.7
+	board_time = APPROACH + 5.85
 	throw_at = APPROACH + 3.2
 	_fit = Tourist._fit(p)
 	top = Vector3(0.0, Tourist.PACK_UP - 0.02, 0.03)
@@ -192,58 +192,53 @@ func wear() -> void:
 
 ## `o` = the hand goes to the handle; `out_th` = the heading they sit down from.
 func stow(o: float, out_th: float) -> void:
-	_by = -n
+	_by = n
 	key(o - 1.0, {"door": 0.0, "pk": 0.0, "wN": 1.0, "wF": 1.0, "kN": 0.0, "kF": 0.0, "aN": 0.1, "aF": 0.2,
 		"px": 0.0, "py": 0.0, "pz": 0.0, "pt": 0.0, "pr": 0.0})
 	grab("F", o - 1.0, "camera", 1.0, 0.1)
 	# The door swung wide, let go as it passes; a step back out of its way.
 	o = approach(o)
-	step(o + 0.98, "F", 0.22, {"a": BACK_A, "b": -0.1, "dy": 0.0, "th": -8.0})
-	step(o + 0.75, "N", 0.24, {"a": BACK_A, "b": 0.08, "dy": 0.0, "th": 0.0})
-	key(o + 1.05, {"a": -0.29, "b": -0.02, "f": 0.0, "th": -10.0, "hy": 0.1})
-	grab("N", o + 0.5, "strapN", 1.0, 0.42)
+	# They walk on with the door as it opens, along the taxi, the outer side free for the pack (owner 2026-12-24: they went backwards
+	# and turned the other way first, round in a circle).
+	key(o + 0.7, {"th": 10.0})
+	key(o + 1.25, {"a": -0.22, "b": 0.06, "f": 0.0, "th": 22.0})   # (one step straight back from it)
+	key(o + 1.7, {"a": -0.22, "b": 0.06, "th": 75.0, "hy": 0.1})
 	grab("F", o + 0.6, "strapF", 1.0, 0.4)
-	# The N arm out of its strap, that shoulder dropped.
-	key(o + 1.1, {"s": 0.0, "wN": 1.0, "kN": 0.0, "aN": 0.1, "hx": 0.0})
-	grab("N", o + 1.12, "backN", 1.0, 0.4)
-	key(o + 1.45, {"s": -0.14, "wN": 0.0, "kN": 1.0, "aN": 0.8, "hx": -0.3, "hy": 0.15, "pk": 0.0})
-	key(o + 1.6, {"kN": 1.0, "aN": 2.0})
-	key(o + 1.68, {"kN": 0.0})
+	# The F arm out of its strap, that shoulder dropped.
+	key(o + 1.1, {"s": 0.0, "wF": 1.0, "kF": 0.0, "aF": 0.1, "hx": 0.0})
+	grab("F", o + 1.12, "backF", 1.0, 0.4)
+	key(o + 1.45, {"s": 0.14, "wF": 0.0, "kF": 1.0, "aF": 0.8, "hx": 0.3, "hy": 0.15, "pk": 0.0})
+	key(o + 1.6, {"kF": 1.0, "aF": 2.0})
+	key(o + 1.68, {"kF": 0.0})
 	key(o + 1.62, {"pk": 0.0})
 	# Round the outer side on the other arm, caught in front with both hands.
-	grab("F", o + 1.45, "throughF", 1.0, 0.38)
-	key(o + 1.5, {"wF": 1.0, "kF": 0.0, "aF": 0.3, "th": -24.0})
-	key(o + 1.85, {"wF": 0.0, "kF": 1.0, "aF": 1.0, "s": -0.08})
-	key(o + 2.2, {"kF": 1.0, "aF": 1.9, "th": -32.0, "s": 0.0, "hx": 0.0})
-	key(o + 2.4, {"kF": 0.0})
-	key(o + 2.28, {"pk": 1.0, "f": 0.08, "hy": 0.3, "px": 0.0, "py": 0.0, "pz": 0.0, "pt": 0.0, "pr": 0.0, "a": -0.3, "b": -0.03})
-	grab("N", o + 1.9, "sideN", 1.0, 0.38)
-	grab("F", o + 2.2, "sideF", 1.0, 0.24)
-	step(o + 1.95, "F", 0.26, {"a": BACK_A - 0.02, "b": -0.14, "dy": 0.0, "th": -35.0})
-	step(o + 2.25, "N", 0.26, {"a": BACK_A, "b": 0.08, "dy": 0.0, "th": -10.0})
-	# A swing back, then in with it through the doorway: a foot up on the landing, bent from the hips, both arms after it.
-	key(o + 2.62, {"th": -38.0, "a": -0.33, "b": -0.04, "f": 0.12, "sag": 0.05, "px": -n * 0.05, "py": -0.04, "pz": 0.02, "pr": -n * 0.15, "hy": 0.2, "hx": 0.35})
-	key(o + 2.92, {"th": 14.0, "a": -0.4, "b": 0.08, "f": 0.16, "px": 0.0, "py": 0.05, "pz": 0.0, "pr": 0.0})
-	step(o + 3.02, "N", 0.34, {"a": -0.04, "b": 0.16, "dy": 0.0, "th": 35.0})
-	step(o + 2.72, "F", 0.24, {"a": BACK_A - 0.02, "b": 0.0, "dy": 0.0, "th": 0.0})
+	grab("N", o + 1.45, "throughN", 1.0, 0.38)
+	key(o + 1.5, {"wN": 1.0, "kN": 0.0, "aN": 0.3})
+	key(o + 1.85, {"wN": 0.0, "kN": 1.0, "aN": 1.0, "s": 0.08})
+	key(o + 2.2, {"kN": 1.0, "aN": 1.9, "s": 0.0, "hx": 0.0})
+	key(o + 2.4, {"kN": 0.0})
+	key(o + 2.28, {"pk": 1.0, "f": 0.08, "hy": 0.3, "px": 0.0, "py": 0.0, "pz": 0.0, "pt": 0.0, "pr": 0.0, "a": -0.24, "b": 0.08, "th": 75.0})
+	grab("F", o + 1.9, "sideF", 1.0, 0.38)
+	grab("N", o + 2.2, "sideN", 1.0, 0.24)
+	# A swing back, then in with it through the doorway: bent from the hips, both arms after it.
+	key(o + 2.62, {"th": 72.0, "a": -0.28, "b": 0.12, "f": 0.12, "sag": 0.05, "px": n * 0.05, "py": -0.04, "pz": 0.02, "pr": n * 0.15, "hy": 0.2, "hx": -0.35})
+	key(o + 2.92, {"th": 40.0, "a": -0.32, "b": 0.16, "f": 0.16, "px": 0.0, "py": 0.05, "pz": 0.0, "pr": 0.0})
 	key(o + throw_at - APPROACH, {"th": 22.0, "a": -0.28, "b": 0.18, "f": 0.58, "sag": 0.06, "px": n * 0.07, "py": -0.02, "pz": -0.4, "pt": 0.0, "pr": 0.0, "hy": 0.05, "hx": 0.0})
 	grab("F", o + throw_at - APPROACH + 0.04, "sideF", 0.0, 0.45)
 	grab("N", o + throw_at - APPROACH + 0.02, "sideN", 0.0, 0.45)
 	key(o + 3.42, {"f": 0.54, "a": -0.28, "b": 0.16, "sag": 0.05, "hy": -0.1, "th": 26.0})
-	# Up, and round with the back to the seat.
-	key(o + 3.9, {"f": 0.05, "a": -0.24, "b": 0.1, "sag": 0.02, "th": 54.0, "hy": 0.0})
-	step(o + 4.02, "F", 0.32, {"a": -0.12, "b": -0.04, "dy": 0.0, "th": 70.0})
-	key(o + 4.25, {"a": -0.12, "b": 0.04})
-	step(o + 4.28, "N", 0.28, {"a": -0.04, "b": 0.02, "dy": 0.0, "th": 112.0})
-	step(o + 4.5, "F", 0.26, {"a": 0.0, "b": 0.0, "dy": 0.0, "th": out_th})
-	step(o + board_time - APPROACH - 0.02, "N", 0.2, {"a": 0.0, "b": 0.0, "dy": 0.0, "th": out_th})
-	key(o + board_time - APPROACH, {"a": 0.0, "b": 0.0, "th": out_th, "f": 0.0, "sag": 0.0, "hx": 0.0, "hy": 0.0, "door": WIDE_OPEN})
+	# Up, and on to the opening, round with the back to the seat.
+	key(o + 3.8, {"f": 0.05, "a": -0.2, "b": 0.22, "sag": 0.02, "th": 45.0, "hy": 0.0})
+	key(o + 4.55, {"a": seat_at.x, "b": seat_at.y, "th": 60.0})
+	key(o + board_time - APPROACH, {"a": seat_at.x, "b": seat_at.y, "th": out_th, "f": 0.0, "sag": 0.0, "hx": 0.0, "hy": 0.0, "door": WIDE_OPEN})
+	on_feet(o - APPROACH, o + board_time - APPROACH)
 
 
 ## Getting out. `c` = standing on the top step, the pack in the F hand in the doorway behind it; `ride` the stairs start,
 ## `off` they end. The pack goes past the front into the N hand, so the F hand (the door's side) can shut the door.
 func fetch(c: float, ride: float, off: float, facing: float) -> void:
 	_from = c
+	on_feet(c, ride - 0.1)
 	_by = n
 	key(c - 3.0, {"pk": 1.0, "wN": 0.0, "wF": 0.0, "kN": 0.0, "kF": 0.0, "aN": 2.0, "aF": 2.0, "door": WIDE_OPEN, "on": 0.0})
 	var held := CARRIED * Vector3(n, 1.0, 1.0) - FRONT   # ... in the N hand
@@ -252,22 +247,15 @@ func fetch(c: float, ride: float, off: float, facing: float) -> void:
 	key(c, ahead)
 	key(c, {"a": 0.0, "b": 0.0, "th": facing, "f": 0.0, "s": 0.0, "sag": 0.0, "hx": 0.0, "hy": 0.0})
 	grab("F", c - 3.0, "loop", 1.0, 0.1)
-	key(c + 0.42, {"px": 0.0, "py": held.y + 0.06, "pz": 0.0, "pr": 0.0, "th": 150.0, "hy": 0.3, "a": -0.1, "b": -0.04})
-	key(c + 0.8, {"px": held.x, "py": held.y, "pz": held.z, "pr": -n * PI * 0.5, "th": 140.0, "hy": 0.1, "s": 0.04})
-	step(c + 0.3, "N", 0.26, {"a": -0.1, "b": -0.04, "dy": 0.0, "th": 160.0})
-	step(c + 0.58, "F", 0.26, {"a": -0.1, "b": -0.04, "dy": 0.0, "th": 135.0})
+	key(c + 0.42, {"px": 0.0, "py": held.y + 0.06, "pz": 0.0, "pr": 0.0, "th": 152.0, "hy": 0.3, "a": -0.04, "b": 0.0})
+	key(c + 0.8, {"px": held.x, "py": held.y, "pz": held.z, "pr": -n * PI * 0.5, "th": 148.0, "hy": 0.1, "s": 0.04})
 	grab("N", c + 0.12, "loop", 1.0, 0.3)
-	grab("F", c + 0.66, "edge", 1.0, 0.34)   # (once it comes into reach)
-	key(c + 0.82, {"door": WIDE_OPEN})
-	key(c + 1.3, {"door": 0.0, "th": 118.0, "s": -0.03, "a": -0.12, "b": 0.0})
-	grab("F", c + 1.14, "edge", 0.0, 0.35)
-	step(c + 1.55, "N", 0.28, {"a": lerpf(-0.12, leave.x, 0.55), "b": leave.y * 0.55, "dy": 0.0, "th": 160.0})
-	step(c + 1.88, "F", 0.28, {"a": leave.x, "b": leave.y, "dy": 0.0, "th": 180.0})
-	step(c + close_time, "N", 0.26, {"a": leave.x, "b": leave.y, "dy": 0.0, "th": 180.0})
-	key(c + close_time - 0.05, {"th": 180.0, "s": 0.04, "a": leave.x, "b": leave.y, "hy": 0.0})
+	shut_door(c)
+	key(c + 1.6, {"th": _on_stairs(104.0), "s": -0.03, "a": -0.04, "b": 0.0})
+	key(c + 2.0, {"th": _to_top(-0.04), "a": -0.04, "b": 0.0})   # (round first, then over to the stairs' top walking forwards)
+	key(c + close_time - 0.4, {"th": _to_top(-0.04), "a": leave.x, "b": leave.y})
+	key(c + close_time - 0.02, {"th": 180.0, "s": 0.04, "a": leave.x, "b": leave.y, "hy": 0.0})
 	var r := ride
-	key(c + 0.9, {"on": 0.0})   # (from here places are along the stairs)
-	key(c + 1.4, {"on": 1.0})
 	key(r - 0.1, {"px": held.x, "py": held.y, "pz": held.z, "pr": -n * PI * 0.5})
 	# Up beside them, the F hand over to its loop; the N hand lets go, draws back, and goes forward through the strap that
 	# hangs open there.

@@ -7,7 +7,7 @@
 #   -ModelM 2 -ModelF 7: force those body models (Models.PEOPLE index; else the type's random pick).
 #   -At 0.5: an idle (-Still sip, watch...) held at that share of its length (else it stays at its start).
 param([string]$Type = "WORKER", [string]$Still = "window", [int]$Shot = 4, [string]$Pick = "", [string]$At = "-1", [int]$ModelM = -1, [int]$ModelF = -1)
-$LAST = 13   # the last STILL_SHOTS index (acting_demo.gd)
+$LAST = 15   # the last STILL_SHOTS index (acting_demo.gd)
 $picks = if ($Pick) { @($Pick -split "," | ForEach-Object { [int]$_ }) } else { @(($LAST - 2), ($LAST - 1), $LAST) }
 if ($Pick -and $picks[0] -lt $Shot) { $Shot = ($picks | Measure-Object -Minimum).Minimum }
 $g = "$env:LOCALAPPDATA\Microsoft\WinGet\Packages\GodotEngine.GodotEngine_Microsoft.Winget.Source_8wekyb3d8bbwe\Godot_v4.7.2-stable_win64_console.exe"

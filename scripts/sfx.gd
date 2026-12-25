@@ -242,6 +242,7 @@ func voice(line: String, db := 0.0, fx := "") -> AudioStreamPlayer:
 	p.stream = stream
 	p.volume_db = db
 	p.pitch_scale = 1.0
+	p.set_meta("take", key)   # (Talker: whose mouth moves)
 	p.play()
 	return p
 
@@ -250,6 +251,21 @@ func voice(line: String, db := 0.0, fx := "") -> AudioStreamPlayer:
 func _squelch(db: float) -> void:
 	play("k/click2", db - 4.0, 1.3, "Radio")
 	play("k/glitch_%03d" % (1 + randi() % 3), db - 8.0, 1.0, "Radio", 0.0, 0.18)
+
+
+## Fades out every voice in the cab (the driver's calming breath: RideTalk.hush); loudspeaker, radio and TV go on.
+## True if there was one.
+func hush_voices() -> bool:
+	var any := false
+	for p in _voice_pool:
+		if p.playing and p.bus == "Effects" and not p.has_meta("tw"):
+			any = true
+			p.set_meta("take", "")   # (Talker: the mouth is free for the breath)
+			var tw := p.create_tween()
+			tw.tween_property(p, "volume_db", -60.0, 0.12)
+			tw.tween_callback(p.stop)
+			p.set_meta("tw", tw)
+	return any
 
 
 ## The recorded take of a line in the current language (else English), or null.

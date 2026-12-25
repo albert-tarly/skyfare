@@ -1,0 +1,7 @@
+# Owner (2026-12-24), police / tips round 1: spellings from the owner's notes.
+# langs | ids | tags | langtag | swaps | swaps for take b | after
+uk | pax_couple_police_1_p2_mm | | | поліція?>полііція?! | поліція?>поліція?! | [exhales]
+uk | pax_elder_police_1_m | | | леле>лэлэ;поліція?>поліція?! | | [exhales]
+uk | pax_shady_police_2_m | | | Копи>КОпи | Копи>Ко+пи | [exhales]
+uk | pax_couple_police_1_p2,self_tip_good_6_m | | | | |
+uk | pax_android_police_1_f,pax_streamer_police_1_m,pax_worker_police_1_f,self_tip_good_5_they_m | | | | | [exhales]

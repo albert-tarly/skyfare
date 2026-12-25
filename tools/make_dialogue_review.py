@@ -18,7 +18,7 @@ OUT = os.path.join(ROOT, "export", "dialogue_review.html")
 VOICE = os.path.join(ROOT, "assets", "audio", "voice")
 LANGS = ["en", "uk", "ru"]
 GAP = 0.35   # ride_talk.gd GAP
-PARTS = ["BOARD", "TALK1", "TALK2", "ROUGH", "GOOD", "BAD"]
+PARTS = ["BOARD", "TALK1", "TALK2", "ROUGH", "GOOD", "BAD", "POLICE"]
 
 
 def rows():

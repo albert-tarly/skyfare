@@ -317,6 +317,7 @@ func _update_career(now: float) -> void:
 	_money.text = Economy.money(state.money)
 	_money.add_theme_color_override("font_color", HudKit.DANGER if state.money < 0.0 else HudKit.INFO)
 	_rating.text = tr("HUD_RATING") % state.rating()
+	_rating.add_theme_color_override("font_color", HudKit.rating_color(state.rating()))
 
 	for e in _deltas.duplicate():
 		var left := DELTA_TIME - (now - float(e.time))
@@ -455,6 +456,16 @@ func _banner(text: String, level: String, id := "") -> void:
 		_queue.pop_back()
 
 
+## What banner `key` says is over: off the screen and out of the queue.
+func _drop_banner(key: String) -> void:
+	for b in _banners:
+		if b.key == key:
+			b.until = minf(float(b.until), _now)
+	for i in range(_queue.size() - 1, -1, -1):
+		if _queue[i].key == key:
+			_queue.remove_at(i)
+
+
 func _update_banners(now: float) -> void:
 	for b in _banners.duplicate():
 		if now > float(b.until):
@@ -534,6 +545,13 @@ func _update_top(now: float, inside: bool) -> void:
 			_banner(tr("MSG_OUT_OF_FUEL") % Economy.money(Economy.TOW_FEE), "danger", "fuel_out")
 		if float(car.get("sonar_health")) <= 0.0:
 			_banner(tr("MSG_SONAR_BROKEN"), "danger", "sonar_down")
+	# ... and no longer: a new car or a repair ends them at once (owner 2026-12-24: still told to go home in the new taxi).
+	if float(car.get("sonar_health")) > 0.0:
+		_drop_banner("sonar_down")
+	if Sonar.band_of(float(car.get("sonar_health"))) == 0:
+		_drop_banner("sonar")
+	if needs and float(needs.get("fuel")) > 0.0:
+		_drop_banner("fuel_out")
 	var ceiling := not inside and bool(car.call("at_ceiling"))
 	if ceiling and not _was_ceiling:
 		_banner(tr("HUD_CEILING"), "warn", "ceiling")
