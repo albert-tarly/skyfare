@@ -417,7 +417,7 @@ func _cab_camera(on: bool) -> void:
 	if on:
 		_cam = Camera3D.new()
 		_cam.fov = 62.0
-		_cam.cull_mask = 0xFFFFF & ~2 & ~CarFx.LAYER_DRIVER   # not the taxi's outer shell, not the driver
+		_cam.cull_mask = 0xFFFFF & ~CarFx.LAYERS_OUTSIDE & ~CarFx.LAYER_DRIVER   # not the taxi's outer shell, not the driver
 		var body: Node3D = car.call("body")
 		body.add_child(_cam)
 		_cam.transform = Transform3D(Basis.looking_at(CAB_LOOK + SEAT_MOVE - CAB_CAM), CAB_CAM)

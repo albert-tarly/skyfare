@@ -231,7 +231,7 @@ func _physics_process(delta: float) -> void:
 	_siren_follow()
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
 	if _receipt:
 		var rs := get_viewport().get_visible_rect().size
 		_receipt.reset_size()
@@ -241,6 +241,8 @@ func _process(_delta: float) -> void:
 		return
 	if not _stopped:
 		return
+	_flash += delta   # the world waits for the driver's choice, the light bar goes on blinking (owner 2026-12-27)
+	_lights()
 	var vs := get_viewport().get_visible_rect().size
 	_panel.reset_size()
 	_panel.position = Vector2((vs.x - _panel.size.x) / 2.0, (vs.y - _panel.size.y) / 2.0 - 60.0)

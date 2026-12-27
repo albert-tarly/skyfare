@@ -17,7 +17,8 @@ var _in_water := false
 var _ground_ignored := false
 ## Reels and sound demos press actions from code (_unstick_boost must leave them alone).
 var _input_from_code := Array(OS.get_cmdline_user_args()).any(func(a: String) -> bool:
-	return a.begins_with("--reel") or a.begins_with("--sound-demo") or a == "--autopilot")
+	return a.begins_with("--reel") or a.begins_with("--sound-demo") or a.begins_with("--playtest=") \
+		or a == "--autopilot")
 
 const USE_MODELS := Models.ENABLED
 
@@ -36,6 +37,7 @@ const TURN_STEP := PI / 4.0          # one A/D tap: an eighth turn
 @export var min_altitude := 0.5       # only a safety net: the ground itself is solid (the hull is 0.7 m deep)
 @export var max_altitude := World.CEILING
 
+var looks := true                    # false: nobody watches (playtester.gd without a screen), the people needn't move
 var damage := 0.0                    # 0..100 %
 var sonar_health := 100.0            # 0 = sonar broken (see Sonar); knocked down by hard crashes
 var mirror_y := 0.95                 # rear-view camera height inside the cab
@@ -53,7 +55,7 @@ var lean := Vector2.ZERO
 ## The driver's breath while calming down (Needs, hold V): 1 = chest full, shoulders and head up;
 ## 0 = breathed out, sitting as usual (Models.pose `breath`).
 var breath := 0.0
-var calming := 0.0                   # 0..1: settled back to breathe (driver_breath.gd)
+var calming := 0.0                   # 0..1: settled to breathe (driver_breath.gd)
 var doors: Array[Node3D] = []        # rear door pivots [right, left] (TaxiDoors.open to swing them)
 var front_doors: Array[Node3D] = []  # ... the front ones
 var driver_away := false             # out of the taxi, at a station (StationAct): nobody at the wheel
@@ -73,6 +75,7 @@ var _t := 0.0
 var _yaw_rate := 0.0
 var _target_yaw := 0.0
 var _last_hit_msec := -1000
+var _clock := 0.0            # s of game time (not the wall clock: test runs go faster than real time)
 ## After a crash (owner 2026-12-24: held into the wall, the taxi hit it again every 250 ms and was a wreck within a second):
 const BOUNCE := 0.35        # it springs back from the wall with this share of the speed it hit it with ...
 const BOUNCE_MIN := 4.0     # ... m/s
@@ -147,7 +150,9 @@ func _ready() -> void:
 
 
 func _physics_process(delta: float) -> void:
-	_update_sway(delta)
+	_clock += delta
+	if looks:
+		_update_sway(delta)
 	if scripted:
 		boosting = false   # a cut-in flies the car: no boost (it used to stay on through a pickup)
 		return
@@ -352,7 +357,7 @@ func heading_name() -> String:
 
 
 func _check_impacts(before: Vector3) -> void:
-	var now := Time.get_ticks_msec()
+	var now := int(_clock * 1000.0)
 	for i in get_slide_collision_count():
 		var hit := get_slide_collision(i)
 		var n := hit.get_normal()
@@ -601,12 +606,14 @@ func _build_passenger() -> void:
 			doors = TaxiDoors.build_outline(_body, roots, cut)
 			for pivot in doors:
 				TaxiDoors.furnish(_body, pivot, cut, trim, trim)
+				CarFx.door_layer(pivot, CarFx.LAYER_REAR_DOOR)
 			var front := TAXI_FRONT_DOOR.duplicate()
 			front["inner"] = [0.05, trim]
 			front["lining"] = cut.lining
 			front_doors = TaxiDoors.build_outline(_body, roots, front)
 			for pivot in front_doors:
 				TaxiDoors.furnish(_body, pivot, front, trim, trim)
+				CarFx.door_layer(pivot, CarFx.LAYER_FRONT_DOOR)
 		else:
 			TaxiInterior.build(_body, _body.get_node("Model"))
 			doors = TaxiDoors.build(_body, [_body.get_node("Model"), _body.get_node("CabShell"), _body.get_node("CabGlass")])

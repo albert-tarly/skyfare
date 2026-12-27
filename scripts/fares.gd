@@ -653,7 +653,7 @@ var _cab_quiet := 0.0                           # close-up time when the talking
 func _cab_scene() -> void:
 	_cab_cam = Camera3D.new()
 	_cab_cam.fov = 68.0 if int(fare.look2) < 0 else 66.0
-	_cab_cam.cull_mask = 0xFFFFF & ~CarFx.LAYER_EXTERIOR & ~CarFx.LAYER_DRIVER
+	_cab_cam.cull_mask = 0xFFFFF & ~CarFx.LAYERS_OUTSIDE & ~CarFx.LAYER_DRIVER
 	(car.call("body") as Node3D).add_child(_cab_cam)
 	_cab_quiet = 0.0
 	talk.in_bar = true

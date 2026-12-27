@@ -164,6 +164,11 @@ Part of the `character-acting` skill (rig facts and the owner's way of working a
 - **A clutch in the hand**: held by its top edge, long side level front to back; **glued** to the wrist (its spot
   in the wrist frame taken once the hold is fully on, a few frames in), not placed by world-up each frame: that
   shook against the fingers (owner: "no need for it to shake").
+- **Hands on a flat thing on the lap** (his clutch; owner 2026-12-27): it lies tilted along the thighs, so the hands take their direction and height from ITS top
+  (`_lap_xf`, `CLUTCH_HANDS`), not from level ground. The sitting animation bends the fingers by itself: curl 0 still sent them through it; straighten the joints
+  first (`flat_L/R` in `_shape_hand`), then `CLUTCH_CURL`.
+- **A wrung wrist** (owner 2026-12-27): `HandAim` turns only the wrist, so the hand's whole turn about the forearm sat in that joint (his clutch: 134 deg). `HandAim.rolls` gives
+  the forearm a share (`PURSE_ROLL` 0.6 = the wrist keeps 54); on for the VIPs' lap hands only. `--acting-debug` prints `[twist]`.
 - **A thing used in both hands (the Tourist's camera)**: decide where the THING goes first (`_cam_pose`: at the eye, at the chest, on
   the thigh), then derive each hand from it (`Tourist.grip`). After the IK the prop sits in the left hand as drawn (`Tourist.in_hand`). One-shot effects (flash) wait until the prop has really arrived (`_cam_still`), not for a share of the line.
 - **A grip on a hard thing: fit it once, alone, and store it** (owner: fingers poked through the camera). `tools/render_grip.gd` shows one hand and the

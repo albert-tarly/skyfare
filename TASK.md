@@ -55,7 +55,7 @@ build yet. The owner has a Mac to test on, but no paid Apple developer account, 
 
 | | Early Access launch | During Early Access, up to 1.0 | After 1.0 |
 |---|---|---|---|
-| Gameplay | Everything built today, upgrades, Crown Permit, payment refusals, retire when you choose | Weather | Quick Shift, Free Fly, damage by car part |
+| Gameplay | Everything built today, upgrades, Smog Permit with the sonar, Crown Permit, payment refusals, retire when you choose | Weather | Quick Shift, Free Fly, damage by car part |
 | Story | Arc A, recurring characters on the phone, Hero ending | Arcs B and C, their endings | |
 | Art | Original taxi model | More original models if artists join | |
 | Music | Title theme, 1-2 radio stations | More stations, satirical radio news | |
@@ -87,7 +87,7 @@ not be immune to the fog, and the smog must not become a layered cloud (both wer
 | Turns in 45° steps; two taps turn into the cross street | Built |
 | Keyboard and gamepad both fully playable | Built |
 | Chase camera plus rear-view mirror: corner inset (default), split screen or off. No full cockpit | Built |
-| Sonar: a red ring that reveals surfaces through the smog; hard crashes damage it | Built |
+| Sonar: a red ring that reveals surfaces through the smog; hard crashes damage it | Built. Will come with the Smog Permit (section 6) |
 | Visible damage: sparks, soot, cracks from 50 %, blood from 75 %; repairs clear it | Built |
 | 100 % damage = totalled: $10,000 debt, paid $500 a day or any time in the bank app; new car at the leasing depot | Built |
 | Crashing with a passenger on board: the leasing company fines you $100 per hard hit (at most 3 a ride); wrecking the car with them inside adds $1,000 to the debt (owner, 2026-12-25) | Built |
@@ -96,7 +96,7 @@ not be immune to the fog, and the smog must not become a layered cloud (both wer
 
 ### Upgrades
 - Sold and fitted at the **Fly-By-Night Leasing depot** on floor 400, so players have a reason to fly there.
-- First set: engine, fuel tank, armour, sonar range with automatic pings.
+- First set: engine, fuel tank, armour, sonar range with automatic pings (needs the sonar, which comes with the Smog Permit).
 - Purpose: make day 10 play differently from day 1, and bring the career down to its target length (section 6).
 - Draft extras: comfort interior (better tips), police scanner, paint.
 - Open: prices, number of levels, and whether a totalled car loses its upgrades.
@@ -137,6 +137,7 @@ retire (phone, home, or flying to the beach), and whether the lease and firing s
 | Crown toll of $1 per second without a permit | Built |
 | Bank statement on the phone for every payment in and out | Built |
 | A career of **25-35 game days, 6-9 hours** | Agreed. Now about 94 days (23 hours) for a good driver |
+| Smog Permit, which brings the sonar (below) | Agreed (owner, 2026-12-27) |
 | Crown Permit (below) | Agreed |
 
 **Pacing target** (Draft): about $300-700 net per day early, $1,500 mid-career, $4,000 or more late.
@@ -144,14 +145,26 @@ retire (phone, home, or flying to the beach), and whether the lease and firing s
 **Balance rules**
 - Including smog rides must beat avoiding them. Taking every ride blindly must be punished.
 - Balance changes are checked with the simulator (`tools/econ_sim.gd`). It must first learn about fines, suburb fares,
-  passenger types, upgrades and the permit; it covers none of these yet.
-- **A human-like test player** (owner, 2026-12-20; Agreed, later): a bot that plays with slow reactions and mistakes, to
-  check that the balance works for people and not only on paper. After the friends build, before upgrade prices are set.
+  passenger types, upgrades and the two permits; it covers none of these yet.
+- **A human-like test player** (owner, 2026-12-20; moved forward to now on 2026-12-27, because money is hard to raise even
+  when driving accurately): `python tools/playtest.py`. A careful, an average and a careless driver play the real game with
+  the real keys, slow reactions and mistakes, and report where the time and money go. First runs (2026-12-27, 12 days):
+  about 5 rides a day, repairs eat most of the income, and even a driver who never crashes would need 50-65 days for
+  $100,000 without upgrades. They still crash more than the owner does (24 % damage a ride against about 12 %).
+  So fares went up 40 % and repairs down to $15 per 1 % (owner, 2026-12-27); the second runs keep $600-1,250 a day
+  instead of losing about $1,000 (careful, careless) or keeping $800 (average), wreck debt not counted.
+
+### Smog Permit
+- As interesting a goal as the Crown Permit: one opens the bottom of the city, the other the top (owner, 2026-12-27).
+- **The sonar comes with it**, as an upgrade fitted when you get the permit. Until then the taxi has no sonar.
+- Consequences to solve when it's built: home is on floor 203, inside the smog, so a new driver must still get home and out
+  without the sonar; the smog is also the way to escape the police; the tutorial teaches the sonar in lesson 2; careers saved before it need a rule.
+- Open: price, where it's sold, and what a driver without it may do in the smog: no smog ride offers (like the Crown),
+  a toll or fine, or everything as today but blind.
 
 ### Crown Permit
 - Without it you can fly in the Crown and pay the toll, but you get no Crown ride offers.
 - Buying it unlocks Crown rides and removes the toll.
-- The smog stays open from day 1, with no permit (the earlier Smog Permit idea is dropped).
 - Consequence: the Crown Resident passenger only appears on Crown rides, so new players won't meet one before buying it. The owner sees this as a bonus for buying the permit.
 - Open: price (early draft: $8,000), where it's sold, and whether rides that only end in the Crown also need it.
 
@@ -299,7 +312,7 @@ Order confirmed by the owner on 2026-12-17. Finish one before starting the next.
 |---|---|---|
 | 1 | **Finish 0.7.2:** remaining passenger acting (Tourist review, Streamer, Couple) | The owner has approved all 10 types |
 | 2 | **Playtest:** owner's checklist, fixes, a 7-day career, weak PC and Linux checks, simulator update, then a build for friends | 3 outside players have each played about an hour and their feedback is logged |
-| 3 | **Reasons to keep playing:** upgrades, Crown Permit, payment refusals, retire when you choose, balance | Day 10 plays differently from day 1, and a good driver reaches the goal in 25-35 days |
+| 3 | **Reasons to keep playing:** upgrades, Smog Permit with the sonar, Crown Permit, payment refusals, retire when you choose, balance | Day 10 plays differently from day 1, and a good driver reaches the goal in 25-35 days |
 | 4 | **Name and store page:** trademark search first, then the taxi model, screenshots, trailer, Coming Soon page | The page is collecting wishlists |
 | 5 | **Story and demo:** recurring characters, arc A, Hero ending, demo for a Steam Next Fest | The demo is submitted |
 | 6 | **Early Access:** music, macOS build, sound pass, proofreading, licence review | The game is on sale |
@@ -327,6 +340,7 @@ in videos.
 | 11 | Music: which styles for the 1-2 stations, and what budget? | 6 |
 | 12 | Owner's review of section 10: cast and the three arc plots | 5 |
 | 13 | Quick Shift: unlocks between runs, or only a score? | After 1.0 |
+| 14 | Smog Permit: price, where it's sold, what you may do in the smog without it, and how a new driver gets home without the sonar | 3 |
 
 ## 14. Decided on 2026-12-17
 
@@ -337,7 +351,7 @@ in videos.
 | Next step | Finish the acting, then playtest with friends before new features | |
 | Career length | 6-9 hours | Confirms the earlier plan |
 | Upgrades | Sold at the leasing depot | Idea of a PC at home |
-| Permits | Crown only | Smog Permit and Sky-Tier Permit |
+| Permits | Crown only. **Changed on 2026-12-27:** Crown and Smog, the sonar comes with the Smog Permit | Smog Permit and Sky-Tier Permit |
 | Payment refusals | Let go, argue or threaten | Confirms the earlier plan |
 | After $100,000 | The player chooses when to retire | Career ends at once |
 | Difficulty | One Career difficulty | Easy / Normal / Hard |

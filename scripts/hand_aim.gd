@@ -7,6 +7,7 @@ extends SkeletonModifier3D
 var aims := {}   # bone index -> [Basis (skeleton space, unscaled), weight 0..1]
 var curls := {}  # finger bone index -> radians of extra curl (+ closes the hand), or [its pose rotation, weight]
 var pulls := {}  # bone index -> its place in its parent's space moves by this (a fist's palm is shorter than an open hand's)
+var rolls := {}  # wrist bone index -> [share 0..1 of the hand's turn about the forearm that the forearm takes, the wrist's neutral pose in it]
 var debug := "--acting-debug" in OS.get_cmdline_user_args()
 var targets := {}   # bone index -> the arm's IK target (debug: how far the wrist misses it)
 
@@ -28,6 +29,9 @@ func _process_modification() -> void:
 		if w <= 0.001:
 			continue
 		var g := sk.get_bone_global_pose(b)
+		if rolls.has(b) and float(rolls[b][0]) > 0.001:
+			_roll_forearm(sk, b, a[0], w)
+			g = sk.get_bone_global_pose(b)
 		var want := Basis((a[0] as Basis).get_rotation_quaternion()).scaled(g.basis.get_scale())
 		var q := g.basis.get_rotation_quaternion().slerp(want.get_rotation_quaternion(), w)
 		sk.set_bone_global_pose(b, Transform3D(Basis(q).scaled(g.basis.get_scale()), g.origin))
@@ -42,6 +46,23 @@ func _process_modification() -> void:
 			print("[aim] ", sk.get_bone_name(b), " before y ", g.basis.y.normalized().snapped(Vector3.ONE * 0.01),
 				" want y ", want.y.normalized().snapped(Vector3.ONE * 0.01), " after y ", after.basis.y.normalized().snapped(Vector3.ONE * 0.01),
 				" fingers ", (sk.get_bone_global_pose(sk.find_bone("Middle1." + sk.get_bone_name(b).get_slice(".", 1))).origin - after.origin).normalized().snapped(Vector3.ONE * 0.01))
+
+
+## A real hand turns over with the whole forearm. The arm IK leaves the forearm as it is, so all of the turn sat in the
+## wrist and the cuff looked wrung (owner, 2026-12-27): the forearm rolls about its own length, the wrist stays in place.
+func _roll_forearm(sk: Skeleton3D, wrist: int, aim: Basis, w: float) -> void:
+	var arm := sk.get_bone_parent(wrist)
+	var turn := hand_twist(sk, wrist, aim, rolls[wrist][1])
+	if debug and Engine.get_physics_frames() % 30 == 0:
+		print("[twist] ", sk.get_bone_name(wrist), " ", roundi(rad_to_deg(turn)), " deg, the wrist keeps ", roundi(rad_to_deg(turn * (1.0 - float(rolls[wrist][0]) * w))))
+	sk.set_bone_pose_rotation(arm, sk.get_bone_pose_rotation(arm) * Quaternion(Vector3.UP, turn * float(rolls[wrist][0]) * w))
+
+
+## How far (rad) the hand aimed at `aim` is turned about the forearm, from its neutral place `rest` in it.
+static func hand_twist(sk: Skeleton3D, wrist: int, aim: Basis, rest: Quaternion) -> float:
+	var fore := sk.get_bone_global_pose(sk.get_bone_parent(wrist)).basis.get_rotation_quaternion()
+	var d := fore.inverse() * aim.get_rotation_quaternion() * rest.inverse()
+	return wrapf(2.0 * atan2(d.y, d.w), -PI, PI)
 
 
 ## The wrist basis (skeleton space) that points the fingers along `f` with the palm facing `palm`. `n` = the

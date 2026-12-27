@@ -422,11 +422,11 @@ func _refresh() -> void:
 		var tags: Array[String] = []
 		var layers := [World.layer_at(pickup), World.layer_at(dropoff)]
 		if "Smog" in layers:
-			tags.append("[color=#d9a066]%s[/color]" % _esc(tr("TAG_SMOG") % Economy.SMOG_MULTIPLIER))
+			tags.append("[color=#d9a066]%s[/color]" % _esc(tr("TAG_SMOG")))
 		if "Crown" in layers:
-			tags.append("[color=#f2c75c]%s[/color]" % _esc(tr("TAG_CROWN") % Economy.CROWN_MULTIPLIER))
+			tags.append("[color=#f2c75c]%s[/color]" % _esc(tr("TAG_CROWN")))
 		if "Suburbs" in layers:
-			tags.append("[color=#7fd6c8]%s[/color]" % _esc(tr("TAG_SUBURBS") % Economy.SUBURB_MULTIPLIER))
+			tags.append("[color=#7fd6c8]%s[/color]" % _esc(tr("TAG_SUBURBS")))
 		var who := _esc(Passengers.name_text(o.get("name", {})))   # a name, not the type: you see who at the pickup
 		out += "\n\n[font_size=22][color=%s][b]%d[/b]   %s[/color][/font_size]   [color=%s]%s  ★%.1f[/color]   %s" % [
 			job, i + 1, Economy.money(o.price), dim, who, o.passenger_rating, "  ".join(tags)]

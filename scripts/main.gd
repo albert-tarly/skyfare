@@ -314,6 +314,12 @@ func _ready() -> void:
 	car_audio.home = _home
 	car.set("home", _home)
 
+	if Playtester.wanted() != "":   # `-- --playtest=<driver>`: a test player at the keys (playtester.gd)
+		var tester := Playtester.new()
+		tester.refs = {"car": car, "state": _state, "fares": fares, "needs": needs, "police": police, "phone": phone,
+			"navigator": navigator, "cutscenes": cutscenes, "home": _home}
+		add_child(tester)
+
 	for a in args:   # `-- --sound-demo=<case>`: a scripted scene for one sound case (see sound_demo.gd)
 		if a.begins_with("--sound-demo="):
 			var demo := SoundDemo.new()

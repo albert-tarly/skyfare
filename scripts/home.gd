@@ -65,6 +65,7 @@ var navigator: Node                     # its route home ends when the taxi back
 var inside := false                     # saved: the career resumes here
 
 var _sel := 0
+var _scene_over := 0.0            # s since the last scene here ended
 var _door_pick := 0                     # at the door with a damaged car: which of _door_options()
 const NeedsScript := preload("res://scripts/needs.gd")
 const DriverBreath := preload("res://scripts/driver_breath.gd")
@@ -235,7 +236,9 @@ func _process(delta: float) -> void:
 	var busy: bool = cutscenes.get("busy")
 	_ui.visible = not busy and not get_tree().paused
 	if busy:
+		_scene_over = 0.0
 		return
+	_scene_over += delta
 	# Upstairs: the city waits (no offers, no police), the car sits in the garage, but time goes by.
 	state.paused = true
 	state.advance_minutes(delta * state.time_scale * Economy.GAME_MINUTES_PER_SECOND)
@@ -307,7 +310,7 @@ func _pick_input() -> void:
 			_use(quick[action])
 			return
 	var go := Input.is_action_just_pressed("use") or (Input.is_action_just_pressed("confirm")
-		and not Input.is_action_just_pressed("pause"))
+		and not Input.is_action_just_pressed("pause") and _scene_over > 0.15)   # (the Enter that skipped a scene isn't a choice)
 	if go:
 		_use(str((ITEMS[_sel] as Array)[0]) if doors.is_empty() else str(doors[_door_pick][0]))
 

@@ -647,8 +647,8 @@ func _case_repair() -> void:
 	await _until(func() -> bool: return bool(home.get("inside")) and not cut.get("busy"))
 	var list: Array = home.call("_door_options")
 	_same(list.map(func(o: Array) -> String: return o[0]), ["repair_go", "patch_go", "door"], "the ways out")
-	_same(home.call("_repair_cost", false), 70.0 * 30.0 + 50.0 * 6.0, "everything")
-	_same(home.call("_repair_cost", true), 30.0 * 30.0, "critical only")
+	_same(home.call("_repair_cost", false), 70.0 * Economy.REPAIR_PER_PERCENT + 50.0 * Economy.SONAR_REPAIR_PER_PERCENT, "everything")
+	_same(home.call("_repair_cost", true), 30.0 * Economy.REPAIR_PER_PERCENT, "critical only")
 	state.money = 1000.0
 	_same(home.call("_door_default"), 1, "the one there's money for comes first")
 	var had := state.money
@@ -656,7 +656,7 @@ func _case_repair() -> void:
 	await _until(func() -> bool: return float(car.get("damage")) < 41.0, 10.0)
 	_same(car.get("damage"), 40.0, "damage left")
 	_same(car.get("sonar_health"), 50.0, "the sonar as it was")
-	_same(had - state.money, 900.0, "paid")
+	_same(had - state.money, 30.0 * Economy.REPAIR_PER_PERCENT, "paid")
 	await _until(func() -> bool: return not home.get("inside"), 20.0)
 	_check(not home.get("inside"), "and down to the car")
 	list = home.call("_door_options")

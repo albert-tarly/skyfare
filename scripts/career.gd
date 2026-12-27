@@ -33,7 +33,8 @@ static func check_args() -> void:
 		return
 	_checked_args = true
 	for a in OS.get_cmdline_user_args():
-		if a in TEST_FLAGS or a.begins_with("--spawn-y=") or a.begins_with("--sound-demo=") or a.begins_with("--test-save"):
+		if a in TEST_FLAGS or a.begins_with("--spawn-y=") or a.begins_with("--sound-demo=") or a.begins_with("--test-save") \
+				or a.begins_with("--playtest="):
 			menu = false
 			slot = 0
 		if a == "--reel" or a == "--reel-update":   # the gameplay / 0.7.1 reels start at the menu but play in slot 0

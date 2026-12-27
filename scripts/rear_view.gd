@@ -20,7 +20,6 @@ const HEAD_TURN_MAX := 1.13    # rad, 65 deg: no further over the shoulder than 
 # tools/render_punch.gd), here come the sparks and an orange flash in the cab where the fist lands. needs.gd starts it
 # Needs.PUNCH_SWING before the bang (= DriverPunch.HIT).
 const DriverPunch := preload("res://scripts/driver_punch.gd")
-const DriverBreath := preload("res://scripts/driver_breath.gd")
 # The driver throws themself back as they hit, and comes into the picture: the whole angry face ends up here (m from the mirror:
 # to their side, up, to the rear) and no longer dwarfs the fist (owner 2026-12-25).
 const PUNCH_FACE := Vector3(0.13, 0.0, -0.25)
@@ -68,7 +67,7 @@ func _ready() -> void:
 	_cam.fov = MIRROR_FOV
 	_cam.near = 0.02   # the driver's face is very close
 	_cam.far = 1500.0
-	_cam.cull_mask = 0xFFFFF & ~2 & ~CarFx.LAYER_DRIVER_OUT   # skip render layer 2 (the taxi's own body, roof sign and
+	_cam.cull_mask = 0xFFFFF & ~CarFx.LAYERS_OUTSIDE & ~CarFx.LAYER_DRIVER_OUT   # skip render layer 2 (the taxi's own body, roof sign and
 	# plate) and the driver seen from outside (the mirror has its own, turned to it)
 	_viewport.add_child(_cam)
 	# Dim dashboard glow on the driver's face (lights only the mirror-only driver layer).
@@ -145,8 +144,8 @@ func _place_driver(t: Transform3D) -> void:
 	if driver != _seated:
 		_seated = driver
 		_seated_head = car.call("driver_head")
-	# (thrown back at the punch, settled back to breathe: the whole face comes into the picture)
-	_face = rest.lerp(PUNCH_FACE, maxf(DriverPunch.lean(_punch_t), float(car.get("calming")) * DriverBreath.IN_VIEW))
+	# (thrown back at the punch: the whole face comes into the picture)
+	_face = rest.lerp(PUNCH_FACE, DriverPunch.lean(_punch_t))
 	# They sit (Car._build_driver): frame the eye where it is in the still seated pose, with the head
 	# upright as the standing measurement had it. The lean (car.gd poses them every step) then moves
 	# the head inside the frame, pivoting at the hips with the knees still.

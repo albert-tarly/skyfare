@@ -1825,6 +1825,9 @@ const LAP_LIFT := {7: 0.025, 8: -0.012}
 const BAG_HANDS_BACK := 0.045
 const PURSE_HANDS := Vector3(0.06, 0.03, 0.02)   # crossed hands on the lap prop: wrist out to the side, the
                                                  # right hand that much higher, forward
+const PURSE_ROLL := 0.6   # share of the hand's turn that the forearm takes (HandAim.rolls): all of it in the wrist wrung the cuff (owner)
+const CLUTCH_HANDS := Vector3(0.075, 0.048, -0.012)   # his: the wrist out to the side, up off the clutch's top (a palm's thickness), + = back
+const CLUTCH_CURL := {"L": -0.03, "R": 0.12}   # ... rad per finger joint: the lower hand flat, the upper one lying over it
 const KNEEPAT_AT := 0.73     # a knee pat: the wrist that far along the thigh (hip 0 .. knee 1), the fingers over the knee
 const KNEEPAT_UP := 0.098    # m from the bone line up to the wrist, square to the thigh
 const FLAT_UP := 0.088       # ... the Android's, not patting (straight up from the line): the fingers tipped onto the cloth
@@ -2109,7 +2112,13 @@ func _aim_dirs(h: String, what: String, final := false) -> Array:
 			return [(inward * 0.85 + Vector3(0.0, -0.12, 0.5)).normalized(), (Vector3.DOWN + inward * -0.12).normalized()]
 		"purse":   # palm down, fingers across to the other side and a little forward
 			# (on her standing bag straight across, not down over its front)
-			return [(inward * 0.95 + Vector3(0.0, 0.06, 0.0) if _lap is SwingBag else inward * 0.95 + Vector3(0.0, -0.05, 0.3)).normalized(), Vector3.DOWN]
+			if _lap is SwingBag:
+				return [(inward * 0.95 + Vector3(0.0, 0.06, 0.0)).normalized(), Vector3.DOWN]
+			# (his clutch lies tilted along the thighs: the hands flat along its own top, or the fingers sink into it)
+			var n := _lap_xf.basis.y.normalized()
+			n = Vector3(-n.x, n.y, -n.z)   # person -> skeleton space
+			var over := inward * 0.95 + Vector3(0.0, 0.0, 0.12)
+			return [(over - n * over.dot(n)).normalized(), -n]
 		"show":    # the top hand held up, palm towards her face, fingers up and across
 			var sf := _show_dirs()
 			return [sf[0], sf[1]]
@@ -2284,6 +2293,10 @@ func _shape_hand(h: String, what: String, delta: float, fingers := "") -> void:
 				_hand["turn_" + h] = held
 				b = Basis(held)
 			_aim.aims[wrist] = [b, aim_w]
+			var arm := sk.get_bone_parent(wrist)
+			var share := lerpf(float(_hand.get("roll_" + h, 0.0)), PURSE_ROLL if what == "purse" else 0.0, 1.0 - exp(-delta * 8.0))
+			_hand["roll_" + h] = share
+			_aim.rolls[wrist] = [share, (neutral[arm] as Transform3D).basis.get_rotation_quaternion().inverse() * n.get_rotation_quaternion()]
 		elif _aim.aims.has(wrist):
 			(_aim.aims[wrist] as Array)[1] = aim_w   # fading out, towards the arm's own
 		if not rest:
@@ -2324,17 +2337,20 @@ func _shape_hand(h: String, what: String, delta: float, fingers := "") -> void:
 			if b >= 0:
 				sk.set_bone_pose_rotation(b, sk.get_bone_pose_rotation(b)
 					* Quaternion(Vector3.RIGHT, -_cross_fit(f, 4) * clampf(now.z / float(CROSS_CURL.R), 0.0, 1.0)))
-	if h == "L":   # folded arms: the hand in the armpit, flat, whatever the animation curls
-		var flat := lerpf(float(_hand.get("flat_L", 0.0)), 1.0 if what == "cross" else 0.0, 1.0 - exp(-delta * 8.0))
-		_hand["flat_L"] = flat
+	# Flat, whatever the animation curls: the hand in the armpit (folded arms), both hands on his clutch (their fingers went through it).
+	var on_clutch := type == "VIP" and what == "purse" and not _lap is SwingBag
+	if h == "L" or type == "VIP":
+		var flat := lerpf(float(_hand.get("flat_" + h, 0.0)), 1.0 if what == "cross" or on_clutch else 0.0, 1.0 - exp(-delta * 8.0))
+		_hand["flat_" + h] = flat
+		var bent: float = CLUTCH_CURL[h] if type == "VIP" else CROSS_FLAT
 		if flat > 0.01:
 			for f: String in FINGERS:
 				for i in [2, 3, 4]:
-					var b := sk.find_bone("%s%d.L" % [f, i])
+					var b := sk.find_bone("%s%d.%s" % [f, i, h])
 					if b >= 0:
 						var q := sk.get_bone_pose_rotation(b)
 						var d := q * Vector3.UP   # the finger piece's direction in the one before it
-						var flat_q := Quaternion(Vector3.RIGHT, -atan2(d.z, d.y) - CROSS_FLAT) * q
+						var flat_q := Quaternion(Vector3.RIGHT, -atan2(d.z, d.y) - bent) * q
 						sk.set_bone_pose_rotation(b, q.slerp(flat_q, flat))
 	if what not in THUMB_OUT:
 		for i in [2, 3]:
@@ -2611,6 +2627,8 @@ func _anchor(h: String, what: String) -> Vector3:
 			var top := _lap_xf * Vector3(0.0, _lap_top + 0.02, 0.0)
 			var up_r := PURSE_HANDS.y if h == "R" else 0.0
 			var back := BAG_HANDS_BACK if _lap is SwingBag else 0.0   # (her bag stands: the hands lie along its top edge, its front in sight)
+			if not _lap is SwingBag:
+				return _lap_xf * Vector3(s * CLUTCH_HANDS.x, _lap_top + CLUTCH_HANDS.y + up_r, CLUTCH_HANDS.z)
 			return top + Vector3(s * PURSE_HANDS.x, up_r, -PURSE_HANDS.z + back)
 		"show":    # the top hand up in front of the chest, a little in (as "tip", 3 cm higher)
 			return _from("Chest", "raise_" + h) + Vector3(-s * 0.1, -0.03, 0.0)

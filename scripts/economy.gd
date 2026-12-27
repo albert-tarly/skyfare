@@ -11,8 +11,8 @@ const REAL_MINUTES_PER_DAY := 15.0
 const GAME_MINUTES_PER_SECOND := 1440.0 / (REAL_MINUTES_PER_DAY * 60.0)
 const DAY_START_HOUR := 6
 
-const FARE_BASE := 30.0
-const FARE_PER_METRE := 0.11        # trip distance = horizontal grid distance + half the height change
+const FARE_BASE := 42.0               # (30 and 0.11 until 2026-12-27: +40 %, repairs halved)
+const FARE_PER_METRE := 0.154       # trip distance = horizontal grid distance + half the height change
 const SMOG_MULTIPLIER := 2.0
 const CROWN_MULTIPLIER := 2.2
 const SUBURB_MULTIPLIER := 1.3       # long trips out to the coast (they also pay by distance)
@@ -32,7 +32,7 @@ const RATING_WARN_RIDES := 5         # ... once there are this many rides
 const RATING_MIN_RIDES := 10         # no firing for rating before this many rides
 const RATING_WINDOW := 20            # rating = average of the last N rides
 
-const REPAIR_PER_PERCENT := 30
+const REPAIR_PER_PERCENT := 15
 # Sonar (health 0..100): a hard hit (crash strength >= SONAR_HIT_MIN) knocks off SONAR_HIT x strength,
 # so a 20 m/s smash costs ~20 %. Fixed at the garage together with the body.
 const SONAR_HIT_MIN := 0.25

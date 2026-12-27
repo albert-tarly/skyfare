@@ -11,6 +11,9 @@ const MAX_MARKS := 28
 const CRACK_AT := 50.0
 const BLOOD_AT := 75.0
 const LAYER_EXTERIOR := 2       # taxi body (decals touch nothing else)
+const LAYER_REAR_DOOR := 1 << 13    # render layers 14 and 15: the taxi's doors, so their marks can swing with them:
+const LAYER_FRONT_DOOR := 1 << 14   # a mark on the body leaves the doors alone, each door carries its own copy
+const LAYERS_OUTSIDE := LAYER_EXTERIOR | LAYER_REAR_DOOR | LAYER_FRONT_DOOR   # all of the taxi's outside (the cab cameras skip it)
 const LAYER_DRIVER := 4         # driver, seen only in the rear-view mirror
 const LAYER_PASSENGER := 8      # passenger (so blood only lands on them)
 const LAYER_DRIVER_OUT := 1 << 12   # render layer 13: the driver seen from outside (every camera but the mirror)
@@ -22,10 +25,10 @@ var car: CharacterBody3D
 var body: Node3D                # the car's visible body (tilts)
 var cracked := false            # read by the rear-view mirror
 
-var _marks: Array[Decal] = []
+var _marks: Array[Array] = []   # each stain or scratch: its decal on the body + the copies on the doors it reaches
 var _shown_damage := 0.0
 var _partition_crack: MeshInstance3D
-var _driver_blood: Decal
+var _driver_blood: Node3D
 
 static var _tex := {}
 static var _mats := {}
@@ -249,7 +252,7 @@ func scatter(count: int) -> void:
 ## Repaired or replaced car: everything goes.
 func clear() -> void:
 	for m in _marks:
-		m.queue_free()
+		_free_mark(m)
 	_marks.clear()
 	if _partition_crack:
 		_partition_crack.queue_free()
@@ -280,11 +283,45 @@ func _add_mark(pos: Vector3, normal: Vector3, slide: Vector3, strength: float) -
 	scratch.texture_emission = _texture("scratches")   # bare metal glints even on a dark night
 	scratch.emission_energy = 0.6
 	scratch.transform = xf
-	for d in [soot, scratch]:
+	for d: Decal in [soot, scratch]:
 		body.add_child(d)
-		_marks.append(d)
+		_marks.append([d] + _on_doors(d))
 	while _marks.size() > MAX_MARKS:
-		_marks.pop_front().queue_free()
+		_free_mark(_marks.pop_front())
+
+
+func _free_mark(parts: Array) -> void:
+	for d: Decal in parts:
+		d.queue_free()
+
+
+## The taxi's outer meshes on its doors go on the doors' own render layers (Car, once they are cut).
+static func door_layer(pivot: Node3D, layer: int) -> void:
+	pivot.set_meta("layer", layer)
+	for mi: MeshInstance3D in pivot.find_children("*", "MeshInstance3D", true, false):
+		if mi.layers == LAYER_EXTERIOR:
+			mi.layers = layer
+
+
+## A copy of the mark (body space) for each door it reaches, turning with that door.
+func _on_doors(mark: Decal) -> Array:
+	var out := []
+	var reach := mark.transform * AABB(-mark.size / 2.0, mark.size)
+	for pivot: Node3D in (car.get("doors") as Array) + (car.get("front_doors") as Array):
+		if not pivot.has_meta("layer"):
+			continue
+		var shut := Transform3D(Basis.IDENTITY, pivot.position)
+		var door := AABB(Vector3(-0.45, -0.5, 0.0), Vector3(0.65, 1.2, float(pivot.get_meta("length"))))   # (from the hinge, right side)
+		if float(pivot.get_meta("side")) < 0.0:
+			door.position.x = -0.2
+		if not (shut * door).intersects(reach):
+			continue
+		var copy := mark.duplicate() as Decal
+		copy.cull_mask = int(pivot.get_meta("layer"))
+		copy.transform = shut.affine_inverse() * mark.transform
+		pivot.add_child(copy)
+		out.append(copy)
+	return out
 
 
 func _decal(tex: Texture2D, size: Vector3, alpha: float) -> Decal:
@@ -299,7 +336,8 @@ func _decal(tex: Texture2D, size: Vector3, alpha: float) -> Decal:
 
 
 ## Blood running down from the brow of a Models.person() holder. `shift` moves it on the face.
-func _blood_decal(person: Node3D, layer: int, shift: Vector3) -> Decal:
+## It hangs on the head bone, so it turns with the head. Returns what to free.
+func _blood_decal(person: Node3D, layer: int, shift: Vector3) -> Node3D:
 	var d := Decal.new()
 	d.texture_albedo = _texture("blood")
 	d.size = Vector3(0.13, 0.5, 0.2)
@@ -309,8 +347,13 @@ func _blood_decal(person: Node3D, layer: int, shift: Vector3) -> Decal:
 	# Projects towards +Z (into the face, which looks along -Z); texture "up" is world up.
 	d.rotation.x = -PI / 2.0
 	d.position = FACE + shift + Vector3(0, -0.01, 0)
-	person.add_child(d)
-	return d
+	var sk := person.find_children("*", "Skeleton3D", true, false)[0] as Skeleton3D
+	var at := BoneAttachment3D.new()
+	at.bone_name = "Head"
+	sk.add_child(at)
+	at.add_child(d)
+	d.transform = (Models._local_xform(sk, person) * sk.get_bone_global_rest(sk.find_bone("Head"))).affine_inverse() * d.transform
+	return at
 
 
 func _crack() -> void:
