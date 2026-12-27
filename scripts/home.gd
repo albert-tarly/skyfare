@@ -30,6 +30,7 @@ const DOOR_Z0 := 9.3                    # the door to the garage stairs, in the 
 const DOOR_Z1 := 10.2
 const DOOR_H := 2.05
 const MATTRESS_TOP := 0.51
+const BED_TOP := Rect2(-10.49, 9.62, 0.78, 2.12)   # the mattress from above (x, z)
 const POT := Vector3(-8.7, 0.94, 9.26)  # the teapot's base on the counter, and the cup it fills
 const CUP := Vector3(-8.96, 0.94, 9.22)
 const POT_YAW := -0.5                   # the handle turned towards the driver
@@ -97,6 +98,9 @@ const QUIET_LEAVE := 0.34               # how often that is
 
 var _me: Node3D                         # the driver in the scenes (a Models.person)
 var _me_root: Node3D
+var _duvet: MeshInstance3D          # over the sleeper; else it lies in a heap at the foot:
+var _duvet_heap: Array[Node3D] = []
+var _duvet_mat: StandardMaterial3D
 var _body: HomeBody                      # ... on their feet: stand, step, bend, hold things
 var _lamp: OmniLight3D
 var _tea_glow: StandardMaterial3D
@@ -488,6 +492,7 @@ func _say(group: String, n := 0) -> void:
 		return
 	var line := "home_%s_%d_%s" % [group, n, needs.call("voice_tag")]
 	var text := tr("HOME_SAY_%s_%d" % [group.to_upper(), n])
+	Sfx.hush_voices()   # (a new line cuts their last one short, never talks over it; the TV goes on)
 	print("[home] says ", line)
 	Sfx.voice(line, -2.0)
 	_subtitle(text, Color(1.0, 0.9, 0.72), _take_length(line, text))
@@ -539,11 +544,12 @@ func _play_sleep() -> void:
 	_show_me(Vector3(-10.1, MATTRESS_TOP + 0.05, 11.62), PI)
 	_scene(5.4, func(t: float) -> void:
 		if t < 3.9:
-			_lie_me(Vector3(-10.1, MATTRESS_TOP + 0.03, 11.48))
+			_lie_me(t)
 			var k := _ease(clampf(t / 3.0, 0.0, 1.0))
 			_cam_at(Vector3(-8.3, 1.5, 11.9).lerp(Vector3(-8.95, 1.15, 11.35), k), Vector3(-10.1, 0.6, 10.5))
 			cutscenes.call("set_fade", clampf((t - 2.3) / 0.7, 0.0, 1.0))
 		else:
+			_wake_me()
 			_sit_me(Vector3(-9.95, 0.0, 10.9), -PI / 2.0)
 			_cam_at(Vector3(-7.2, 1.35, 12.1), Vector3(-9.8, 0.85, 10.9))
 			cutscenes.call("set_fade", 1.0 - clampf((t - 3.9) / 0.7, 0.0, 1.0))
@@ -896,16 +902,27 @@ func _play_anim(anim: String) -> void:
 		Models.play(_me, anim)
 
 
-func _lie_me(pos: Vector3) -> void:
+## Asleep in bed, the duvet over the legs (Sleeper). _wake_me() = up again, the duvet kicked down to the foot.
+func _lie_me(t: float) -> void:
 	if not _me:
 		return
-	# `pos` = a man's feet; a woman is shorter: further up the bed, her head on the same spot of the pillow (owner)
-	_me_root.position = pos - Vector3(0, 0, (1.0 - Models.size_of(_me)) * 1.7)
-	_me_root.rotation = Vector3(0, PI, 0)   # head to the north end (the pillow)
-	_me.rotation = Vector3(PI / 2.0, 0, 0)  # on the back, face up
-	# The legs on the duvet at the foot, not in it (a woman's lie lower).
-	var up := Basis(Vector3.RIGHT, -0.02 if Models.size_of(_me) < 1.0 else 0.0)
-	Models.pose(_me, 0.12, 0.0, 0.6, "Idle_Neutral", 0.0, Vector2.ZERO, 0.0, {"UpperLeg.L": up, "UpperLeg.R": up})
+	Sleeper.lay(_me, _me_root, MATTRESS_TOP, 0.5 - 0.5 * cos(t * 1.7))
+	Sleeper.shut_eyes(_me, true)
+	if not _duvet:
+		_duvet = Sleeper.duvet(_me, self, BED_TOP, MATTRESS_TOP, Sleeper.waist(_me, self), _duvet_mat)
+		add_child(_duvet)
+		for n: Node3D in _duvet_heap:
+			n.visible = false
+
+
+func _wake_me() -> void:
+	if _duvet:
+		_duvet.queue_free()
+		_duvet = null
+	for n: Node3D in _duvet_heap:
+		n.visible = true
+	if _me:
+		Sleeper.shut_eyes(_me, false)
 
 
 ## On the bed's edge, the hands on the thighs, the head down; `tired` = chin on the hand (TV only, owner).
@@ -932,6 +949,7 @@ static func _ease(x: float) -> float:
 
 ## Everything back to how the room looks between scenes.
 func _reset_props() -> void:
+	_wake_me()
 	if _me_root:
 		_me_root.visible = false
 	if _me:
@@ -1178,8 +1196,13 @@ func _build_furniture() -> void:
 	_put(HomeProps.cushion(Vector3(0.64, 0.13, 0.42), _mat(Color(0.58, 0.55, 0.47), 0.95), 0.009, Vector2.ZERO, Vector4(0.0, 0.0, 0.16, 0.045), 3),
 		Vector3(-10.1, MATTRESS_TOP - 0.004, 9.85))
 	var red := _mat(Color(0.45, 0.17, 0.14), 0.95)
-	_put(HomeProps.cushion(Vector3(0.74, 0.06, 0.62), red, 0.014, Vector2(4, 3), Vector4.ZERO, 5, 0.25), Vector3(-10.11, MATTRESS_TOP - 0.002, 11.39)).rotation.y = 0.07
-	_put(HomeProps.cushion(Vector3(0.68, 0.06, 0.5), red, 0.018, Vector2(4, 3), Vector4.ZERO, 9, 0.25), Vector3(-10.13, MATTRESS_TOP + 0.036, 11.45)).rotation.y = -0.16
+	_duvet_mat = red.duplicate()
+	_duvet_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	_duvet_heap = [
+		_put(HomeProps.cushion(Vector3(0.74, 0.06, 0.62), red, 0.014, Vector2(4, 3), Vector4.ZERO, 5, 0.25), Vector3(-10.11, MATTRESS_TOP - 0.002, 11.39)),
+		_put(HomeProps.cushion(Vector3(0.68, 0.06, 0.5), red, 0.018, Vector2(4, 3), Vector4.ZERO, 9, 0.25), Vector3(-10.13, MATTRESS_TOP + 0.036, 11.45))]
+	_duvet_heap[0].rotation.y = 0.07
+	_duvet_heap[1].rotation.y = -0.16
 	# A shelf above it with a few things.
 	_span(Vector3(-10.6, 1.5, 10.1), Vector3(-10.38, 1.53, 11.1), metal)
 	_span(Vector3(-10.55, 1.53, 10.2), Vector3(-10.42, 1.75, 10.35), _mat(Color(0.5, 0.2, 0.25)))

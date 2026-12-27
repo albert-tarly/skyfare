@@ -8,7 +8,7 @@ signal crashed(strength: float)   # (PaxActing connects to the car's)
 const OUT := "res://export/acting/couple"
 const SIZE := Vector2i(560, 420)
 const VIEWS := [["front", Vector3(0, 0.25, -1), 0.0], ["him", Vector3(0.9, 0.2, -0.6), 0.37], ["her", Vector3(-0.9, 0.2, -0.6), -0.37],
-	["above", Vector3(0, 1, -0.35), 0.0]]
+	["above", Vector3(0, 1, -0.35), 0.0], ["cab", Vector3(0.12, 0.6, -1), -0.37]]   # (cab = about the mirror's view)
 var people: Array[Node3D] = []
 var views: Array = []
 var only: Array = []
@@ -44,13 +44,22 @@ func _ready() -> void:
 		sun.light_energy = 0.9
 		add_child(sun)
 	for i in 2:
-		var p := Models.person(Models.make_look(models[i], 2, 0), "Idle")
+		var p := Models.person(Models.make_look(models[i], 2, 0, 3), "Idle")
 		p.scale = Vector3.ONE * 0.72 * Models.size_of(p)
 		p.position = Vector3(0.37 if i == 0 else -0.37, -0.75, 0.92)
+		p.set_meta("knees", Vector2(0.45, 0.45))   # (car.gd SEAT_KNEES: the taxi's low seats)
 		add_child(p)
 		people.append(p)
 		p.add_child(PaxActing.new(p, "COUPLE", 1.0 if i == 0 else -1.0, self, "pax" if i == 0 else "pax2"))
 		Models.pose(p, 1.0, 0.0, 0.3, "Idle_Neutral", 0.4)
+	var seat := MeshInstance3D.new()   # (yellow: any of it seen through the clothes is a hole)
+	seat.mesh = BoxMesh.new()
+	(seat.mesh as BoxMesh).size = Vector3(1.4, 0.02, 0.5)
+	seat.position = Vector3(0.0, -0.09, 0.75)
+	var paint := StandardMaterial3D.new()
+	paint.albedo_color = Color(0.8, 0.8, 0.1)
+	seat.material_override = paint
+	add_child(seat)
 	for v: Array in VIEWS:
 		var vp := SubViewport.new()
 		vp.size = SIZE

@@ -235,6 +235,8 @@ static func _tint(model: Node3D, skin: int, hair: int, file := "", outfit := 0, 
 				if copy:
 					copy.albedo_color = tint
 					copy.albedo_texture = null
+				if copy and file == "F_Formal" and m.resource_name == "LimeGreen":
+					copy.cull_mode = BaseMaterial3D.CULL_DISABLED   # (on the taxi's low seats the dress folds inside out at the lap: a hole)
 				_mats[key] = copy if copy else m
 			mi.set_surface_override_material(s, _mats[key])
 
@@ -525,10 +527,52 @@ static func size_of(person_node: Node3D) -> float:
 	return float(person_node.get_meta("size", 1.0))
 
 
+## F_Formal's skirt: the middle of its front hung from the hips and sank when she sat, a V-shaped hole down to the seat.
+## Those few points now go with both thighs, as much as the cloth beside them.
+static var _laps := {}   # mesh -> copy
+
+static func _lap_cloth(model: Node3D) -> void:
+	for mi: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
+		if not mi.name.contains("Legs") or not mi.mesh or not mi.skin:
+			continue
+		if not _laps.has(mi.mesh):
+			var src := mi.mesh as ArrayMesh
+			var out := ArrayMesh.new()
+			var sk := mi.get_node(mi.skeleton) as Skeleton3D
+			var bind := {}
+			for b in mi.skin.get_bind_count():
+				var nm := str(mi.skin.get_bind_name(b))
+				bind[nm if nm != "" else sk.get_bone_name(mi.skin.get_bind_bone(b))] = b
+			for s in src.get_surface_count():
+				var a := src.surface_get_arrays(s)
+				var m := src.surface_get_material(s)
+				if m and m.resource_name == "LimeGreen":
+					var v: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
+					var ids: PackedInt32Array = a[Mesh.ARRAY_BONES]
+					var ws: PackedFloat32Array = a[Mesh.ARRAY_WEIGHTS]
+					var per := ids.size() / v.size()
+					for i in v.size():
+						if absf(v[i].x) > 0.02 or v[i].z < 0.12 or v[i].y > 1.08:
+							continue
+						var legs := lerpf(0.88, 0.73, smoothstep(0.92, 1.035, v[i].y)) * 0.5
+						var new := [["UpperLeg.L", legs], ["UpperLeg.R", legs], ["Body", 1.0 - legs * 2.0]]
+						for k in per:
+							ids[i * per + k] = int(bind[new[k][0]]) if k < 3 else 0
+							ws[i * per + k] = float(new[k][1]) if k < 3 else 0.0
+					a[Mesh.ARRAY_BONES] = ids
+					a[Mesh.ARRAY_WEIGHTS] = ws
+				out.add_surface_from_arrays(src.surface_get_primitive_type(s), a, [], {}, src.surface_get_format(s) & Mesh.ARRAY_FLAG_USE_8_BONE_WEIGHTS)
+				out.surface_set_material(s, m)
+			_laps[mi.mesh] = out
+		mi.mesh = _laps[mi.mesh]
+
+
 static func person(pick: int, anim := "Idle") -> Node3D:
 	var parts := look_parts(pick)
 	var model: Node3D = _scene(PEOPLE[int(parts.model)]).instantiate()
 	_long_arms(model)
+	if PEOPLE[int(parts.model)].contains("F_Formal"):
+		_lap_cloth(model)
 	if int(parts.style) == STYLE_ELDER:
 		ElderBody.wear(model, int(parts.model) >= 6, int(parts.skin) in ElderBody.CURLY_SKINS, int(parts.outfit))
 	_tint(model, int(parts.skin), int(parts.hair), person_file(pick), int(parts.outfit), int(parts.style))

@@ -8,6 +8,7 @@ var aims := {}   # bone index -> [Basis (skeleton space, unscaled), weight 0..1]
 var curls := {}  # finger bone index -> radians of extra curl (+ closes the hand), or [its pose rotation, weight]
 var pulls := {}  # bone index -> its place in its parent's space moves by this (a fist's palm is shorter than an open hand's)
 var rolls := {}  # wrist bone index -> [share 0..1 of the hand's turn about the forearm that the forearm takes, the wrist's neutral pose in it]
+var bends := {}  # wrist bone index -> the most (rad) its hand may point away from the forearm
 var debug := "--acting-debug" in OS.get_cmdline_user_args()
 var targets := {}   # bone index -> the arm's IK target (debug: how far the wrist misses it)
 
@@ -33,6 +34,12 @@ func _process_modification() -> void:
 			_roll_forearm(sk, b, a[0], w)
 			g = sk.get_bone_global_pose(b)
 		var want := Basis((a[0] as Basis).get_rotation_quaternion()).scaled(g.basis.get_scale())
+		if bends.has(b):   # (the arm swings faster than the hand turns: for a moment the wrist folded right over)
+			var along := sk.get_bone_global_pose(sk.get_bone_parent(b)).basis.y.normalized()
+			var fingers := want.y.normalized()
+			var over := fingers.angle_to(along) - float(bends[b])
+			if over > 0.0 and fingers.cross(along).length() > 0.001:
+				want = Basis(fingers.cross(along).normalized(), over) * want
 		var q := g.basis.get_rotation_quaternion().slerp(want.get_rotation_quaternion(), w)
 		sk.set_bone_global_pose(b, Transform3D(Basis(q).scaled(g.basis.get_scale()), g.origin))
 		if debug and Engine.get_physics_frames() % 30 == 0:

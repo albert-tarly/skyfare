@@ -7,6 +7,9 @@ extends Node3D
 ## bumps and turns; carried in the crook of the
 ## arm (cutscenes.gd) the whole bag swings under the forearm like a pendulum and the handle stays taut.
 ##
+## `flat` (the couple's shoulder bag; owner 2026-12-27: standing, her folded arms went into it): lying on its back on
+## the thighs, the bottom towards her, the clasp up, the handle hanging forward over the knees.
+##
 ## The node itself is the lap frame (PaxActing.lap_spot: origin under the middle of the bag's bottom,
 ## long side along x, y up off the thighs, -z = the knees); `model` is the mesh in model units (scaled).
 ## Call step() every frame after moving it.
@@ -19,6 +22,9 @@ const SPLIT_Y := 4.5            # model y: triangles reaching above this are the
 const LAP_LO := 1.75            # rad: on the lap, a bump lifts the handle at most this far (well past upright: it always falls forward) ...
 const LAP_REST := 0.06          # ... and it rests folded forward, its end this much (rad) short of the thighs (_lap_hi)
 const LAP_FOLD := 3.0           # rad/s: laid down from the carry (angle 0), it tips over to LAP_LO this fast
+const FLAT_BACK := 0.15          # lying flat: this share of its height is behind the lap spot, towards her
+const FLAT_DROOP := 0.22        # rad: ... and it droops this much past level with the thighs: they fall away to the knees
+const FLAT_UP := 0.7             # rad: lying flat, a bump lifts the handle at most this far off the level
 const DAMP := 2.2               # 1/s: how fast its swinging dies down
 const SWING_MAX := 0.7          # rad: carried, the bag swings at most this far from hanging straight
 const ACC_MAX := 40.0           # m/s2: a jump in position counts as no more than this
@@ -32,6 +38,9 @@ static var _top := 9.98                 # model units: the handle's top
 var model := Node3D.new()        # model units, scaled to the bag's size
 var hinge := Node3D.new()        # turns about model z (the bag's long side)
 var size := 0.15                 # m, the long side
+var flat := false                # lying on its back on the lap, not standing
+var _lo := LAP_LO                # rad: how far a bump lifts the handle on the lap, and where it rests
+var _hi := 2.4
 var angle := 0.0              # the handle's turn about the hinge: 0 = straight out of the bag (model +y),
 var spin := 0.0                  # + = towards model -x (lying on the lap: up, then forward)
 var _d := Vector3.DOWN           # carried: from the hang point to the bag
@@ -42,9 +51,10 @@ var _last_p := Vector3.INF
 var _last_pv := Vector3.ZERO
 
 
-func _init(long := 0.15, leather := Color(0.05, 0.05, 0.06)) -> void:
+func _init(long := 0.15, leather := Color(0.05, 0.05, 0.06), lying := false) -> void:
 	name = "Handbag"
 	size = long
+	flat = lying
 	if not _body_mesh:
 		_split()
 	add_child(model)
@@ -66,19 +76,28 @@ func _init(long := 0.15, leather := Color(0.05, 0.05, 0.06)) -> void:
 				m.roughness = 0.5
 				mi.set_surface_override_material(s, m)
 	model.transform = lap_local()
-	angle = _lap_hi
+	_hi = _lap_hi
+	if flat:   # (+ = up here: it droops until its end is on the thighs)
+		_lo = -asin(clampf((UNITS_THICK.y - _hinge_at.x) / (_top - _hinge_at.y), 0.0, 1.0)) - FLAT_DROOP
+		_hi = FLAT_UP
+	angle = _lo if flat else _hi
 
 
 ## The model standing upright in the lap frame (model x = thickness -> towards her (+z), y = bottom to handle -> up,
 ## z = long side -> -x).
 func lap_local() -> Transform3D:
 	var k := size / UNITS_LONG
+	if flat:   # (model x = its back -> down, y = bottom to handle -> towards the knees, z -> x)
+		var lying := Basis(Vector3(0.0, -1.0, 0.0), Vector3(0.0, 0.0, -1.0), Vector3(1.0, 0.0, 0.0))
+		return Transform3D(lying.scaled(Vector3.ONE * k), Vector3(0.0, UNITS_THICK.y * k, FLAT_BACK * _body_mesh.get_aabb().end.y * k))
 	var b := Basis(Vector3(0.0, 0.0, 1.0), Vector3(0.0, 1.0, 0.0), Vector3(-1.0, 0.0, 0.0))
 	return Transform3D(b.scaled(Vector3.ONE * k), Vector3(0.0, 0.0, -(UNITS_THICK.x + UNITS_THICK.y) * 0.5 * k))
 
 
-## Its height standing (m, unscaled), without the handle: where hands rest on it.
+## Its height on the lap (m, unscaled), without the handle: where hands rest on it.
 func lap_top() -> float:
+	if flat:
+		return (UNITS_THICK.y - UNITS_THICK.x) * size / UNITS_LONG
 	return _body_mesh.get_aabb().end.y * size / UNITS_LONG
 
 
@@ -143,14 +162,14 @@ func step(dt: float, taut := false) -> void:
 		spin += r.cross(g).dot(axis) / maxf(length, 0.02) * dt
 		spin *= exp(-DAMP * dt)
 		angle += spin * dt
-		if angle < LAP_LO - 0.05:   # just let go of (carried: 0): she lays it over
-			angle = minf(angle - spin * dt + LAP_FOLD * dt, LAP_LO)
+		if angle < _lo - 0.05 and not flat:   # just let go of (carried: 0): she lays it over
+			angle = minf(angle - spin * dt + LAP_FOLD * dt, _lo)
 			spin = 0.0
-		elif angle < LAP_LO:
-			angle = LAP_LO
+		elif angle < _lo:
+			angle = _lo
 			spin = -spin * 0.25
-		elif angle > _lap_hi:
-			angle = _lap_hi
+		elif angle > _hi:
+			angle = _hi
 			spin = -spin * 0.25
 	hinge.basis = Basis(Vector3(0.0, 0.0, 1.0), angle)
 	if taut:

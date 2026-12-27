@@ -110,3 +110,5 @@ Part of the `character-acting` skill. Poses come from `Models.pose` + extra bone
   planted feet with leg IK only once a foot stands.
 - Places are in car space at the top of station_act.gd, and the props' own sizes come from `services.gd parts()`: change the prop there and the pose follows.
 - Judge with the player page, both bodies: `python tools/make_station_page.py` -> export/acting/stations.html.
+- **Asleep in bed** (`Sleeper`; owner 2026-12-27: straight with the knees up was robotic): `sit` must be 0 lying down (0.12 lifted the thighs), thighs back until the heels touch, one leg rolled out with
+  the knee over, head turned, a hand on the belly, eyes shut. The duvet's height comes from the skinned body itself; guessing the feet from the bones left the boots poking through.

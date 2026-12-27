@@ -88,3 +88,5 @@ seed, so the same person always has the same head (ride and phone photo).
 - Lips and mouth are fitted per face by `Mouth`; brows, jaw and moustache are blend shapes on the head (`Mouth.HEAD_SHAPES`). Anybody new who speaks on screen needs a
   `Talker` child, and new takes need `python tools/make_lipsync.py`, or the mouth stays shut.
 - Judge a face where it is seen: the driver's in the mirror, flipped and cut in half. Clips: tools/render_talk.gd, then `python tools/make_talk_page.py`.
+- **A hole in the dress on the lap** (F_Formal seated, 2026-12-27): the middle column of the skirt's front followed the hips, its neighbours the thighs, so it sank into a V down to the seat.
+  `Models._lap_cloth` gives those points the neighbours' weights; the cloth is two-sided. To see such holes, put a bright seat under the person in the studio (tools/render_couple.gd).

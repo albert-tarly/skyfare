@@ -815,7 +815,7 @@ func _ready() -> void:
 	for h in ["L", "R"]:
 		_aim.targets[sk.find_bone("Wrist." + h)] = _target[h]
 	sk.add_child(_aim)
-	_find_lids(sk)
+	_lids = Sleeper.lids(sk)
 	if type == "EXEC":
 		_ear = PaxProps.wear_earpiece(person)
 		_give_cup(sk)
@@ -842,7 +842,7 @@ func _ready() -> void:
 			mi.layers = 1 | CarFx.LAYER_PASSENGER
 		person.add_child(_phone)
 	if type == "COUPLE" and who == "pax2" and int(person.get_meta("model", 0)) >= 6:   # (her shoulder bag, now on the lap)
-		var bag := SwingBag.new(PaxProps.SHOULDER_BAG, PaxProps.shoulder_color(person))
+		var bag := SwingBag.new(PaxProps.SHOULDER_BAG, PaxProps.shoulder_color(person), true)
 		_lap = bag
 		_lap_top = bag.lap_top()
 		for mi: MeshInstance3D in _lap.find_children("*", "MeshInstance3D", true, false):
@@ -1826,6 +1826,7 @@ const BAG_HANDS_BACK := 0.045
 const PURSE_HANDS := Vector3(0.06, 0.03, 0.02)   # crossed hands on the lap prop: wrist out to the side, the
                                                  # right hand that much higher, forward
 const PURSE_ROLL := 0.6   # share of the hand's turn that the forearm takes (HandAim.rolls): all of it in the wrist wrung the cuff (owner)
+const WRIST_BEND := 1.15   # rad: the couple's hands, changing from one gesture to the next, never fold over further than this
 const CLUTCH_HANDS := Vector3(0.075, 0.048, -0.012)   # his: the wrist out to the side, up off the clutch's top (a palm's thickness), + = back
 const CLUTCH_CURL := {"L": -0.03, "R": 0.12}   # ... rad per finger joint: the lower hand flat, the upper one lying over it
 const KNEEPAT_AT := 0.73     # a knee pat: the wrist that far along the thigh (hip 0 .. knee 1), the fingers over the knee
@@ -2293,8 +2294,10 @@ func _shape_hand(h: String, what: String, delta: float, fingers := "") -> void:
 				_hand["turn_" + h] = held
 				b = Basis(held)
 			_aim.aims[wrist] = [b, aim_w]
+			if type == "COUPLE":
+				_aim.bends[wrist] = WRIST_BEND
 			var arm := sk.get_bone_parent(wrist)
-			var share := lerpf(float(_hand.get("roll_" + h, 0.0)), PURSE_ROLL if what == "purse" else 0.0, 1.0 - exp(-delta * 8.0))
+			var share := lerpf(float(_hand.get("roll_" + h, 0.0)), PURSE_ROLL if what in ["purse", "lapbag"] or (type == "COUPLE" and what == "lazy") else 0.0, 1.0 - exp(-delta * 8.0))
 			_hand["roll_" + h] = share
 			_aim.rolls[wrist] = [share, (neutral[arm] as Transform3D).basis.get_rotation_quaternion().inverse() * n.get_rotation_quaternion()]
 		elif _aim.aims.has(wrist):
@@ -3111,29 +3114,6 @@ func _patting() -> float:
 
 func _bone_at(bone: String) -> Vector3:
 	return _bone_xf(bone).origin
-
-
-## Eyes shut = the eye surfaces of the head take the skin's colour (lids).
-func _find_lids(sk: Skeleton3D) -> void:
-	for mi: MeshInstance3D in sk.find_children("*", "MeshInstance3D", true, false):
-		if not mi.name.contains("Head") or not mi.mesh:
-			continue
-		var skin: Material = null
-		for s in mi.mesh.get_surface_count():
-			var m := mi.mesh.surface_get_material(s)
-			if m and m.resource_name == "Skin":
-				skin = mi.get_active_material(s)
-		if not skin:
-			continue
-		var lid := skin.duplicate() as BaseMaterial3D
-		if lid:
-			lid.albedo_color = lid.albedo_color.darkened(0.18)
-		for s in mi.mesh.get_surface_count():
-			var m := mi.mesh.surface_get_material(s)
-			var nm := m.resource_name if m else ""
-			var count := (mi.mesh.surface_get_arrays(s)[Mesh.ARRAY_VERTEX] as PackedVector3Array).size()
-			if count <= 64 and not nm.contains("brow") and nm != "Moustache":
-				_lids.append([mi, s, lid, mi.get_surface_override_material(s)])
 
 
 func _set_eyes(shut: bool) -> void:
