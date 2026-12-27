@@ -38,6 +38,8 @@ var _size := 1.0
 var _hand_len := {}          # "L"/"R" -> m, wrist to knuckles as drawn
 var _last := -1.0            # t of the last frame()
 var _planted := false
+var aboard := INF            # s: from then on the treads carry them (`origin` moves); a foot that landed before stays on the landing
+var apart := Gait.APART      # m between their ankles, at least
 var unsteady := 1.0          # how much they sway (PackMoves: hardly)
 var land_y := -0.72          # the landing (car space)
 var waist := 0.9            # m over the floor they stand on: where a hand takes a door (each their own, owner 2026-12-23)
@@ -239,7 +241,7 @@ func _walk_it(t0: float, t1: float) -> void:
 	var n := _ankle_off("N")
 	var f := _ankle_off("F")
 	var legs := _size * (ElderBody.LEGS if person.has_meta("elder") else 1.0)
-	for s: Dictionary in Gait.plan(_way_at, feet, t0, t1, (n.x - f.x) * 0.5, (n.y + f.y) * 0.5, tread, legs):
+	for s: Dictionary in Gait.plan(_way_at, feet, t0, t1, (n.x - f.x) * 0.5, (n.y + f.y) * 0.5, tread, legs, apart):
 		var h := float(s.th)
 		var off := _ankle_off(s.side)
 		var c: Vector2 = (s.ankle as Vector2) - Gait.side_way(h) * off.x - Vector2.from_angle(h) * off.y
@@ -298,7 +300,10 @@ func ready(start: float) -> void:
 			s.at.a += cos(n) * float(s.at.out)
 			s.at.b += sin(n) * float(s.at.out)
 	for a: Array in _afoot:
-		_walk_it(a[0], a[1])
+		if a.size() > 2:   # (PadMoves.stroll: its own steps, from where the feet are by then)
+			(a[2] as Callable).call()
+		else:
+			_walk_it(a[0], a[1])
 	_meet_door()
 
 
@@ -631,6 +636,49 @@ func frame(t: float) -> void:
 		_move_arm(w, _grip(w, t), float(own_arm[w]), dt)
 
 
+## What a foot that landed with `st` stands on at `t`: the treads, or still the landing.
+func _floor_of(st: Dictionary, o: Vector3, t: float) -> Vector3:
+	return origin.call(aboard) if t > aboard and float(st.t) < aboard - 0.01 else o
+
+
+## After ready(): the moment they step onto the stairs, their first foot down within `near_top` m of where the way ends; after it the
+## other foot only comes up beside it, once (owner 2026-12-26: the couple's many little steps before they rode down).
+func step_on(near_top: float) -> float:
+	var last := _way_at(float(_afoot[-1][1]) + 1.0)
+	var top: Vector2 = last[0]
+	for i in _steps.size():
+		var s: Dictionary = _steps[i]
+		if not s.has("arc") or Vector2(float(s.at.a), float(s.at.b)).distance_to(top) > near_top:
+			continue
+		var joined := false
+		var keep := _steps.slice(0, i + 1)
+		for later: Dictionary in _steps.slice(i + 1):
+			if not joined and later.side != s.side:
+				joined = true
+				keep.append(later)
+		if not joined:
+			keep.append({"t": float(s.t) + 0.5, "side": "F" if s.side == "N" else "N", "dur": 0.44, "at": {"a": top.x, "b": top.y, "dy": 0.0, "th": rad_to_deg(float(last[1])), "way": 0.0}})
+		_steps = keep
+		return float(s.t)
+	push_warning("step_on: no foot came down near the stairs' top")
+	return float(_steps[-1].t)
+
+
+## Everything `by` s later (after ready()).
+func shift(by: float) -> void:
+	for n: String in _tracks:
+		for k: Array in _tracks[n]:
+			k[0] = float(k[0]) + by
+	for w: String in _hands:
+		for k: Array in _hands[w]:
+			k[0] = float(k[0]) + by
+	for s: Dictionary in _steps:
+		s.t = float(s.t) + by
+	for a: Array in _afoot:
+		a[0] = float(a[0]) + by
+		a[1] = float(a[1]) + by
+
+
 ## The feet, the legs, the back.
 func _body(t: float) -> void:
 	_plant(true)
@@ -664,8 +712,8 @@ func _body(t: float) -> void:
 			u = clampf((t - (float(st.t) - float(st.dur))) / float(st.dur), 0.0, 1.0)
 		var up := sin(PI * u)
 		var go := smoothstep(0.05, 0.95, u)
-		var foot0 := _swivelled(o, was.at, w, heading, swivels)
-		var foot1 := _swivelled(o, now.at, w, heading, swivels)
+		var foot0 := _swivelled(_floor_of(was, o, t), was.at, w, heading, swivels)
+		var foot1 := _swivelled(_floor_of(now, o, t), now.at, w, heading, swivels)
 		var p0: Vector3 = foot0[0]
 		var p1: Vector3 = foot1[0]
 		var spot := p0.lerp(p1, go)
@@ -675,38 +723,64 @@ func _body(t: float) -> void:
 			spot += (to_taxi * arc.x + to_front * arc.y) * up
 		var high := maxf(p0.y, p1.y) - lerpf(p0.y, p1.y, go)
 		spot.y += (LIFT * far + high) * up if u < 1.0 else 0.0
-		feet[side_of(w)] = [spot, lerp_angle(foot0[1], foot1[1], go), 0.5 * far * sin(TAU * minf(u, 0.5)) if u < 1.0 else 0.0]
+		var pitch := 0.5 * far * sin(TAU * minf(u, 0.5)) if u < 1.0 else 0.0
+		feet[side_of(w)] = [spot, lerp_angle(foot0[1], foot1[1], go), pitch]
 		var bears := 1.0 - 0.85 * up
 		mid += spot * bears
 		weight += bears
 	mid /= weight
+	var walked := _walk_over(feet, o, t)
+	# Legs that go with the hips ("held" 0..1), not planted: hanging off a seat, straight out along a bed, turning on a stool.
+	# "ahead" m in front of the hips, "lift" m over the floor, "tip" rad the toes point down, "split" m the N foot is ahead of the other.
+	var held := value("held", t) if _tracks.has("held") else 0.0
+	if held > 0.0:
+		var under := _spot(o, {"a": value("a", t) + value("oa", t), "b": value("b", t) + value("ob", t), "dy": value("lift", t), "way": way}) \
+			- turn.z * value("ahead", t)
+		var split := turn.z * value("split", t) * 0.5
+		for h: String in feet:
+			var foot: Array = feet[h]
+			feet[h] = [(foot[0] as Vector3).lerp(under - split if h == side_of("N") else under + split, held), lerp_angle(foot[1], yaw, held), lerpf(foot[2], value("tip", t), held)]
 
 	# The hips: on their way, drawn a little over the foot that carries them.
 	var body := _spot(o, {"a": value("a", t) + value("oa", t), "b": value("b", t) + value("ob", t), "dy": 0.0, "way": way})
-	body += (mid - body) * Vector3(1, 0, 1) * 0.22
+	var shift := (mid - body) * Vector3(1, 0, 1)
+	shift -= turn.z * shift.dot(turn.z) * walked   # (only from side to side: forth and back made the walk jerk)
+	body += shift * 0.22 * (1.0 - held)
 	var to_person := Models._local_xform(sk, person)
 	var seat := value("seat", t) if _tracks.has("seat") else 0.0
 	var free := body
 	for i in 4:   # (again if an arm holding on is too short: it pulls them along)
 		var at := Vector3(body.x, o.y, body.z)
-		at.y = _height(at, turn, to_person, feet) - value("sag", t) - (ElderBody.KNEES * _size if person.has_meta("elder") else 0.0)
+		at.y = _height(at, turn, to_person, feet, lerpf(0.012, 0.03, walked)) - value("sag", t) - (ElderBody.KNEES * _size if person.has_meta("elder") else 0.0)
 		if seat > 0.0:   # (SitMoves: sitting down, the origin at "sy" above `origin`, whatever the legs reach)
 			at.y = lerpf(at.y, o.y + value("sy", t), seat)
 		person.global_transform = Transform3D(turn.scaled(Vector3.ONE * _size), at)
-		var turns := _legs(at, turn, to_person, feet)
+		var turns := _legs(at, turn, to_person, feet, held)
 		_back(turns, t, f, s)
 		_arms(turns, t, f, s)
 		Models.pose(person, 0.0, 0.0, 0.0, "Idle_Neutral", 0.0, Vector2.ZERO, 0.0, turns)
 		var pull := _pull(t)
 		if pull.length() < 0.002:
 			break
-		body = free + (body + pull - free).limit_length(DRAG)
+		body = free + (body + pull - free).limit_length(_most)
 	for h: String in feet:   # (the foot bones follow the shins: level, turned their own way, the heel up first)
 		var b := sk.find_bone("Foot." + h)
 		var want := Basis(Vector3.UP, float(feet[h][1]) - yaw) * Basis(Vector3.RIGHT, float(feet[h][2])) * (_rest[b] as Transform3D).basis.orthonormalized()
 		var parent: Basis = (person.get_meta("bones") as Array)[sk.get_bone_parent(b)].basis
 		parent = (to_person.basis.orthonormalized().inverse() * parent).orthonormalized()
 		sk.set_bone_pose_rotation(b, (parent.inverse() * want).get_rotation_quaternion())
+	if walked > 0.0:
+		_carry_on(t, walked)
+
+
+## A walk of another kind laid over `feet` ({"L"/"R": [spot, yaw, toes down]}) at `t`: how much of it, 0..1 (PadMoves) ...
+func _walk_over(_feet: Dictionary, _o: Vector3, _t: float) -> float:
+	return 0.0
+
+
+## ... and what the back and the arms do in it, over the pose just set.
+func _carry_on(_t: float, _k: float) -> void:
+	pass
 
 
 ## Over to the ordinary poses (the sill, the seat), once this frame's is set: the arms let go by `k` 0..1.
@@ -771,8 +845,7 @@ func _leg(h: String) -> Array:
 
 
 ## How high the person's origin can be with the feet there (as HomeBody._height: a soft lowest).
-func _height(at: Vector3, turn: Basis, to_person: Transform3D, feet: Dictionary) -> float:
-	const SOFT := 0.012
+func _height(at: Vector3, turn: Basis, to_person: Transform3D, feet: Dictionary, soft := 0.012) -> float:
 	var tops: Array[float] = []
 	var low := INF
 	for h: String in feet:
@@ -787,11 +860,11 @@ func _height(at: Vector3, turn: Basis, to_person: Transform3D, feet: Dictionary)
 		low = minf(low, tops[-1])
 	var sum := 0.0
 	for y in tops:
-		sum += exp((low - y) / SOFT)
-	return low - SOFT * log(sum)
+		sum += exp((low - y) / soft)
+	return low - soft * log(sum)
 
 
-func _legs(at: Vector3, turn: Basis, to_person: Transform3D, feet: Dictionary) -> Dictionary:
+func _legs(at: Vector3, turn: Basis, to_person: Transform3D, feet: Dictionary, held := 0.0) -> Dictionary:
 	var turns := {}
 	var back := to_person.affine_inverse()
 	for h: String in feet:
@@ -806,6 +879,7 @@ func _legs(at: Vector3, turn: Basis, to_person: Transform3D, feet: Dictionary) -
 		var fwd := Vector3(0.15 if h == "L" else -0.15, 0, 1)   # the knees go forwards, a touch out, half with a foot left behind in a turn
 		var behind := angle_difference(atan2(turn.z.x, turn.z.z), float(feet[h][1]))
 		fwd = fwd.rotated(Vector3.UP, clampf(0.5 * behind, -0.6, 0.6))
+		fwd.y += held * smoothstep(0.5, 0.9, along.z)   # (a leg lying straight ahead bends upwards: "forwards" is along it, only the "out" was left)
 		fwd = (fwd - along * along.dot(fwd)).normalized()
 		var c := clampf((l1 * l1 + d * d - l2 * l2) / (2.0 * l1 * d), -1.0, 1.0)
 		var bent := along * (c * l1) + fwd * (sqrt(1.0 - c * c) * l1)
@@ -856,6 +930,7 @@ func _arms(turns: Dictionary, t: float, f: float, s: float) -> void:
 # flip and the wrist to fold back: limbs like a rag doll's, owner.)
 
 const HOLDS := ["roof", "door_top"]   # grips that carry their weight (not the handle: nobody leans to it, owner 2026-12-22)
+const TO_RAIL := 0.045       # m nearer to the handrail, at most
 const DRAG := 0.16           # m a hand holding on may draw the body off its feet's way, at most (owner 2026-12-23: they leaned far out and glided back)
 const ARM_OUT := 0.965       # how straight an arm gets, at most
 const ARM_IN := 0.36         # ... and how folded
@@ -868,19 +943,27 @@ const CURLS := {             # the three finger joints, rad
 	"claw": Vector3(0.1, 0.45, 0.4),     # fingertips pressed on
 	"flat": Vector3(0.1, 0.15, 0.1),
 }
+var _most := 0.0             # m it may drag the body, now
 var _now := {}               # "N"/"F" -> {p, v: the wrist from the shoulder, goal, own: 0..1 of the arm is worked out here}
 
 
 ## World, level: how far the arms that hold on drag the body along.
 func _pull(t: float) -> Vector3:
 	var sum := Vector3.ZERO
+	_most = 0.0
 	for w: String in _hands:
 		var g := _grip(w, t)
-		if float(g.holds) < 0.01:
+		if float(g.holds) + float(g.rail) < 0.01:
 			continue
 		var arm := _arm(w)
 		var to := (g.spot as Vector3) - (arm[0] as Vector3)
 		var most := (float(arm[1]) + float(arm[2])) * ARM_OUT
+		if float(g.rail) > 0.01:   # (riding down, the rail is a little too far below: they stand that much nearer to it)
+			var beside := person.global_basis.x.normalized()
+			sum += beside * signf(beside.dot(to)) * minf(maxf(to.length() - most, 0.0) * 2.0, TO_RAIL) * float(g.rail)
+			_most = maxf(_most, TO_RAIL * float(g.rail))
+			continue
+		_most = DRAG
 		if to.length() > most:
 			var flat := Vector3(to.x, 0, to.z)
 			# (level: as far as it takes to bring the shoulder within reach)
@@ -966,7 +1049,20 @@ func _taken(w: String, name: String) -> Array:
 		var fore := (wrist - (_elbow(h, wrist, arm[1], arm[2])[0] as Vector3)).normalized()
 		var off := fore.angle_to(dir)
 		bent = dir if off <= BEND else fore.slerp(dir, BEND / off)
-	return [(r[0] as Vector3) - bent * float(_hand_len[h]), _hand(bent, r[2]), CURLS[r[3]]]
+	var to_knuckles := knuckles(h, bent, r[2]) if (r as Array).size() > 4 else bent * float(_hand_len[h])
+	return [(r[0] as Vector3) - to_knuckles, _hand(bent, r[2]), CURLS[r[3]]]
+
+
+## From the wrist to the knuckles as drawn, world, with the hand turned that way. (They aren't quite on the line the fingers
+## point along: with `_hand_len` alone a big hand floated 3 cm over the handrail. A grip with a fifth entry gets this.)
+func knuckles(h: String, fingers: Vector3, palm: Vector3) -> Vector3:
+	var wrist: Transform3D = _rest[sk.find_bone("Wrist." + h)]
+	var back := sk.global_basis.orthonormalized()
+	var turned := back * HandAim.hand_basis(person, wrist.basis, h, back.inverse() * fingers, back.inverse() * palm)
+	var at := Vector3.ZERO
+	for f: String in ["Index2.", "Middle2.", "Ring2."]:
+		at += ((_rest[sk.find_bone(f + h)] as Transform3D).origin - wrist.origin) / 3.0
+	return turned * (wrist.basis.orthonormalized().inverse() * at) * Models.HAND_SCALE * sk.global_basis.get_scale().x
 
 
 ## From `a` to `b`, seen from the shoulder: a swing round it (in a straight line the hand came so close past the shoulder
@@ -994,7 +1090,7 @@ static func _frame(a: Vector3, b: Vector3) -> Basis:
 ## how firmly it's there, the hand's own turn and how much of it, the fingers.
 func _grip(w: String, t: float) -> Dictionary:
 	var shoulder: Vector3 = _arm(w)[0]
-	var o := {"spot": Vector3.ZERO, "weight": 0.0, "holds": 0.0, "locked": 0.0, "hand": Quaternion(), "aim": 0.0, "curl": CURLS.loose}
+	var o := {"spot": Vector3.ZERO, "weight": 0.0, "holds": 0.0, "rail": 0.0, "locked": 0.0, "hand": Quaternion(), "aim": 0.0, "curl": CURLS.loose}
 	for g: Array in _hands[w]:
 		if t < float(g[0]):
 			break
@@ -1008,6 +1104,7 @@ func _grip(w: String, t: float) -> Dictionary:
 		o.aim = lerpf(o.aim, on if to[1] != null else 0.0, k)
 		o.weight = lerpf(o.weight, on, k)
 		o.holds = lerpf(o.holds, on if g[1] in HOLDS else 0.0, k)
+		o.rail = lerpf(o.rail, on if str(g[1]).begins_with("rail") else 0.0, k)
 		o.locked = lerpf(o.locked, on, smoothstep(0.0, 0.5, u)) if on > 0.0 else lerpf(o.locked, 0.0, smoothstep(0.0, 0.4, u))
 		o.curl = (o.curl as Vector3).lerp(to[2] if on > 0.0 else CURLS.loose, k)
 	return o
@@ -1022,7 +1119,10 @@ func _move_arm(w: String, g: Dictionary, own: float, dt: float) -> void:
 	var shoulder: Vector3 = arm[0]
 	var level := sk.global_basis.orthonormalized()   # (the way they face)
 	var goal := _round((arm[3] as Vector3) - shoulder, (g.spot as Vector3) - shoulder, g.weight)
-	goal = level.inverse() * goal.normalized() * clampf(goal.length(), (l1 + l2) * ARM_IN, (l1 + l2) * ARM_OUT)
+	var way := level.inverse() * goal.normalized()
+	if _now.has(w):   # (a spot right at the shoulder has no way of its own: the hand flicked 24 cm for a frame, the Tourist's strap)
+		way = ((_now[w].p as Vector3).normalized().lerp(way, smoothstep(0.0, 0.08, goal.length()))).normalized()
+	goal = way * clampf(goal.length(), (l1 + l2) * ARM_IN, (l1 + l2) * ARM_OUT)
 	if not _now.has(w):
 		_now[w] = {"p": goal, "v": Vector3.ZERO, "goal": goal, "own": own}
 	var s: Dictionary = _now[w]

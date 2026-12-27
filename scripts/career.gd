@@ -22,6 +22,7 @@ static var look := 0             # the driver's model (Models.PEOPLE index), rea
 static var wizard_slot := 0      # open the menu straight at "new career" for this slot (after a game over)
 static var reel := false          # --reel: hide the player's careers from the title screen
 static var tutorial := false      # the tutorial (tutorial.gd) is being played (in TUTORIAL_SLOT; tests: slot 0)
+static var test_look := 0        # --look=<n>
 static var _checked_args := false
 const TUTORIAL_SLOT := 9         # the tutorial's own save (slot9.json): resumed from its lesson, restartable
 
@@ -32,7 +33,7 @@ static func check_args() -> void:
 		return
 	_checked_args = true
 	for a in OS.get_cmdline_user_args():
-		if a in TEST_FLAGS or a.begins_with("--spawn-y=") or a.begins_with("--sound-demo="):
+		if a in TEST_FLAGS or a.begins_with("--spawn-y=") or a.begins_with("--sound-demo=") or a.begins_with("--test-save"):
 			menu = false
 			slot = 0
 		if a == "--reel" or a == "--reel-update":   # the gameplay / 0.7.1 reels start at the menu but play in slot 0
@@ -48,6 +49,11 @@ static func check_args() -> void:
 			tutorial = true
 			if a == "--test-tutorial":
 				pending = {"name": "Driver"}
+	for a in OS.get_cmdline_user_args():   # (--test-save runs side by side: a file each, save_test.gd deletes it)
+		if a.begins_with("--look=") and slot == 0:   # (the driver in a test: Models.PEOPLE index)
+			test_look = a.get_slice("=", 1).to_int()
+		if a.begins_with("--test-slot=") and slot == 0:
+			slot = clampi(a.get_slice("=", 1).to_int(), 20, 29)
 	migrate()
 
 
@@ -83,6 +89,24 @@ static func delete(s: int) -> void:
 	for ext in ["", ".bak", ".tmp"]:
 		if FileAccess.file_exists(path(s) + ext):
 			DirAccess.remove_absolute(ProjectSettings.globalize_path(path(s) + ext))
+
+
+## Slot `s` from day 1 with the same driver: name, look, strength, flaw and, in creative, its rules and money
+## (owner, 2026-12-26). The game starts it at the next scene reload.
+static func again(s: int) -> void:
+	var d := summary(s)
+	var body: Dictionary = d.get("needs", {})
+	pending = {"name": str(d.get("name", "Driver")), "look": int(d.get("look", 0))}
+	for id: String in ["strength", "flaw"]:
+		if body.has(id):
+			pending[id] = str(body[id])
+	if bool(d.get("creative", false)):
+		pending["rules"] = d.get("rules", {})
+		pending["money"] = float(d.get("start_money", Economy.START_MONEY))
+	delete(s)
+	slot = s
+	look = int(pending.look)
+	menu = false
 
 
 ## The slot played most recently (0 if none can be continued).

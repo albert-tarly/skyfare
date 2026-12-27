@@ -90,6 +90,7 @@ not be immune to the fog, and the smog must not become a layered cloud (both wer
 | Sonar: a red ring that reveals surfaces through the smog; hard crashes damage it | Built |
 | Visible damage: sparks, soot, cracks from 50 %, blood from 75 %; repairs clear it | Built |
 | 100 % damage = totalled: $10,000 debt, paid $500 a day or any time in the bank app; new car at the leasing depot | Built |
+| Crashing with a passenger on board: the leasing company fines you $100 per hard hit (at most 3 a ride); wrecking the car with them inside adds $1,000 to the debt (owner, 2026-12-25) | Built |
 | Navigation line, next-turn hint, and the Navi phone app (fuel, food, sleep pods, home) | Built |
 | Upgrades (below) | Agreed |
 
@@ -112,6 +113,10 @@ not be immune to the fog, and the smog must not become a layered cloud (both wer
 | Driver's look, clothes and voice are free choices. Gender never changes the rules | Built |
 | One strength and one flaw | Built |
 | Three career slots, autosave (each morning, after rides, at home, on exit), crash-safe files | Built |
+| Leaving the game never gets you out of anything: the ride and its passenger, the offers, police stops, chases, arrests, a wreck, a tow and a paid station are saved and go on after loading (owner, 2026-12-26) | Built, needs playtest |
+| The same passenger type never comes twice in a row (owner, 2026-12-26) | Built, needs playtest |
+| Restart with the same driver (name, look, traits, creative rules) from the pause menu, the careers list and the end screen (owner, 2026-12-26) | Built, needs playtest |
+| Breathing at the window at home; "critical damage only" repair down to 40 % at the garage, the sonar left alone (owner, 2026-12-26) | Built, needs playtest |
 | **Creative:** 12 rule switches, presets, starting money, editable during play | Built |
 | **Tutorial:** 6 lessons with its own save | Built |
 | Retire when you choose (below) | Agreed |
@@ -140,6 +145,8 @@ retire (phone, home, or flying to the beach), and whether the lease and firing s
 - Including smog rides must beat avoiding them. Taking every ride blindly must be punished.
 - Balance changes are checked with the simulator (`tools/econ_sim.gd`). It must first learn about fines, suburb fares,
   passenger types, upgrades and the permit; it covers none of these yet.
+- **A human-like test player** (owner, 2026-12-20; Agreed, later): a bot that plays with slow reactions and mistakes, to
+  check that the balance works for people and not only on paper. After the friends build, before upgrade prices are set.
 
 ### Crown Permit
 - Without it you can fly in the Crown and pay the toll, but you get no Crown ride offers.
@@ -156,6 +163,7 @@ retire (phone, home, or flying to the beach), and whether the lease and firing s
 | High fatigue degrades control (lag, wobble, micro-sleeps) before the blackout | Built |
 | Rage: the driver shouts; holding a key to breathe calms them | Built |
 | Fuel, food and sleep stations on rooftops and wall ledges | Built |
+| Detailed station scenes: the driver gets out and refuels with the hose; climbs into the sleep capsule; parks sideways and eats at a table (owner, 2026-12-24; reworked after the owner's notes 2026-12-26) | Built, waiting for the owner's look |
 | Sleep at home (free), in a pod (paid) or nap in the air (police risk above the smog) | Built |
 | Home: a small, dirty room on floor 203 in the smog, with bed, tea, fridge, TV and door. The clock runs there, hunger and fatigue at half speed (owner, 2026-12-20) | Built |
 | The driver acts out needs in the mirror: hits the panel, yawns, rubs the belly, ducks in a crash | Agreed, later |
@@ -191,6 +199,19 @@ retire (phone, home, or flying to the beach), and whether the lease and firing s
 | Streamer | Asks for stunts in return for tips |
 | Night-Shift Worker | Rarely tips; a calm ride lowers your rage |
 | An accepted ride can be dropped on the way to the pickup (key 0) for $25, no star lost | Built |
+
+**More types, later** (owner, 2026-12-20 and 2026-12-25; documented only, not before Early Access unless the owner says so)
+
+| Type | Notes so far | Status |
+|---|---|---|
+| The Cinephile | Modelled on the owner's friend Lilya. Details (looks, lines, ride rules) come from the owner | Draft |
+| Police officer | Off duty or on the way to a shift | Draft |
+| Dog owner or dog handler | Needs a dog model that can board and sit | Draft |
+| Parent with a child | Needs a child model and a second small seat pose | Draft |
+
+- The Cinephile may only mention made-up films, actors and quotes (section 11, legal requirements).
+- Ask Lilya before their name, looks or voice go into a build.
+- Each new type needs its own rule, lines in 3 languages, voices, acting and props, like the 10 above.
 
 Approved lines and voice decisions: [docs/voice_scripts_decisions.md](docs/voice_scripts_decisions.md).
 Acting: [docs/passenger_acting_plan.md](docs/passenger_acting_plan.md).
@@ -250,7 +271,16 @@ build from it before that.
 | Every spoken line has a subtitle | Built |
 | Remappable keys, reduced camera shake, field of view, colour-blind check | Draft. Needed by 1.0 at the latest |
 | Steam achievements and cloud saves | Agreed, by 1.0 |
+| Achievements inside the game, the same list as on Steam (below) | Draft |
 | Smooth play on a weak PC, with lower graphics settings if needed | Agreed. Target PC is open |
+
+### Achievements (first list, Draft)
+- **Firsts:** first ride, first lease paid, first nap in the smog, first escape, first bribe, first swim in the sea.
+- **Skill:** a perfect Crown ride, 10 rides without a scratch, a Streamer dare, a patrol car wrecked in the smog, a 5.0
+  rating over 20 rides.
+- **Funny:** a Partier sick in your cab, caught napping, punching the dashboard, two missed leases and still employed,
+  a brand-new car wrecked on day one.
+- **Long-term:** all passenger types carried, every zone in one day, $25k / $50k / $100k, retiring to the beach.
 
 ### Legal requirements
 - No names, characters or scenes taken from films, and no real brands.

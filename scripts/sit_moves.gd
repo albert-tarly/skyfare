@@ -41,6 +41,7 @@ var ik: SkeletonModifier3D   # the stairs scene's arm IK of this person, off mea
 var from := 0.0              # scene time these moves have them ...
 var till := 0.0
 var done := false            # ... and let them go
+var door_room := 0.0         # m the door is longer than the rear one: that much further out of its way
 var stoop := 0.0             # rad their back is bent anyway (the Old-Timer): that much less leaning out of the opening
 var tries := 1               # getting up: 2 = back down once (the Partier)
 
@@ -130,7 +131,7 @@ func _set_off(o: float, dur: float, p: Vector2, q: Vector2) -> void:
 
 ## Out of the opening door's way: straight back from where they face (`th`), never sideways (owner 2026-12-24).
 func _back_off(p: Vector2, th: float) -> Vector2:
-	var far := CLEAR + stoop * 0.6   # (a bent back puts the head ahead of the feet)
+	var far := CLEAR + door_room + stoop * 0.6   # (a bent back puts the head ahead of the feet)
 	var to := p
 	while to.distance_to(HINGE) < far and to.x < 1.7:
 		to -= _way(th) * 0.01
@@ -146,8 +147,8 @@ func _shut_spot(to: Vector3) -> Array:
 	var least := INF
 	for i in 14:
 		for j in 16:
-			var p := Vector2(1.46 + 0.025 * i, 1.34 + 0.015 * j)   # (on the landing: its outer edge is at 1.85; back by the stairs already)
-			if p.distance_to(HINGE) < SWING:
+			var p := Vector2(1.46 + 0.025 * i, 1.34 + door_room + 0.015 * j)   # (on the landing: its outer edge is at 1.85; back by the stairs already)
+			if p.distance_to(HINGE) < SWING + door_room:
 				continue
 			for k in 8:
 				var th := 60.0 + 8.0 * k
@@ -321,6 +322,8 @@ func sit_in(o: float, from: Vector2, th: float, how := {}) -> void:
 ## `o` = the moment they start, seated; `top` = the stairs' top (car space x, z), `th_top` = the heading down the stairs.
 ## `how`: door: "push" (they open it, `wide` far), "power", "open" (somebody holds it); lead: s sitting there first;
 ## then: "shut" = they shut the door and go to the stairs; "past" = straight to the stairs, somebody else has the door;
+##   "stay" = they shut the door and stand there (on their feet until `till`);
+##   "ride" = "shut", but straight on down the stairs, still turning (the couple);
 ##   "hand" = clear of the door, turned to `th`: somebody else's moves go on from there;
 ## at: where "hand" leaves them (else clear of the door with its edge in reach); look: s looking round, once right round on the spot (riding down: `origin` moves);
 ## busy: hands with something to do of their own (own_arm).
@@ -335,7 +338,7 @@ func sit_out(o: float, top: Vector2, th_top: float, how := {}) -> void:
 	var swung := Vector2(_f("in_x"), _f("in_z"))
 	var feet_in := Vector2(_f("feet_x"), _f("feet_z"))
 	var floor_dy := _f("floor_dy")
-	var half := minf(wide, 0.5)   # (they catch it there, coming back by itself: further open it is out of reach)
+	var half := minf(wide, float(how.get("catch", 0.5)))   # (they catch it there, coming back by itself: further open it is out of reach)
 	var spot := _shut_spot(with_door.call(half, func() -> Vector3: return to_car.call((grips["edge"] as Callable).call()[0])))
 	var free: Array[String] = []   # hands with nothing else to do
 	for w: String in ["N", "F"]:
@@ -390,6 +393,10 @@ func sit_out(o: float, top: Vector2, th_top: float, how := {}) -> void:
 	var k2 := lerpf(seat_size, size0, 0.6)
 	var mid := swung.lerp(sit, 0.5)
 	key(w0, at(swung.x, swung.y, {"th": 92.0, "f": lean * 0.2 - stoop, "hy": 0.1, "size": k1, "sy": _sit_y(k1)}))
+	if how.has("hop"):   # (PadMoves: the seat is high over the pad)
+		var landed: float = (how.hop as Callable).call(w0, size0, k2)
+		_walk_shut(o, landed - 0.35, landed, gap, spot, wide, half, door, then, how)
+		return
 	key(w0 + 0.55, at(mid.x, mid.y, {"th": 135.0, "f": lean, "hy": 0.2, "size": k2, "sy": _sit_y(k2)}))
 	step(w0 + 0.75, "N", 0.6, at(gap.x - 0.04, gap.y + 0.02, {"dy": 0.0, "th": 160.0}))
 	key(w0 + 1.1, at(sit.x, sit.y, {"th": 180.0, "f": lean * 0.95, "size": size0, "sy": _sit_y(size0)}))
@@ -432,9 +439,7 @@ func sit_out(o: float, top: Vector2, th_top: float, how := {}) -> void:
 			over = g + 1.65
 		length = _real(over) - o
 		return
-	# Clear of the door's swing, walking towards the tail, and round.
 	var c: Vector2 = how.get("at", Vector2(spot[0], spot[1]))
-	var th_c := float(spot[2])
 	if then == "hand":
 		var th: float = how.th
 		key(g + 0.45, at(lerpf(gap.x, c.x, 0.6), lerpf(gap.y, c.y, 0.6), {"th": 232.0}))
@@ -444,6 +449,46 @@ func sit_out(o: float, top: Vector2, th_top: float, how := {}) -> void:
 		clear = _real(g + 0.9)
 		length = _real(g + 1.45) - o
 		return
+	var th_c := float(spot[2])
+	var e := _walk_shut(o, s + 0.7, g, gap, spot, wide, half, door, then, how)
+	if then == "stay":
+		return
+	if stow != "":
+		grab(stow, e + 0.1, "aside" + stow, 0.0, 0.5)
+	# To the stairs, the short way round (owner 2026-12-24: they went nearly right round on the spot).
+	var end := th_top
+	key(e, at(c.x, c.y, {"th": th_c}))
+	if then == "ride":   # (turning as they go: a step round, a step onto the stairs, the rest of the turn on the way down)
+		key(e + 0.5, at(lerpf(c.x, top.x, 0.3), lerpf(c.y, top.y, 0.3), {"th": 160.0}))
+		key(e + 0.95, at(top.x, top.y, {"th": lerpf(160.0, end, 0.8), "f": 0.0, "hx": 0.0, "hy": 0.0}))
+		key(e + 1.5, {"th": end})
+		on_feet(s + 0.7, e + 1.0)
+		length = _real(e + 1.5) - o
+		return
+	key(e + 0.6, at(c.x, c.y, {"th": 170.0}))   # (round by the nose first, then there walking forwards)
+	key(e + 0.95, {"th": 200.0})
+	e += 0.5
+	var way := maxf(_walk_time(c, top, 0.6), 1.0)
+	key(e + way * 0.9, at(top.x, top.y, {"th": 192.0}))
+	e += way + 0.2
+	key(e, at(top.x, top.y, {"th": end, "f": 0.0, "hx": 0.0, "hy": 0.0}))
+	e += 0.05
+	if how.has("look"):   # (the Streamer: the view, for the chat)
+		var t := float(how.look)
+		# (once right round on the spot, evenly, the camera ahead of them; the feet are Gait's)
+		key(e, {"th": end})
+		for i in range(1, 9):
+			key(e + t * 0.02 + (t * 0.98 - LOOK_REST) * i / 8.0, {"th": end - 45.0 * i})
+		e += t
+	on_feet(s + 0.7, e - (LOOK_REST if how.has("look") else 0.0))
+	length = _real(e) - o
+
+
+## Out of the opening (`gap`, there at `g`, on their feet since `feet`), clear of the door's swing, walking towards the tail,
+## round, and the door shut. Returns when it is.
+func _walk_shut(o: float, feet: float, g: float, gap: Vector2, spot: Array, wide: float, half: float, door: String, then: String, how: Dictionary) -> float:
+	var c: Vector2 = how.get("at", Vector2(spot[0], spot[1]))
+	var th_c := float(spot[2])
 	key(g + 0.5, at(lerpf(gap.x, c.x, 0.55), lerpf(gap.y, c.y, 0.55), {"th": 222.0}))
 	key(g + 1.05, at(c.x, c.y, {"th": 212.0}))
 	key(g + 1.75, at(c.x, c.y, {"th": th_c}))
@@ -464,25 +509,8 @@ func sit_out(o: float, top: Vector2, th_top: float, how := {}) -> void:
 	key(g + 1.1, at(c.x, c.y, {"th": th_c - 15.0}))
 	var e := g + 1.45
 	leaving = _real(e)
-	if stow != "":
-		grab(stow, e + 0.1, "aside" + stow, 0.0, 0.5)
-	# To the stairs, the short way round (owner 2026-12-24: they went nearly right round on the spot).
-	var end := th_top
-	key(e, at(c.x, c.y, {"th": th_c}))
-	key(e + 0.6, at(c.x, c.y, {"th": 170.0}))   # (round by the nose first, then there walking forwards)
-	key(e + 0.95, {"th": 200.0})
-	e += 0.5
-	var way := maxf(_walk_time(c, top, 0.6), 1.0)
-	key(e + way * 0.9, at(top.x, top.y, {"th": 192.0}))
-	e += way + 0.2
-	key(e, at(top.x, top.y, {"th": end, "f": 0.0, "hx": 0.0, "hy": 0.0}))
-	e += 0.05
-	if how.has("look"):   # (the Streamer: the view, for the chat)
-		var t := float(how.look)
-		# (once right round on the spot, evenly, the camera ahead of them; the feet are Gait's)
-		key(e, {"th": end})
-		for i in range(1, 9):
-			key(e + t * 0.02 + (t * 0.98 - LOOK_REST) * i / 8.0, {"th": end - 45.0 * i})
-		e += t
-	on_feet(s + 0.7, e - (LOOK_REST if how.has("look") else 0.0))
-	length = _real(e) - o
+	if then == "stay":   # (PadMoves: the door is shut, the caller's moves go on from here)
+		key(e, at(c.x, c.y, {"th": th_c}))
+		on_feet(feet, float(how.till))
+		length = _real(e) - o
+	return e

@@ -247,8 +247,8 @@ const ACTS := {
 		# the police pull the taxi over / chase it: a look out at them first
 		"POLICE": {"at": [[0.0, {"R": "heart", "look": "window"}], [0.4, {"R": "heart", "look": "driver"}], [0.9, {"look": "driver"}]]},
 		# "these old knees": a little lean forward, both hands patting the knees (owner)
-		"BOARD_1": {"at": [[0.0, {"look": "driver"}], [0.3, {"L": "kneepat", "R": "kneepat", "fwd": 0.3, "look": Vector2(0.0, 0.4)}],
-			[0.62, {"L": "kneepat", "R": "kneepat", "fwd": 0.3, "look": "driver"}], [0.85, {"L": "kneepat", "R": "kneepat", "look": "driver"}]]},
+		"BOARD_1": {"at": [[0.0, {"look": "driver"}], [0.3, {"L": "kneepat", "R": "kneepat", "fwd": 0.1, "look": Vector2(0.0, 0.3)}],
+			[0.62, {"L": "kneepat", "R": "kneepat", "fwd": 0.1, "look": "driver"}], [0.85, {"L": "kneepat", "R": "kneepat", "look": "driver"}]]},
 		# "Don't rush, dear.": a hand patting the air down, gently
 		"BOARD_2": {"at": [[0.0, {"R": "hush", "look": "driver"}], [0.5, {"look": "driver", "nod": 0.6}]]},
 		# "Floor one-twelve. Yes, in the smog. I was born there": down out of the window
@@ -1727,6 +1727,8 @@ func _place_hand(h: String, what: String, delta: float) -> void:
 		pole = Vector3(s * 0.4, -0.5, -0.1)
 	elif what == "flat":   # the Android: elbows by the sides, the same on both
 		pole = Vector3(s * 0.28, -0.5, 0.25)
+	elif what == "kneepat":   # elbows out and a little back, the forearm coming down onto the leg
+		pole = Vector3(s * 0.6, -0.15, 0.3)
 	elif what == "ring":
 		pole = Vector3(s * 0.45, -0.6, -0.2)
 	elif what in ["purse", "stick"]:   # elbows by the sides, a little out
@@ -1823,14 +1825,14 @@ const LAP_LIFT := {7: 0.025, 8: -0.012}
 const BAG_HANDS_BACK := 0.045
 const PURSE_HANDS := Vector3(0.06, 0.03, 0.02)   # crossed hands on the lap prop: wrist out to the side, the
                                                  # right hand that much higher, forward
-const KNEEPAT_AT := 0.66     # a knee pat: the wrist that far along the thigh (hip 0 .. knee 1), the fingers over the knee
-const KNEEPAT_UP := 0.105    # m from the bone line up to the wrist (the leg's top is +0.07..0.08 there on both Elders,
-                             # measured on the seated skinned mesh): the palm lies on the cloth
-const FLAT_UP := 0.088       # ... the Android's, not patting: lower, the fingers tipped onto the cloth
+const KNEEPAT_AT := 0.73     # a knee pat: the wrist that far along the thigh (hip 0 .. knee 1), the fingers over the knee
+const KNEEPAT_UP := 0.098    # m from the bone line up to the wrist, square to the thigh
+const FLAT_UP := 0.088       # ... the Android's, not patting (straight up from the line): the fingers tipped onto the cloth
 const FLAT_TIP := 0.12       # rad
-const PAT_SLOPE_M := 6.0     # deg, his (owner: the wrist tipped up a little)
-const PAT_SLOPE := 18.0      # deg: the hand tipped down along the thigh's slope towards the knee
-const PAT_TIP := 0.5   # rad: how far a pat lifts the fingers at the wrist
+const PAT_DROOP := 0.12      # rad: the fingers that much down onto the cloth
+const PAT_IN := 0.2          # rad: the hands turned in, towards each other
+const PAT_OUT := 0.015       # m: the wrist that far to the outer side of the thigh's middle
+const PAT_TIP := 0.45   # rad: how far a pat lifts the fingers at the wrist
 const BAG_ARM := 0.045   # the forearm's middle this far above the bag's top
 const BRACE_AT := Vector2(0.0, 0.16)   # the other hand bracing on the bag (bag space: x forward, z towards them)
 
@@ -1869,7 +1871,7 @@ const HAND_SHAPES := {
 	"pointat": Vector3(0.0, 0.0, 1.3), "hisarm": Vector3(0.0, 0.0, 0.5), "between": Vector3(0.0, 0.0, 0.25), "around": Vector3(0.0, 0.0, 0.5),
 	"clap": Vector3(0.0, 0.0, 0.05), "throw": Vector3(0.0, 0.0, 0.1), "lapbag": Vector3(0.0, 0.0, 0.35),
 	"flat": Vector3(0.0, 0.0, 0.06), "ring": Vector3(0.0, 0.0, 1.3),
-	"stick": Vector3(0.0, 0.0, 0.95), "kneepat": Vector3(0.0, 0.0, 0.2), "heart": Vector3(0.0, 0.0, 0.15), "hush": Vector3(0.0, 0.0, 0.12),
+	"stick": Vector3(0.0, 0.0, 0.95), "kneepat": Vector3(0.0, 0.0, 0.3), "heart": Vector3(0.0, 0.0, 0.15), "hush": Vector3(0.0, 0.0, 0.12),
 	"kite": Vector3(0.0, 0.0, 0.3), "wag": Vector3(0.0, 0.0, 1.3), "collar": Vector3(0.0, 0.0, 0.7), "headtap": Vector3(0.0, 0.0, 0.25),
 	"lapel": Vector3(0.0, 0.0, 0.45), "clutch": Vector3(0.0, 0.0, 0.9), "watchtap": Vector3(0.0, 0.0, 0.5),
 	"cupout": Vector3(0.0, 0.0, 1.15), "cupaway": Vector3(0.0, 0.0, 1.15), "jab": Vector3(0.0, 0.0, 1.15),
@@ -1922,9 +1924,13 @@ func _aim_dirs(h: String, what: String, final := false) -> Array:
 		"knee", "kneepat":    # palm level, a touch raised, then tipped up 40 degrees about the car's side-to-side
 			# axis (owner's pick, 2026-12-13): the heel of the hand on the thigh, fingers over the kneecap
 			var tip := 0.0 if raw_aim else -deg_to_rad(20.0)   # (40, then 20 down: owner)
-			if what == "kneepat":   # the hand only: flat on the knee, the fingers lift at the wrist and drop
-				# back, left and right in turn (owner: not the arm)
-				tip = deg_to_rad(PAT_SLOPE if int(person.get_meta("model", 0)) >= 6 else PAT_SLOPE_M) - PAT_TIP * maxf(0.0, sin(_t * 7.5 + (0.0 if h == "R" else 0.9))) * _patting()
+			if what == "kneepat":   # flat along the thigh, whatever its slope, turned in a little; a pat lifts the
+				# hand at the wrist, left and right in turn (owner: not the arm)
+				var leg := _bone_at("LowerLeg." + h) - _bone_at("UpperLeg." + h)
+				var along := Vector3(0.0, leg.y, maxf(-leg.z, 0.05)).normalized()
+				var up := Vector3(0.0, along.z, -along.y)
+				tip = PAT_TIP * maxf(0.0, sin(_t * 7.5 + (0.0 if h == "R" else 0.9))) * _patting() - PAT_DROOP
+				return [(along * cos(tip) + up * sin(tip)).rotated(up, inward.x * PAT_IN), (along * sin(tip) - up * cos(tip)).rotated(up, inward.x * PAT_IN)]
 			return [Vector3(0.0, 0.12, 1.0).normalized().rotated(Vector3.RIGHT, tip), Vector3.DOWN.rotated(Vector3.RIGHT, tip)]
 		"thigh":
 			return [Vector3(0.0, -0.1, 1.0).normalized(), Vector3.DOWN]
@@ -2499,10 +2505,19 @@ func _anchor(h: String, what: String) -> Vector3:
 			return _from("Chest", "raise_" + h) + Vector3(s * 0.05, 0.08 + 0.07 * absf(sin(_t * BEAT)), 0.04)
 		"wavewin":
 			return _from("Chest", "raise_" + h) + Vector3(s * 0.03, 0.12, 0.02)
-		"flat", "kneepat":   # on top of the leg: back along it as far as the arm needs
+		"kneepat":   # square on top of the thigh, back along it as far as the arm needs
+			var leg := (knee - hip).normalized()
+			var up := (Vector3.UP - leg * leg.y).normalized()
+			var at := Vector3.ZERO
+			for i in 12:
+				at = hip.lerp(knee, KNEEPAT_AT - 0.03 * i) + up * KNEEPAT_UP + Vector3(s * PAT_OUT, 0.0, 0.0)
+				if at.distance_to(_bone_at("UpperArm." + h)) <= _reach(h) * 0.96:
+					break
+			return at
+		"flat":   # on top of the leg: back along it as far as the arm needs
 			var kp := Vector3.ZERO
 			for i in 12:
-				kp = hip.lerp(knee, KNEEPAT_AT - 0.03 * i) + Vector3(s * 0.005, FLAT_UP if what == "flat" else KNEEPAT_UP, 0.0)
+				kp = hip.lerp(knee, KNEEPAT_AT - 0.03 * i) + Vector3(s * 0.005, FLAT_UP, 0.0)
 				if kp.distance_to(_bone_at("UpperArm." + h)) <= _reach(h) * 0.96:
 					break
 			return kp

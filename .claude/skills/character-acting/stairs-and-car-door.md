@@ -157,3 +157,14 @@ Part of the `character-acting` skill. `scripts/cutscenes.gd`; the Partier's own 
   the pack floated 10 cm).
 - **The couple's second person waits on the landing** (`WAIT_AT`, owner 2026-12-24), riding up `STEP_BACK` treads behind: walk straight on, then turn; coming up closer they bumped, turning first made a sidestep.
 - **Flicker = two faces at one height.** A tread at rest overlaps the next by 8 %: the one hidden under the landing must lie lower (`UNDER_DEEP`). Check the stairs standing still as well as running.
+- **A hand on the handrail lies over the TOP of it** (owner 2026-12-26: beside or under it, nobody can tell in the dark that they hold it). `_rail_dirs`: fingers
+  over the rail and down its far side, palm down. Three things kept the hands off it: the spot was 4 cm inside the rail as drawn (`RAIL_SIDE`), the way from
+  wrist to knuckles was guessed as a straight line (`TipsyBody.knuckles` measures it: a grip with a fifth entry, "exact"), and going down the rail is 2-4 cm
+  out of reach (`DOWN_DROOP`: the wrist higher; `TO_RAIL`: they stand up to 4.5 cm nearer). Check all types: `python tools/rail_check.py`.
+  Not on the rail on purpose: Exec (hands full), Android, the couple's woman with her bag strap, the Streamer's selfie on the way down.
+- **Down the stairs right away** (the couple, owner 2026-12-26): no shuffling into place first. `TipsyBody.step_on` finds the step nearest the way's end, the stairs start
+  there, and the rest of the turn is done riding (`sit_out` `then: "ride"`). A step's `at` is in the stairs' (a, b), not car x / z: mixing them left a foot behind.
+- **A hand that jumps for one frame** (`[glitch]`): a search that stops at the first step without gain halts too early where the first candidates are one clamped
+  spot (`_rail_reach`: 30 cm at the rail's end); a grip right at the shoulder has no direction, so keep the last one (`TipsyBody._move_arm`). A body nudge computed in
+  a loop adds up: cap the sum (`_most`), not each step.
+- **Grip spots are measured from the thing, never from the person**: the rail spot hung on the person's own position moved along when they were nudged towards it.

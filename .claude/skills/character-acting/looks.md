@@ -82,3 +82,9 @@ seed, so the same person always has the same head (ride and phone photo).
 
 - Thin things on a surface (a lamp, a display) need to stand several mm clear of it and of the dirt sheet over it, or
   they flicker.
+
+## Faces that talk
+
+- Lips and mouth are fitted per face by `Mouth`; brows, jaw and moustache are blend shapes on the head (`Mouth.HEAD_SHAPES`). Anybody new who speaks on screen needs a
+  `Talker` child, and new takes need `python tools/make_lipsync.py`, or the mouth stays shut.
+- Judge a face where it is seen: the driver's in the mirror, flipped and cut in half. Clips: tools/render_talk.gd, then `python tools/make_talk_page.py`.

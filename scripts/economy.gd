@@ -38,7 +38,15 @@ const REPAIR_PER_PERCENT := 30
 const SONAR_HIT_MIN := 0.25
 const SONAR_HIT := 40.0
 const SONAR_REPAIR_PER_PERCENT := 6   # dead sonar = $600 (a day's lease)
+const CRITICAL_LEFT := 40.0           # "critical damage only" at the garage: down to this much, the sonar left alone (owner, 2026-12-26)
 const TOTALLED_DEBT := 10000         # 100% damage: car written off, this is added to your debt
+# Fined by the leasing company for crashing with a passenger on board (owner, 2026-12-25): each hard hit
+# (crash strength >= PAX_FINE_HIT = 20 m/s into something), at most PAX_FINE_MAX times a ride; a wreck with them
+# inside goes on the debt on top of TOTALLED_DEBT.
+const PAX_FINE := 100
+const PAX_FINE_HIT := 0.5
+const PAX_FINE_MAX := 3
+const PAX_FINE_WRECK := 1000
 const DEBT_INSTALMENT := 500         # debt is paid off with the morning lease, this much per day
 const DEBT_PAY_STEP := 1000          # the bank app's "pay part of the debt" key pays this much
 
@@ -84,6 +92,8 @@ const MEAL_CROWN := 60
 const HOME_TEA_FATIGUE := 12.0       # a cup of tea: a little less tired, a little calmer
 const HOME_TEA_RAGE := 5.0
 const HOME_TEA_MINUTES := 15
+const HOME_BREATHS := 3              # breathing at the window: as calming as the same breaths in the car (RAGE_BREATHE)
+const HOME_BREATHE_MINUTES := 1
 const HOME_SNACK_HUNGER := 15.0      # a snack from the fridge: a tiny bit less hungry
 const HOME_SNACK_PRICE := 4
 const HOME_SNACK_MINUTES := 5
@@ -178,3 +188,11 @@ static func distance(metres: float) -> String:
 	if metres < 1000.0:
 		return str(TranslationServer.translate("DIST_M")) % int(metres)
 	return str(TranslationServer.translate("DIST_KM")) % (metres / 1000.0)
+
+
+## The garage's price: body and sonar, or only the damage over CRITICAL_LEFT (`critical`). 0 = nothing to do.
+static func repair_cost(damage: float, sonar: float, critical := false) -> float:
+	if critical:
+		return maxf(ceilf(damage) - CRITICAL_LEFT, 0.0) * REPAIR_PER_PERCENT
+	var lost := 100.0 - sonar
+	return 0.0 if damage < 1.0 and lost < 1.0 else ceilf(damage) * REPAIR_PER_PERCENT + ceilf(lost) * SONAR_REPAIR_PER_PERCENT

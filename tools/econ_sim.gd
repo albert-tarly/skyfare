@@ -78,7 +78,10 @@ func _offer(from_y: float) -> Dictionary:
 	var risk := 2.0 if smog else 1.0
 	var repair := 0.0
 	if rng.randf() < CRASH_CHANCE * risk:
-		repair = rng.randf_range(10.0, 30.0) * Economy.REPAIR_PER_PERCENT
+		var hurt := rng.randf_range(10.0, 30.0)
+		repair = hurt * Economy.REPAIR_PER_PERCENT
+		if hurt >= 17.0:   # a hit of 20 m/s or more: the leasing company's passenger fine
+			repair += Economy.PAX_FINE
 		tip = 0.0
 	if rng.randf() < NO_PAY_CHANCE * risk:
 		price = 0.0

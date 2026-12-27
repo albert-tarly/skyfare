@@ -7,9 +7,9 @@ extends Node3D
 ## car backing in, then fades into the room. In the room the clock runs (hunger and fatigue at half
 ## speed, no offers, no police); the cut-in scenes add their own time instead. A/D picks a thing
 ## (the camera turns to it), G (or Enter) uses it, each with a short cut-in scene:
-## bed = sleep 8 h, teapot = tea, fridge = a snack, TV = calms the rage, door = back to the car
-## (the leave-the-garage scene). At the door with a damaged car, W/S picks between going down as it
-## is and repairing it first (the car fixed in the garage below).
+## window = breathe (V too), bed = sleep 8 h, teapot = tea, fridge = a snack, TV = calms the rage, door = back to the car
+## (the leave-the-garage scene). At the door with a damaged car, W/S picks between repairing it first (the car
+## fixed in the garage below), fixing only the critical damage, and going down as it is.
 ## Coordinates: this node sits at the garage floor height, so x/z are world x/z and y is height above
 ## that floor.
 
@@ -65,12 +65,14 @@ var navigator: Node                     # its route home ends when the taxi back
 var inside := false                     # saved: the career resumes here
 
 var _sel := 0
-var _door_pick := 0                     # at the door with a damaged car: 0 repair, then go down (default), 1 go as it is
+var _door_pick := 0                     # at the door with a damaged car: which of _door_options()
+const NeedsScript := preload("res://scripts/needs.gd")
+const DriverBreath := preload("res://scripts/driver_breath.gd")
 var _cam: Camera3D
 var _cam_look := Vector3.ZERO
 var _ui: CanvasLayer
 var _title: Label
-var _text: Label
+var _text: RichTextLabel
 var _caption_layer: CanvasLayer
 var _caption: Label
 var _saved_vis := {}
@@ -291,14 +293,14 @@ func _pick_input() -> void:
 	var count := ITEMS.size()
 	if Input.is_action_just_pressed("yaw_left"):
 		_sel = posmod(_sel - 1, count)
-		_door_pick = 0
+		_door_pick = _door_default()
 	if Input.is_action_just_pressed("yaw_right"):
 		_sel = posmod(_sel + 1, count)
-		_door_pick = 0
-	var at_door := str((ITEMS[_sel] as Array)[0]) == "door" and _repair_cost() > 0.0
-	if at_door and (Input.is_action_just_pressed("throttle") or Input.is_action_just_pressed("brake")):
-		_door_pick = 1 - _door_pick
-	var quick := {"pick_1": "bed", "pick_2": "tea", "pick_3": "fridge", "pick_4": "tv", "sleep": "bed"}
+		_door_pick = _door_default()
+	var doors := _door_options() if str((ITEMS[_sel] as Array)[0]) == "door" else []
+	if not doors.is_empty():
+		_door_pick = posmod(_door_pick + int(Input.is_action_just_pressed("brake")) - int(Input.is_action_just_pressed("throttle")), doors.size())
+	var quick := {"pick_1": "bed", "pick_2": "tea", "pick_3": "fridge", "pick_4": "tv", "sleep": "bed", "breathe": "window"}
 	for action: String in quick:
 		if Input.is_action_just_pressed(action):
 			_sel = _index_of(quick[action])
@@ -307,7 +309,7 @@ func _pick_input() -> void:
 	var go := Input.is_action_just_pressed("use") or (Input.is_action_just_pressed("confirm")
 		and not Input.is_action_just_pressed("pause"))
 	if go:
-		_use("repair_go" if at_door and _door_pick == 0 else str((ITEMS[_sel] as Array)[0]))
+		_use(str((ITEMS[_sel] as Array)[0]) if doors.is_empty() else str(doors[_door_pick][0]))
 
 
 func _index_of(id: String) -> int:
@@ -319,6 +321,8 @@ func _index_of(id: String) -> int:
 
 func _use(id: String) -> void:
 	match id:
+		"window":
+			_play_breathe()
 		"bed":
 			_play_sleep()
 		"tea":
@@ -332,21 +336,42 @@ func _use(id: String) -> void:
 			_play_tv()
 		"door":
 			_leave()
-		"repair", "repair_go":   # repair_go: the door's default, repaired and then straight down to the car
-			var cost := _repair_cost()
+		"repair", "repair_go", "patch_go":   # ..._go: from the door, and then straight down to the car
+			var critical := id == "patch_go"
+			var cost := _repair_cost(critical)
 			if state.money < cost:
 				state.say(tr("HOME_REPAIR_NO_MONEY") % Economy.money(cost))
 			else:
-				_play_repair(cost, _leave if id == "repair_go" else Callable())
+				_play_repair(cost, _leave if id != "repair" else Callable(), critical)
 
 
 ## Body and sonar repair at the garage below (same prices as before), 0 when nothing to fix.
-func _repair_cost() -> float:
-	var dmg: float = car.get("damage")
-	var sonar_loss := 100.0 - float(car.get("sonar_health"))
-	if dmg < 1.0 and sonar_loss < 1.0:
-		return 0.0
-	return ceilf(dmg) * Economy.REPAIR_PER_PERCENT + ceilf(sonar_loss) * Economy.SONAR_REPAIR_PER_PERCENT
+func _repair_cost(critical := false) -> float:
+	return Economy.repair_cost(car.get("damage"), car.get("sonar_health"), critical)
+
+
+## The ways out with a damaged car: [what _use() does, text, enough money]. [] = nothing to repair.
+func _door_options() -> Array:
+	var out := []
+	for critical: bool in [false, true]:
+		var cost := _repair_cost(critical)
+		if cost > 0.0:
+			var can := state.money >= cost
+			var price := Economy.money(cost)
+			var text := tr("HOME_DOOR_CRITICAL") % [int(Economy.CRITICAL_LEFT), price] if critical else tr("HOME_DOOR_REPAIR") % price
+			out.append(["patch_go" if critical else "repair_go", text + ("" if can else " · " + tr("MSG_NO_MONEY")), can])
+	if not out.is_empty():
+		out.append(["door", tr("HOME_DOOR_GO"), true])
+	return out
+
+
+## The first one there is money for (the full repair if they can).
+func _door_default() -> int:
+	var list := _door_options()
+	for i in list.size():
+		if list[i][2]:
+			return i
+	return 0
 
 
 func _update_ui() -> void:
@@ -354,7 +379,7 @@ func _update_ui() -> void:
 	var line := ""
 	match str(item[0]):
 		"window":
-			line = tr("HOME_WINDOW_TEXT")
+			line = tr("HOME_WINDOW_TEXT") + "\n" + tr("HOME_BREATHE_TEXT") % [int(NeedsScript.home_breathe_rage()), Economy.HOME_BREATHE_MINUTES]
 		"bed":
 			line = tr("HOME_BED_TEXT") % Economy.SLEEP_HOURS
 		"tea":
@@ -366,18 +391,15 @@ func _update_ui() -> void:
 		"door":
 			line = tr("HOME_DOOR_TEXT")
 	var controls := tr("HOME_CONTROLS")
-	var cost := _repair_cost()
-	if str(item[0]) == "door" and cost > 0.0:
-		# Two ways out: as it is, or repaired first.
-		var opts := [tr("HOME_DOOR_REPAIR") % Economy.money(cost), tr("HOME_DOOR_GO")]
-		if state.money < cost:
-			opts[0] = tr("HOME_REPAIR_NO_MONEY") % Economy.money(cost)
-		line = ""
-		for i in 2:
-			line += ("▶ " if i == _door_pick else "    ") + str(opts[i]) + ("\n" if i == 0 else "")
+	var opts := _door_options() if str(item[0]) == "door" else []
+	if not opts.is_empty():
+		var rows: Array[String] = []
+		for i in opts.size():
+			rows.append("[color=#%s]▶ %s[/color]" % [HudKit.JOB.to_html(false), opts[i][1]] if i == _door_pick else "    " + str(opts[i][1]))
+		line = "\n".join(rows)
 		controls = tr("HOME_CONTROLS_DOOR")
 	_title.text = "◀  " + tr(str(item[1])) + "  ▶"
-	_text.text = line + "\n" + controls
+	_text.text = "[center]" + line + "\n" + controls + "[/center]"
 	var vs := get_viewport().get_visible_rect().size
 	_title.reset_size()
 	_text.reset_size()
@@ -525,6 +547,34 @@ func _play_sleep() -> void:
 		_caption_layer.visible = t > 2.9 and t < 4.2
 		_caption.text = tr("HOME_SLEEP_CAPTION") % Plural.n(Economy.SLEEP_HOURS, "WORD_HOURS"),
 		3.0, func() -> void: needs.call("sleep_full"))
+
+
+## Breathing it off at the window (owner, 2026-12-26): the same breaths as in the car, the smog going by.
+func _play_breathe() -> void:
+	Sfx.hush_voices()   # (a breath cuts whatever is being said)
+	_sub_layer.visible = false
+	var spot := Vector3(-7.7, 0.0, 12.35)
+	_show_me(spot, PI)
+	var half := NeedsScript.BREATH_HALF
+	var from := 0.7
+	var suffix := "_f" if Models.is_female(Career.look) else ""
+	var blown := [0]   # half breaths heard so far
+	_scene(from + 2.0 * half * Economy.HOME_BREATHS + 0.7, func(t: float) -> void:
+		var x := (t - from) / half
+		var i := int(floorf(x))
+		var on := x >= 0.0 and i < 2 * Economy.HOME_BREATHS
+		if on and blown[0] <= i:
+			blown[0] = i + 1
+			Sfx.play("el/breath_in" + suffix if i % 2 == 0 else "el/breath_out" + suffix, NeedsScript.BREATH_DB)
+		var u := smoothstep(0.0, 1.0, x - i)
+		var air := 0.0 if not on else (u if i % 2 == 0 else 1.0 - u)
+		if _body:
+			var settled := smoothstep(0.0, from, t) * (1.0 - smoothstep(0.0, 0.7, t - from - 2.0 * half * Economy.HOME_BREATHS))
+			_body.stand(spot, PI, [spot, PI], [spot, PI], 0.0, air, Vector2(0.0, lerpf(0.14, -0.16, air) * settled))
+			_me.set_meta("breath", DriverBreath.mouth((x - (i - i % 2)) * half, half) if on else {})
+		var k := _ease(clampf(t / 6.0, 0.0, 1.0))
+		_cam_at(Vector3(-5.55, 1.5, 11.75).lerp(Vector3(-5.95, 1.48, 11.85), k), Vector3(-7.75, 1.28, 12.45)),
+		from + 2.0 * half * Economy.HOME_BREATHS, func() -> void: needs.call("home_breathe"))
 
 
 ## Tea: the pot's ring warms from blue to orange, it steams; then the driver takes it by the handle, lifts it
@@ -801,7 +851,7 @@ func _play_tv() -> void:
 
 ## Repair: the camera goes down to the garage, welding sparks fly over the parked car.
 ## `then`: what follows the scene (the door's "repair and go" walks down to the car).
-func _play_repair(cost: float, then := Callable()) -> void:
+func _play_repair(cost: float, then := Callable(), critical := false) -> void:
 	var c := to_local(car.global_position)
 	Sfx.play("fs/repair_wrench", -6.0, 1.0, "Effects", 0.2, 3.0)
 	_scene(3.4, func(t: float) -> void:
@@ -816,8 +866,8 @@ func _play_repair(cost: float, then := Callable()) -> void:
 				fx.call("sparks", to_global(_weld.position), Vector3(0, 0.3, -1).normalized(), 18),
 		2.9, func() -> void:
 			if state.spend(cost, "BANK_REPAIR"):
-				car.call("repair")
-				state.say(tr("MSG_REPAIRED") % Economy.money(cost)), then)
+				car.call("patch_up" if critical else "repair")
+				state.say(tr("MSG_PATCHED" if critical else "MSG_REPAIRED") % Economy.money(cost)), then)
 
 
 # ---------------------------------------------------------------- scene helpers
@@ -881,6 +931,8 @@ static func _ease(x: float) -> float:
 func _reset_props() -> void:
 	if _me_root:
 		_me_root.visible = false
+	if _me:
+		_me.set_meta("breath", {})
 	if _body:
 		_body.reset()
 	_tea_glow.emission = Color(0.2, 0.8, 1.0)
@@ -913,7 +965,7 @@ func _run_test(delta: float) -> void:
 	if _test_wait < 0.6:
 		return
 	_test_wait = 0.0
-	var steps := ["tea", "fridge", "tv", "bed", "repair", "repair_go"]
+	var steps := ["window", "tea", "fridge", "tv", "bed", "repair", "patch_go"]
 	if _test_step == 0 and not inside:
 		_test_log("loaded out in the city")
 		var y := World.HOME_PAD_Y + 1.5
@@ -933,8 +985,8 @@ func _run_test(delta: float) -> void:
 		return
 	if _test_step < steps.size():
 		var id: String = steps[_test_step]
-		if id == "repair" or id == "repair_go":
-			car.set("damage", 30.0)
+		if id == "repair" or id == "patch_go":
+			car.set("damage", 30.0 if id == "repair" else 70.0)
 		_test_log("before " + id)
 		_sel = _index_of(id)
 		_use(id)
@@ -1353,7 +1405,17 @@ func _build_ui() -> void:
 	_ui.visible = false
 	add_child(_ui)
 	_title = _label(30)
-	_text = _label(18)
+	_title.add_theme_color_override("font_color", HudKit.JOB)   # (what is picked is yellow: owner 2026-12-26)
+	_text = RichTextLabel.new()
+	_text.bbcode_enabled = true
+	_text.fit_content = true
+	_text.scroll_active = false
+	_text.autowrap_mode = TextServer.AUTOWRAP_OFF
+	_text.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_text.add_theme_font_size_override("normal_font_size", 18)
+	_text.add_theme_constant_override("outline_size", 5)
+	_text.add_theme_color_override("font_outline_color", Color.BLACK)
+	_ui.add_child(_text)
 	_caption_layer = CanvasLayer.new()
 	_caption_layer.layer = 7   # over the cut-in fade
 	_caption_layer.visible = false

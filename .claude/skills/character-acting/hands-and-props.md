@@ -222,3 +222,6 @@ Part of the `character-acting` skill (rig facts and the owner's way of working a
   (rear_view.gd PUNCH_FACE), don't scale the hand; pin the hit in the camera's space so the fist still lands on the same spot.
 - **Elbow side vector nearly in line with the wrist = the elbow whips round or stalls.** Print the elbow's height per frame:
   it must rise a little more each frame. Keep the side vector well off the shoulder-wrist line and re-check when the targets move.
+- **Hands on the knees** (the Old-Timers, owner 2026-12-26: "twisted", "too high", "sinking"): the thigh slopes UP to the knee in the cab, so a level hand floats at one end
+  and sinks at the other. Fingers along the thigh (`_aim_dirs` "kneepat"), the wrist square off it (`KNEEPAT_UP`), hands turned in a little (`PAT_IN`). A deep lean
+  brings the shoulders so near that the arms fold up and her wrists bent back 140 deg: little lean (0.1), elbows out and slightly back.

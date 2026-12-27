@@ -55,6 +55,8 @@ var lean := Vector2.ZERO
 var breath := 0.0
 var calming := 0.0                   # 0..1: settled back to breathe (driver_breath.gd)
 var doors: Array[Node3D] = []        # rear door pivots [right, left] (TaxiDoors.open to swing them)
+var front_doors: Array[Node3D] = []  # ... the front ones
+var driver_away := false             # out of the taxi, at a station (StationAct): nobody at the wheel
 var controls := Vector3.ZERO         # smoothed (throttle, strafe, lift) this frame (CarAudio reads it)
 var boosting := false
 var audio: CarAudio
@@ -293,8 +295,13 @@ func place(xf: Transform3D) -> void:
 	_in = Vector3.ZERO
 	_prev_vel = Vector3.ZERO
 	_body.transform = Transform3D.IDENTITY
-	for d in doors:
+	for d in doors + front_doors:
 		TaxiDoors.open(d, 0.0)
+
+
+## The way it faces, or is turning to face (rad): what the save keeps.
+func heading() -> float:
+	return _target_yaw if grid_turning else rotation.y
 
 
 ## The leasing company's replacement after a total loss: no damage, new plate, at their depot.
@@ -422,7 +429,7 @@ func _update_sway(delta: float) -> void:
 		Models.pose(driver, 1.0, 0.0, 0.3, "Idle_Neutral", DRIVER_RECLINE, lean * 0.15, breath,
 			Jolt.compose(Jolt.compose(acting.duplicate(), DriverPunch.turns(punch_lean)), head_turn(head_turned)))
 		if driver_out:
-			driver_out.visible = not (home != null and bool(home.get("inside")))
+			driver_out.visible = not driver_away and not (home != null and bool(home.get("inside")))
 			if driver_out.visible:
 				Models.pose(driver_out, 1.0, 0.0, 0.3, "Idle_Neutral", DRIVER_RECLINE, lean * 0.15, breath,
 					Jolt.compose(acting.duplicate(), head_turn(head_turned)))
@@ -442,9 +449,13 @@ const TAXI_BOX_AT := Vector3(0.0, -0.13, -0.43)
 ## side turns into the roof (`top_line`, measured on the model, 3 mm under it). The door's part of the side window
 ## goes with it and leans in with it; the door's body is 5 cm deep.
 const TAXI_DOOR := {"z_front": 0.07, "z_back": 1.18, "y_bottom": -0.426, "y_top": 0.66, "x_min": 0.62,
-	"hinge_x": 0.9, "open_angle": 1.15, "top_line": [[0.0, 0.653], [0.2, 0.649], [0.4, 0.615], [0.6, 0.577],
-	[0.8, 0.533], [1.0, 0.459], [1.2, 0.389]], "glass": true, "sliver": 0.0,
+	"hinge_x": 0.9, "open_angle": 1.15, "top_line": [[0.0, 0.65], [0.2, 0.643], [0.4, 0.612], [0.6, 0.574],
+	[0.8, 0.529], [1.0, 0.456], [1.2, 0.386]], "glass": true, "sliver": 0.0,
 	"lean": [0.08, 0.55], "fittings": ["sill", "armrest", "handle"]}
+## Its front doors, the driver's getting out at the stations (StationAct): the owner's marks of the same day.
+const TAXI_FRONT_DOOR := {"z_front": -1.17, "z_back": 0.03, "y_bottom": -0.426, "y_top": 0.655, "x_min": 0.62,
+	"hinge_x": 0.9, "open_angle": 1.15, "top_line": [[-1.17, 0.27], [-0.948, 0.435], [-0.661, 0.552], [-0.336, 0.638], [0.03, 0.655]],
+	"glass": true, "sliver": 0.0, "lean": [0.08, 0.55], "fittings": ["sill", "armrest", "handle"]}
 ## Model parts that stay on the body when the doors are cut (by name: the GLB names its meshes by part).
 const TAXI_FIXED := ["lamp", "glass_dark", "screen", "roof", "pod", "drum", "arch", "underside", "floor",
 	"seat", "trim", "taxi_letters"]
@@ -476,6 +487,24 @@ func _skyfare_taxi() -> Node3D:
 				var m := mi.mesh.surface_get_material(s)
 				if m:
 					m.resource_name = "Windows"   # TaxiDoors: the side window goes with the door
+	# The fuel cap on the driver's side flank (StationAct.FILLER): a dark well with a steel rim.
+	for part: Array in [[0.062, 0.012, Color(0.55, 0.56, 0.6), 0.8], [0.048, 0.016, Color(0.03, 0.03, 0.035), 0.0]]:
+		var c := CylinderMesh.new()
+		c.top_radius = part[0]
+		c.bottom_radius = part[0]
+		c.height = part[1]
+		var m := StandardMaterial3D.new()
+		m.albedo_color = part[2]
+		m.metallic = part[3]
+		m.roughness = 0.35
+		c.material = m
+		var cap := MeshInstance3D.new()
+		cap.name = "pod_fuel_cap"
+		cap.mesh = c
+		cap.position = Vector3(-0.907, -0.18, 1.45)
+		cap.rotation = Vector3(0.0, 0.0, PI / 2.0 - 0.06)
+		cap.layers = 2
+		holder.add_child(cap)
 	return holder
 
 
@@ -566,11 +595,18 @@ func _build_passenger() -> void:
 			trim.albedo_color = Color(0.05, 0.05, 0.055)
 			trim.roughness = 0.6
 			cut["inner"] = [0.05, trim]
+			cut["lining"] = ["lining", 4]   # (4 = only the mirror sees it)
 			var roots := _door_roots(_body.get_node("Model"))
 			roots.append(_body.get_node("CabGlass"))
 			doors = TaxiDoors.build_outline(_body, roots, cut)
 			for pivot in doors:
 				TaxiDoors.furnish(_body, pivot, cut, trim, trim)
+			var front := TAXI_FRONT_DOOR.duplicate()
+			front["inner"] = [0.05, trim]
+			front["lining"] = cut.lining
+			front_doors = TaxiDoors.build_outline(_body, roots, front)
+			for pivot in front_doors:
+				TaxiDoors.furnish(_body, pivot, front, trim, trim)
 		else:
 			TaxiInterior.build(_body, _body.get_node("Model"))
 			doors = TaxiDoors.build(_body, [_body.get_node("Model"), _body.get_node("CabShell"), _body.get_node("CabGlass")])
@@ -682,6 +718,13 @@ func repair() -> void:
 	sonar_health = 100.0
 	if fx:
 		fx.clear()
+
+
+## Only the worst of it (the garage's cheap repair): cracks and blood gone, some dents stay, the sonar as it was.
+func patch_up() -> void:
+	damage = minf(damage, Economy.CRITICAL_LEFT)
+	if fx:
+		fx.clear()   # (it scatters fresh marks for what's left)
 
 
 ## The cabbie at the wheel, on a render layer only the rear-view mirror sees (so the head can sit

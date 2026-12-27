@@ -12,13 +12,15 @@ signal morning()                     # 06:00: a new day began and the lease was 
 signal booked(entry: Dictionary)     # a new line in the bank statement (the phone's Bank screen)
 
 const LOCALES := ["en", "uk", "ru"]
-const LEDGER_SIZE := 60              # bank statement lines kept (and saved)
+const LEDGER_SIZE := 150             # bank statement lines kept (and saved)
 const LEDGER_MERGE_MINUTES := 20.0   # the same small charge again this soon adds to the last line (pump, toll)
 
 var car: Node
 var needs: Node                      # set by main; saved with the game
 var home: Node                       # the driver's room (main); saved: at home or out in the car
-var police: Node                     # police.gd; saved: unpaid fines
+var police: Node                     # police.gd; saved: unpaid fines, a stop or chase under way, an arrest
+var fares: Node                      # fares.gd; saved: the ride, whoever is on board and Hailr's offers
+var cutscenes: Node                  # where a cut-in under way leaves the car (saved as if it had finished)
 var loaded: Dictionary = {}          # raw save data (Needs reads its part from here)
 var paused := false                  # e.g. while choosing traits: the clock stops
 var money := float(Economy.START_MONEY)
@@ -38,6 +40,7 @@ var locale := "en"
 var driver_name := "Driver"
 var look := 0                        # the driver's model (Models.PEOPLE), see Career.look
 var creative := false                # a creative career: its own rules (saved, changeable in the pause menu)
+var start_money := float(Economy.START_MONEY)   # what a creative career began with
 var rules := Rules.all_on()          # which systems are on (rules.gd); the tutorial switches them itself
 var tutorial_step := -1              # the tutorial's step and lesson (1-6), saved in its slot
 var tutorial_lesson := 1
@@ -72,11 +75,12 @@ func _ready() -> void:
 	if not loaded:
 		new_career = true
 		driver_name = str(Career.pending.get("name", "Driver"))
-		look = int(Career.pending.get("look", 0))
+		look = int(Career.pending.get("look", Career.test_look))
 		if Career.pending.has("rules"):   # a creative career from the menu
 			creative = true
 			rules = Rules.normalized(Career.pending.rules)
 			money = float(Career.pending.get("money", Economy.START_MONEY))
+			start_money = money
 		if Career.tutorial:
 			rules = Rules.normalized({})
 			for id: String in rules:
@@ -197,6 +201,12 @@ func book(amount: float, what: String) -> void:
 
 
 ## "Day 3 14:05" for a statement line.
+## A moment as [day, hour, minute].
+static func when_of(minutes: float) -> Array[int]:
+	var m := int(fmod(minutes / 60.0 + Economy.DAY_START_HOUR, 24.0) * 60.0)
+	return [int(minutes / 1440.0) + 1, m / 60, m % 60]
+
+
 static func when_text(minutes: float) -> String:
 	var d := int(minutes / 1440.0) + 1
 	var m := int(fmod(minutes / 60.0 + Economy.DAY_START_HOUR, 24.0) * 60.0)
@@ -290,9 +300,12 @@ func _write_save(extra: Dictionary) -> void:
 		"plate": car.get("plate") if car else "",
 		"needs": needs.call("to_dict") if needs else loaded.get("needs", {}),
 		"police": police.call("to_dict") if police else loaded.get("police", {}),
+		"ride": fares.call("to_dict") if fares else loaded.get("ride", {}),
+		"lease_paid": lease_paid,
 	}
 	if creative:
 		data["creative"] = true
+		data["start_money"] = start_money   # (Career.again: starting over with the same driver)
 		data["rules"] = rules
 	if Career.tutorial:   # where the tutorial got to (tutorial.gd resumes at that lesson's start)
 		data["tutorial"] = true
@@ -301,10 +314,18 @@ func _write_save(extra: Dictionary) -> void:
 		data["tutorial_lesson"] = tutorial_lesson
 	# Where the driver is: in their room (the car parked in the garage) or out in the car.
 	if car and home:
-		var p: Vector3 = (car as Node3D).global_position
-		data["where"] = "home" if home and home.get("inside") else "car"
+		var xf: Transform3D = (car as Node3D).global_transform
+		var to: Variant = cutscenes.call("leaves_car_at") if cutscenes else null
+		if to is Transform3D:
+			xf = to
+		var p := xf.origin
+		var backing_in: bool = cutscenes != null and cutscenes.call("going_home")
+		data["where"] = "home" if home.get("inside") or backing_in else "car"
 		data["pos"] = [p.x, p.y, p.z]
-		data["yaw"] = (car as Node3D).rotation.y
+		data["yaw"] = xf.basis.get_euler().y if to is Transform3D else car.call("heading")   # (halfway round a corner: where it was turning to)
+		if not car.get("scripted"):
+			var v: Vector3 = car.get("velocity")
+			data["vel"] = [v.x, v.y, v.z]
 	data.merge(extra, true)
 	Career._write(save_path(), data)
 
@@ -321,8 +342,10 @@ func load_game() -> bool:
 	total_minutes = float(d.get("total_minutes", 0.0))
 	strikes = int(d.get("strikes", 0))
 	rides = int(d.get("rides", 0))
+	lease_paid = bool(d.get("lease_paid", false))
 	completed = int(d.get("completed", rides))   # (older saves only counted all of them)
 	creative = bool(d.get("creative", false))
+	start_money = float(d.get("start_money", Economy.START_MONEY))
 	rules = Rules.normalized(d.get("rules", {}) if creative or Career.tutorial else {})
 	tutorial_step = int(d.get("tutorial_step", -1))
 	tutorial_lesson = int(d.get("tutorial_lesson", 1))
@@ -349,6 +372,12 @@ func saved_car_spot() -> Variant:
 	if a.size() != 3:
 		return null
 	return Transform3D(Basis(Vector3.UP, float(loaded.get("yaw", -PI / 2.0))), Vector3(float(a[0]), float(a[1]), float(a[2])))
+
+
+## How fast the car was going there.
+func saved_velocity() -> Vector3:
+	var a: Array = loaded.get("vel", [])
+	return Vector3(float(a[0]), float(a[1]), float(a[2])) if a.size() == 3 else Vector3.ZERO
 
 
 func _notification(what: int) -> void:

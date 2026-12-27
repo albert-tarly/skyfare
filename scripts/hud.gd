@@ -24,7 +24,7 @@ var needs: Node
 var police: Node
 var talk: Node                       # RideTalk: its subtitle strip sits between the mirror and the job card
 var mirror: CanvasLayer
-var garage_prompt: Dictionary = {}   # set by main on the garage pad: {key, text, enabled, note}
+var garage_prompts: Array[Dictionary] = []   # set by main on the garage pad: {key, text, enabled, note}
 
 const M := 20.0                      # screen margin
 const TOP_W := 540.0                 # top centre column and job card width (= the mirror's)
@@ -32,7 +32,7 @@ const CAREER_W := 440.0
 const GOAL_W := 200.0
 const DELTA_SHOWN := 2
 const DELTA_TIME := 3.0               # s a money move stays next to the balance
-const PENALTIES := ["BANK_FINES", "BANK_IMPOUND"]   # the only money out shown in red (owner, 2026-12-20)
+const PENALTIES := ["BANK_FINES", "BANK_IMPOUND", "BANK_PAX_FINE"]   # the only money out shown in red (owner, 2026-12-20)
 const FEED_TIME := 5.0
 const FEED_MAX := 3
 const FEED_Y := 0.34                 # notices end this far down the screen (above the car)
@@ -715,8 +715,7 @@ func _update_cluster() -> void:
 func _update_prompts(inside: bool) -> void:
 	var list: Array[Dictionary] = []
 	if not inside:
-		if not garage_prompt.is_empty():
-			list.append(garage_prompt)
+		list.append_array(garage_prompts)
 		if needs:
 			list.append_array(needs.call("prompts"))
 		# Sonar dead or nearly asleep, no ride: offer the way home.

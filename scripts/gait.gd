@@ -41,12 +41,12 @@ static func _sg(side: String) -> float:
 
 ## `body`: t -> [Vector2 place, heading]. `feet`: {"N": [ankle, heading], "F": ...} at `t0`. `half`: m from the middle
 ## to an ankle standing, `ahead`: the ankles that far ahead of the body's place, `pace`: how much slower the feet are,
-## `size`: leg length, 1 = a man's.
+## `size`: leg length, 1 = a man's, `apart`: m between the ankles, at least, `stride`: STRIDE.
 ## -> [{t: lands, side, dur, ankle, th, arc: how far out it swings round the other foot}, ...]
-static func plan(body: Callable, feet: Dictionary, t0: float, t1: float, half: float, ahead: float, pace := 1.0, size := 1.0) -> Array:
+static func plan(body: Callable, feet: Dictionary, t0: float, t1: float, half: float, ahead: float, pace := 1.0, size := 1.0, apart := APART, stride := STRIDE) -> Array:
 	var out := []
 	var now := feet.duplicate(true)
-	half = maxf(half, APART * 0.5 + 0.005)
+	half = maxf(half, apart * 0.5 + 0.005)
 	var last := ""
 	var t := t0
 	while t < t1 + LATE:
@@ -67,7 +67,7 @@ static func plan(body: Callable, feet: Dictionary, t0: float, t1: float, half: f
 		for side: String in ["N", "F"]:
 			var by_it: Array = now["F" if side == "N" else "N"]
 			var other: Array = [by_it[0], swivel(float(by_it[1]), float(land[1]))]
-			to[side] = _landing(side, aim, other, half, ahead, size)
+			to[side] = _landing(side, aim, other, half, ahead, size, apart, stride)
 			var gain := _off(feet_now[side], to[side])
 			if side == last:   # (one, then the other, unless the other has nowhere to go)
 				gain *= 0.45
@@ -82,7 +82,7 @@ static func plan(body: Callable, feet: Dictionary, t0: float, t1: float, half: f
 		var a: Array = now[best]
 		var b: Array = to[best]
 		var by: Array = now["F" if best == "N" else "N"]
-		out.append({"t": t + dur, "side": best, "dur": dur, "ankle": b[0], "th": b[1], "arc": _round(best, a, b, by)})
+		out.append({"t": t + dur, "side": best, "dur": dur, "ankle": b[0], "th": b[1], "arc": _round(best, a, b, by, apart)})
 		now[best] = b
 		last = best
 		t += dur + REST * pace
@@ -95,7 +95,7 @@ static func _off(a: Array, b: Array) -> float:
 
 ## Where foot `side` lands with the body at `aim`: under its hip, but clear of the other foot and not further from it
 ## than a stride.
-static func _landing(side: String, aim: Array, other: Array, half: float, ahead: float, size: float) -> Array:
+static func _landing(side: String, aim: Array, other: Array, half: float, ahead: float, size: float, apart := APART, stride := STRIDE) -> Array:
 	var sg := _sg(side)
 	var h := float(aim[1])
 	var th := float(other[1]) + clampf((h - float(other[1])) * sg, -TOE_IN, TOE_OUT) * sg
@@ -105,14 +105,14 @@ static func _landing(side: String, aim: Array, other: Array, half: float, ahead:
 	var fwd := Vector2.from_angle(mid)
 	var across := side_way(mid) * sg
 	var d: Vector2 = at - (other[0] as Vector2)
-	return [(other[0] as Vector2) + fwd * clampf(d.dot(fwd), -STRIDE * size, STRIDE * size)
-		+ across * clampf(d.dot(across), APART, SPREAD * size), th]
+	return [(other[0] as Vector2) + fwd * clampf(d.dot(fwd), -stride * size, stride * size)
+		+ across * clampf(d.dot(across), apart, SPREAD * size), th]
 
 
 ## How far aside a foot swings on its way, so it goes round the other ankle and not through it.
-static func _round(side: String, a: Array, b: Array, other: Array) -> Vector2:
+static func _round(side: String, a: Array, b: Array, other: Array, apart := APART) -> Vector2:
 	var near := Geometry2D.get_closest_point_to_segment(other[0], a[0], b[0])
 	var gap := near.distance_to(other[0])
-	if gap >= APART:
+	if gap >= apart:
 		return Vector2.ZERO
-	return side_way((float(a[1]) + float(b[1])) * 0.5) * _sg(side) * (APART - gap)
+	return side_way((float(a[1]) + float(b[1])) * 0.5) * _sg(side) * (apart - gap)

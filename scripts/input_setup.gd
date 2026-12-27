@@ -30,6 +30,9 @@ const KEYS := {
 	"pick_2": [KEY_2],
 	"pick_3": [KEY_3],
 	"pick_4": [KEY_4],
+	"patch_up": [KEY_4],       # at the garage pad: only the critical damage (1-3 are the phone's rides)
+	"bank_older": [KEY_PAGEDOWN],   # the phone's bank statement (the mouse wheel too: phone.gd)
+	"bank_newer": [KEY_PAGEUP],
 	"route_cancel": [KEY_0],   # any route of our own off (Navi, H home), phone open or not
 	"confirm": [KEY_ENTER, KEY_KP_ENTER],
 	"pause": [KEY_ESCAPE],

@@ -87,6 +87,10 @@ var reasons: Array[String] = []      # translation keys of the current offences
 var _cruisers: Array[Dictionary] = []
 var _rng := RandomNumberGenerator.new()
 var _first := true
+var _verdict := {}                   # arrested: {owed, jail}, due once the scene is over (saved)
+var _resume := {}                    # a loaded stop or arrest: goes on in the first frame
+const RESUME_START := 2.0            # s a loaded chase gives you to find the controls
+var _waking := false                 # a patrol found the driver napping: it waits until they come round (nap_stop)
 var _timer := 0.0                    # heat 1: seconds left to pull over
 var _unseen := 0.0                   # chase: seconds out of their sight
 var _chase_time := 0.0
@@ -139,7 +143,7 @@ func _ready() -> void:
 			_siren.play())
 	_build_panel()
 	var saved: Dictionary = state.loaded.get("police", {})
-	warrant = float(saved.get("warrant", 0.0))
+	_restore(saved)
 	_plate = str(car.get("plate"))
 	car.connect("crashed", _on_crashed)
 	var args := OS.get_cmdline_user_args()
@@ -156,6 +160,8 @@ func _ready() -> void:
 # ---------------------------------------------------------------- per frame
 
 func _physics_process(delta: float) -> void:
+	if not _resume.is_empty() and not state.over:
+		_go_on()
 	if heat >= 2 and not state.over and not _stopped and _ride_scene():
 		_chase_in_scene(delta)
 		return
@@ -206,7 +212,8 @@ func _physics_process(delta: float) -> void:
 			"patrol":
 				_patrol_move(c, delta, p)
 			"chase":
-				_chase_move(c, delta, p)
+				if not _waking:
+					_chase_move(c, delta, p)
 			"wreck":
 				_wreck_move(c, delta, p)
 	_sight_timer -= delta
@@ -293,6 +300,7 @@ func _offend(reason: String, amount: float, level := 1) -> void:
 		reasons.append(reason)
 	print("[police] offence %s, fine now %s, heat %d -> %d" % [reason, Economy.money(fine), heat, maxi(level, heat)])
 	_set_heat(maxi(level, heat))
+	state.save_game()   # (quitting doesn't shake them off)
 
 
 func _set_heat(h: int) -> void:
@@ -342,6 +350,8 @@ func _reason_text() -> String:
 
 ## Heat 1: stop near the cruiser in time, or it becomes a chase.
 func _pull_over(delta: float, p: Vector3) -> void:
+	if _waking:
+		return
 	_timer -= delta
 	var c := _nearest_chaser(p)
 	if not c.is_empty() and _flat_kmh() < STOP_KMH \
@@ -365,6 +375,7 @@ func _chase(delta: float, p: Vector3) -> void:
 		return
 	if heat == 2 and _chase_time >= MANHUNT_AFTER:
 		_set_heat(3)
+		state.save_game()
 	_count_bust(delta, p)
 	if _bust >= float(BUST_TIME[heat]):
 		_busted()
@@ -444,6 +455,7 @@ func _lose(scene := false) -> void:
 ## Back to heat 0 (fines settled elsewhere); the cruisers go back to patrolling.
 func _clear() -> void:
 	heat = 0
+	_waking = false
 	fine = 0.0
 	reasons.clear()
 	_bust = 0.0
@@ -466,15 +478,21 @@ func _busted() -> void:
 	var arrester := _nearest_chaser(car.global_position)
 	_clear()
 	_grace = GRACE
-	var after := func() -> void:
-		if jail:
-			state.end_career(tr("END_JAIL_TITLE"), tr("END_JAIL_TEXT"))
-		else:
-			_impound(owed)
+	_verdict = {"owed": owed, "jail": jail}
+	state.save_game()
 	if cutscenes and not arrester.is_empty() and not state.over:
-		_scene_arrest(arrester, after)
+		_scene_arrest(arrester, _sentence)
 	else:
-		after.call()
+		_sentence()
+
+
+func _sentence() -> void:
+	var v := _verdict
+	_verdict = {}
+	if bool(v.jail):
+		state.end_career(tr("END_JAIL_TITLE"), tr("END_JAIL_TEXT"))
+	else:
+		_impound(float(v.owed))
 
 
 ## Busted (not jail): fines + impound fee, the car at the leasing depot, hours in a holding cell.
@@ -1105,6 +1123,7 @@ func _make_cruiser() -> Dictionary:
 ## A patrol finds the taxi hanging in the air while the driver naps: it pulls up alongside, lights on, and
 ## the stop opens at once (FINE_NAP). False in the smog, past the city's edge (too few patrols out
 ## there to find you) or during a chase.
+## They are there while the screen is still dark; the stop itself opens with nap_stop().
 func nap_found() -> bool:
 	var p := car.global_position
 	if heat > 0 or World.in_smog(p) or p.z > EDGE_Z or not state.rule("police"):
@@ -1139,8 +1158,15 @@ func nap_found() -> bool:
 	_hush_cab()
 	Sfx.voice("cop_nap_f" if Models.is_female(Career.look) else "cop_nap_m", 0.0, "Megaphone")   # "Sir! Hey, sir!..."
 	print("[police] caught napping, fine %s" % Economy.money(fine))
-	_open_stop()
+	_waking = true
 	return true
+
+
+## The driver has come round (Needs): the stop opens.
+func nap_stop() -> void:
+	_waking = false
+	if heat == 1 and not _stopped:
+		_open_stop()
 
 
 # ---------------------------------------------------------------- "we lost them" cut-ins
@@ -1996,7 +2022,8 @@ func _cab_box(parent: Node3D, size: Vector3, pos: Vector3, mat: Material, rot :=
 
 # ---------------------------------------------------------------- the stop
 
-func _open_stop() -> void:
+## `again`: it was open when the game was saved (the wait and the anger are already counted).
+func _open_stop(again := false) -> void:
 	_stopped = true
 	if fares:
 		fares.call("police_stopped")
@@ -2017,10 +2044,14 @@ func _open_stop() -> void:
 		{"key": "2", "text": tr("POLICE_STOP_BRIBE") % [Economy.money(_bribe), roundi(_chance * 100.0)]},
 		{"key": "3", "text": tr("POLICE_STOP_FLEE")}], HudKit.POLICE_BLUE)
 	_panel_layer.add_child(_panel)
-	if fares and int(fares.get("stage")) == 2:   # the passenger sits through it
+	if again:
+		pass
+	elif fares and int(fares.get("stage")) == 2:   # the passenger sits through it
 		fares.set("patience", maxf(0.0, float(fares.get("patience")) - Economy.STOP_PATIENCE))
-	if needs:
+	if needs and not again:
 		needs.call("add_rage", Economy.RAGE_POLICE_STOP)
+	if not again:
+		state.save_game()
 	print("[police] stop: %s, owed %s" % [_reason_text(), Economy.money(owed)])
 	if _auto_choose:
 		get_tree().create_timer(2.5).timeout.connect(_choose.bind(_test_choice))
@@ -2101,8 +2132,78 @@ func hud_info() -> Dictionary:
 		"lose": float(LOSE_TIME[heat]), "bust": _bust, "bust_max": maxf(float(BUST_TIME[heat]), 1.0)}
 
 
+## Everything they have on you, and where their cars are: a stop, a chase or an arrest goes on after loading
+## (owner, 2026-12-26).
 func to_dict() -> Dictionary:
-	return {"warrant": warrant}
+	var out := {"warrant": warrant}
+	if Career.tutorial:   # (it resumes from the start of its lesson)
+		return out
+	out.merge({"grace": maxf(_grace, 0.0), "damage_grace": maxf(_damage_grace, 0.0)})
+	if not _verdict.is_empty():
+		out["verdict"] = _verdict
+	elif heat > 0:
+		out.merge({"heat": heat, "fine": fine, "reasons": reasons, "stopped": _stopped or _waking, "timer": _timer,
+			"unseen": _unseen, "chase_time": _chase_time, "bust": _bust, "caught": _caught, "siren_lead": maxf(_siren_lead, 0.0),
+			"last_seen": _nums(_last_seen)})
+		var crew := []
+		for c in _cruisers:
+			if str(c.mode) in ["chase", "patrol"]:
+				crew.append({"mode": c.mode, "pos": _nums((c.node as Node3D).global_position), "dir": _nums(c.dir),
+					"vel": _nums(c.vel), "speed": c.speed, "lane": c.lane})
+		out["cruisers"] = crew
+	return out
+
+
+func _restore(d: Dictionary) -> void:
+	warrant = float(d.get("warrant", 0.0))
+	_grace = float(d.get("grace", 0.0))
+	_damage_grace = float(d.get("damage_grace", 0.0))
+	if d.has("verdict"):
+		_verdict = d.verdict
+		_resume = d
+		return
+	heat = clampi(int(d.get("heat", 0)), 0, 3)
+	if heat == 0:
+		return
+	fine = float(d.get("fine", 0.0))
+	reasons.assign(d.get("reasons", []))
+	_timer = float(d.get("timer", PULL_OVER_TIME))
+	_unseen = float(d.get("unseen", 0.0))
+	_chase_time = float(d.get("chase_time", 0.0))
+	_bust = float(d.get("bust", 0.0))
+	_caught = bool(d.get("caught", false))
+	_siren_lead = float(d.get("siren_lead", 0.0))
+	_last_seen = _vec(d.get("last_seen", []))
+	_head_start = RESUME_START
+	var crew: Array = d.get("cruisers", [])
+	for i in mini(crew.size(), _cruisers.size()):
+		var c := _cruisers[i]
+		var from: Dictionary = crew[i]
+		var dir := _vec(from.get("dir", []))
+		_show(c, _vec(from.get("pos", [])), dir if dir.length() > 0.1 else Vector3.FORWARD)
+		c.mode = str(from.get("mode", "patrol"))
+		c.vel = _vec(from.get("vel", []))
+		c.speed = float(from.get("speed", PATROL_SPEED.x))
+		c.lane = float(from.get("lane", 5.0))
+	_first = false
+	_resume = d
+
+
+func _go_on() -> void:
+	var d := _resume
+	_resume = {}
+	if not _verdict.is_empty():
+		_sentence()
+	elif bool(d.get("stopped", false)):
+		_open_stop(true)
+
+
+static func _nums(v: Vector3) -> Array:
+	return [v.x, v.y, v.z]
+
+
+static func _vec(a: Array) -> Vector3:
+	return Vector3(float(a[0]), float(a[1]), float(a[2])) if a.size() == 3 else Vector3.ZERO
 
 
 # ---------------------------------------------------------------- test helper
@@ -2248,7 +2349,8 @@ func _run_scene_test() -> void:
 	if _test_step == 0 and _test_time > 0.5:
 		_park(lanes)
 		if _test_scene == "nap":
-			_log("napping: found %s" % nap_found())
+			needs.call("nap", 1.0)
+			_log("napping")
 		else:
 			_offend("POLICE_HIT", Economy.FINE_HIT_COP, 3 if _test_scene == "jail" else 2)
 		_test_step = 1

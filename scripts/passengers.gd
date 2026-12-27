@@ -48,8 +48,8 @@ const PARTS := ["BOARD", "TALK1", "TALK2", "ROUGH", "GOOD", "BAD", "POLICE"]
 static var _cache := {}
 
 
-## A type for a new offer. `crown`: the ride starts or ends in the Crown; `hour`: the game clock.
-static func pick(rng: RandomNumberGenerator, crown: bool, hour: float) -> String:
+## A type for a new offer. `crown`: the ride starts or ends in the Crown; `hour`: the game clock; `but`: not this one.
+static func pick(rng: RandomNumberGenerator, crown: bool, hour: float, but := "") -> String:
 	var night := hour >= NIGHT_FROM or hour < NIGHT_TO
 	var total := 0.0
 	var weights := {}
@@ -61,6 +61,8 @@ static func pick(rng: RandomNumberGenerator, crown: bool, hour: float) -> String
 			w = PARTIER_WEIGHT if night else 0.0
 		elif t == "WORKER" and night:
 			w *= 1.5
+		if t == but:
+			continue
 		weights[t] = w
 		total += w
 	var r := rng.randf() * total
@@ -68,7 +70,7 @@ static func pick(rng: RandomNumberGenerator, crown: bool, hour: float) -> String
 		r -= float(weights[t])
 		if r <= 0.0:
 			return t
-	return "WORKER"
+	return "WORKER" if but != "WORKER" else "EXEC"
 
 
 ## Skin tones / hair colours (Models.SKINS / HAIRS) a type may have; "skin" / "hair" in TYPES override.

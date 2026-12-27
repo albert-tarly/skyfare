@@ -1,7 +1,7 @@
 extends CanvasLayer
 ## The driver's phone, bottom-left. Tab cycles Hailr (ride offers, 1-3 accepts) -> Bank (the statement:
-## every charge and payout, GameState.ledger) -> Navi (the nearest fuel / food / sleep pods / home:
-## 1-4 sets a route there, the same key again the next nearest, 0 cancels; no rides while a route is on)
+## every charge and payout, GameState.ledger, by day; mouse wheel / PgUp PgDn / pad right scroll it) -> Navi (the nearest fuel / food / sleep pods / home:
+## 1-3 or H sets a route there, the same key again the next nearest, 0 cancels; no rides while a route is on)
 ## -> hidden. Hailr folds into a small pill while on a ride
 ## (Tab then goes Bank <-> hidden), when hidden, or when the mirror takes the bottom of the screen; the
 ## pill pulses when new offers come in. A second pill shows for a few seconds when money moves.
@@ -15,7 +15,9 @@ var needs: Node
 const WIDTH := 440.0
 const PULSE_TIME := 4.0
 const BANK_PILL_TIME := 5.0
-const BANK_ROWS := 9
+const BANK_LINES := 11               # lines of the statement at a time, the days' headings too
+const BANK_STEP := 3                 # entries a notch of the wheel
+const BANK_PAGE := 8                 # ... PgUp / PgDn, the pad
 const BANK_GREEN := Color(0.3, 0.85, 0.75)   # the bank app's own accent (Hailr is taxi yellow)
 const NAVI_TEAL := Color(0.31, 0.76, 0.85)    # the Navi app's (and its route beam's) accent
 const NAVI_KINDS := ["fuel", "food", "pod", "home"]
@@ -39,6 +41,8 @@ var _bank_text: RichTextLabel
 var _bank_pill: PanelContainer
 var _bank_pill_label: Label
 var _bank_pill_time := 0.0
+var _bank_from := 0                  # entries scrolled past, from the newest
+var _bank_size := 0
 var _bank_shown := -1                # ledger size last drawn
 var _timer := 0.0
 var _pulse := 0.0
@@ -133,6 +137,7 @@ func _process(delta: float) -> void:
 			_navi_timer = 0.0
 		else:
 			_open = false
+		_bank_from = 0
 		if _open:
 			Sfx.ui("k/select_001", -6.0, {"hailr": 1.2, "bank": 1.35, "navi": 1.5}[_app])
 		else:
@@ -162,7 +167,9 @@ func _process(delta: float) -> void:
 	var st: GameState = fares.get("state")
 	var can_pay := bank and st != null and st.debt > 0.0 and not st.paused and not st.over
 	var routing := navigator != null and bool(navigator.call("navi_on"))
-	fares.set("keys_taken", can_pay or navi or routing)   # no rides taken while Navi leads (or picks)
+	fares.set("keys_taken", bank or navi or routing)   # no rides taken unseen, or while Navi leads (or picks)
+	if bank and st != null and not st.paused and not st.over:
+		_bank_keys()
 	if navi and st != null and not st.paused and not st.over:
 		_navi_keys()
 	if can_pay:
@@ -249,6 +256,10 @@ func _refresh_bank() -> void:
 	var st: GameState = fares.get("state")
 	var rows := _ledger()
 	_bank_shown = rows.size()
+	if _bank_from > 0:   # (what they are reading stays put as new entries come)
+		_bank_from += maxi(rows.size() - _bank_size, 0)
+	_bank_size = rows.size()
+	_bank_from = clampi(_bank_from, 0, _bank_last())
 	var acc := "#" + BANK_GREEN.to_html(false)
 	var dim := "#" + HudKit.DIM.to_html(false)
 	var out := _tabs("bank")   # balance, goal, debt, statement: each a block of its own with air round it (owner)
@@ -269,21 +280,74 @@ func _refresh_bank() -> void:
 		out += "[color=%s]%s[/color]" % [dim, _esc(tr("BANK_EMPTY"))]
 	else:
 		out += "[table=4]"
-		var n := 0
-		for i in range(rows.size() - 1, -1, -1):
+		var lines := 0
+		var day := -1
+		var i := rows.size() - 1 - _bank_from
+		while i >= 0:
 			var e: Dictionary = rows[i]
+			var when := GameState.when_of(float(e.m))
+			if lines + (1 if when[0] == day else 2) > BANK_LINES:
+				break
+			if when[0] != day:   # the day once, over its entries
+				day = when[0]
+				lines += 1
+				out += "[cell padding=0,4,12,4][color=%s]%s[/color][/cell][cell] [/cell][cell] [/cell][cell] [/cell]" % [acc, _esc(tr("BANK_DAY") % day)]
 			var a := float(e.a)
 			var amount := ("+" if a > 0.0 else "−") + Economy.money(absf(a))
 			var col := HudKit.GOOD.to_html(false) if a > 0.0 else HudKit.INFO.to_html(false)
 			out += "[cell padding=0,4,12,4][color=%s]%s[/color][/cell][cell padding=0,4,12,4]%s[/cell][cell padding=0,4,0,4][right][color=#%s][b]%s[/b][/color][/right][/cell][cell padding=14,4,0,4][right][color=%s]%s[/color][/right][/cell]" % [
-				dim, _esc(GameState.when_text(float(e.m))), _esc(tr(str(e.k))), col, _esc(amount), dim,
+				dim, "%02d:%02d" % [when[1], when[2]], _esc(tr(str(e.k))), col, _esc(amount), dim,
 				_esc(Economy.money(float(e.b)))]
-			n += 1
-			if n >= BANK_ROWS:
-				break
+			lines += 1
+			i -= 1
 		out += "[/table]"
+	var last := _bank_last()
+	if last > 0:
+		out += _gap(8) + "[color=%s]%s %s   %s[/color]" % [dim, "▲" if _bank_from > 0 else "△", "▼" if _bank_from < last else "▽", _esc(tr("BANK_SCROLL"))]
 	out += _gap(12) + "[color=%s]%s[/color]" % [dim, _esc(tr("BANK_HINT"))]
 	_bank_text.text = out
+
+
+## How far the statement scrolls: the entries before the last screenful.
+func _bank_last() -> int:
+	var rows := _ledger()
+	var lines := 0
+	var day := -1
+	for i in rows.size():   # (the oldest first)
+		var d := GameState.when_of(float((rows[i] as Dictionary).m))[0]
+		lines += 1 if d == day else 2
+		day = d
+		if lines > BANK_LINES:
+			return rows.size() - i
+	return 0
+
+
+func _bank_scroll(by: int) -> void:
+	var to := clampi(_bank_from + by, 0, _bank_last())
+	if to != _bank_from:
+		_bank_from = to
+		Sfx.ui("k/select_001", -14.0, 1.6)
+		_refresh_bank()
+
+
+## PgDn / PgUp a page; the pad's right (free here: 1 and 2 pay a debt) goes on to older ones, round to the newest again.
+func _bank_keys() -> void:
+	if Input.is_action_just_pressed("bank_older"):
+		_bank_scroll(BANK_PAGE)
+	elif Input.is_action_just_pressed("bank_newer"):
+		_bank_scroll(-BANK_PAGE)
+	elif Input.is_action_just_pressed("fare_3"):
+		_bank_scroll(BANK_PAGE if _bank_from < _bank_last() else -_bank_from)
+
+
+func _input(event: InputEvent) -> void:
+	var b := event as InputEventMouseButton
+	var st: GameState = fares.get("state") if fares else null
+	if b and b.pressed and _bank_panel and _bank_panel.is_visible_in_tree() and st and not st.paused and not st.over:
+		if b.button_index == MOUSE_BUTTON_WHEEL_DOWN:
+			_bank_scroll(BANK_STEP)
+		elif b.button_index == MOUSE_BUTTON_WHEEL_UP:
+			_bank_scroll(-BANK_STEP)
 
 
 ## A line break with about `px` of empty space (BBCode has no margins: an empty line in a small font).
@@ -391,10 +455,11 @@ func _show_photo(fare: Dictionary) -> void:
 
 # ---------------------------------------------------------------- Navi
 
-## 1-4: route to the nearest fuel / food / pods / home (the same key again: the next nearest).
+## 1-3: route to the nearest fuel / food / pods (the same key again: the next nearest). Home is H, phone or no phone
+## (navigator.gd; owner 2026-12-26).
 ## 0 (route_cancel) works without the phone too: navigator.gd.
 func _navi_keys() -> void:
-	for i in NAVI_KINDS.size():
+	for i in 3:
 		if Input.is_action_just_pressed("pick_%d" % (i + 1)) and not Input.is_action_just_pressed("phone"):
 			navigator.call("route_to", NAVI_KINDS[i])
 			Sfx.ui("k/confirmation_001", -8.0)
@@ -453,7 +518,7 @@ func _refresh_navi() -> void:
 					state_note = tr("NAVI_FATIGUE") % int(needs.get("fatigue"))
 					price = Economy.money(Economy.POD_PRICE)
 		var active := (kind == "home" and bool(navigator.get("home"))) or (not st.is_empty() and st == service)
-		var head := "[color=%s][b]%d[/b][/color]   [b]%s[/b]" % [teal, i + 1, _esc(tr("NAVI_" + kind.to_upper()))]
+		var head := "[color=%s][b]%s[/b][/color]   [b]%s[/b]" % [teal, "H" if kind == "home" else str(i + 1), _esc(tr("NAVI_" + kind.to_upper()))]
 		if state_note != "":
 			head += "  [color=%s]\u00b7 %s[/color]" % [dim, _esc(state_note)]
 		if active:

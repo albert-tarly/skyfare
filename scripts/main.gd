@@ -11,6 +11,7 @@ const TrafficScript := preload("res://scripts/traffic.gd")
 const AtmosphereScript := preload("res://scripts/atmosphere.gd")
 const SonarScript := preload("res://scripts/sonar.gd")
 const RearViewScript := preload("res://scripts/rear_view.gd")
+const SaveTest := preload("res://scripts/save_test.gd")
 const FaresScript := preload("res://scripts/fares.gd")
 const NavigatorScript := preload("res://scripts/navigator.gd")
 const PhoneScript := preload("res://scripts/phone.gd")
@@ -60,6 +61,10 @@ func _ready() -> void:
 		var update := "--reel-update" in OS.get_cmdline_user_args()   # the 0.7.1 promo (update_reel.gd)
 		get_tree().root.add_child.call_deferred(preload("res://scripts/update_reel.gd").new() if update else Reel.new())
 	WarmUp.start(get_tree())
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--test-save") and not SaveTest.started:   # leaving in the middle of everything (save_test.gd)
+			SaveTest.started = true
+			get_tree().root.add_child.call_deferred(SaveTest.new())
 	if Career.menu:
 		_build_menu_mode()
 		return
@@ -98,6 +103,7 @@ func _ready() -> void:
 	var spot: Variant = null if testing else _state.saved_car_spot()
 	if spot != null:
 		car.call("place", spot)
+		car.velocity = _state.saved_velocity()
 	_intro = not testing and spot == null
 
 	var atmosphere: Node3D = AtmosphereScript.new()
@@ -126,6 +132,7 @@ func _ready() -> void:
 	# Same for the leasing depot on the north side, in the Lanes.
 	var runway: Array[AABB] = [AABB(Vector3(-40, World.HOME_PAD_Y - 15.0, World.TOWER_FACE), Vector3(290, 45, World.HOME_PAD_Z + 12.0 - World.TOWER_FACE)),
 		AABB(Vector3(-40, World.LEASE_PAD_Y - 15.0, World.LEASE_PAD_Z - 12.0), Vector3(290, 45, 24))]
+	runway.append_array(FaresScript.saved_zones(_state.loaded.get("ride", {})))   # a saved ride's stops stay clear too
 	city.set("keep_clear", runway)
 	add_child(city)
 	city.call("build_all_now")
@@ -156,6 +163,7 @@ func _ready() -> void:
 	fares.set("state", _state)
 	fares.set("city", city)
 	add_child(fares)
+	_state.fares = fares
 
 	var needs: Node = NeedsScript.new()
 	needs.name = "Needs"
@@ -206,8 +214,10 @@ func _ready() -> void:
 	add_child(cutscenes)
 	fares.set("cutscenes", cutscenes)
 	needs.set("cutscenes", cutscenes)
+	needs.set("services", services)
 	_needs = needs
 	_cutscenes = cutscenes
+	_state.cutscenes = cutscenes
 
 	# Esc: pause menu (rules, controls, settings, save & exit); the end-of-career screen too.
 	_menu = GameMenuScript.new()
@@ -294,6 +304,11 @@ func _ready() -> void:
 			acting.refs = {"car": car, "fares": fares, "talk": talk, "cutscenes": cutscenes, "cam": cam, "needs": needs}
 			add_child(acting)
 
+	if spot != null:   # saved on the way out of the leasing depot (a new car, the impound receipt): it flies out again
+		var hall := World.garage_xf(World.LEASE_PAD_Y, -1.0, false)
+		if (spot as Transform3D).origin.distance_to(hall.origin) < 3.0:
+			cutscenes.call("play_leave_garage", hall, World.garage_xf(World.LEASE_PAD_Y, -1.0, true), true)
+
 	var car_audio: CarAudio = car.get("audio")
 	car_audio.needs = needs
 	car_audio.home = _home
@@ -364,25 +379,26 @@ func _message_sound(_text: String, level: String, _id: String) -> void:
 			Sfx.play("k/glitch_002", -16.0)
 
 
-## At the garage pad: G repairs the car for money.
+## At the garage pad: G repairs the car (body and sonar) for money, 4 only the critical damage.
 func _garage(_delta: float) -> void:
-	var at_garage: bool = World.at_home_garage(_car.global_position) and float(_car.call("speed_kmh")) < 15.0 		and not _home.get("inside")
-	var dmg: float = _car.get("damage")
-	var sonar_loss := 100.0 - float(_car.get("sonar_health"))
-	if not at_garage or (dmg < 1.0 and sonar_loss < 1.0):
-		_hud.set("garage_prompt", {})
-		return
-	# One repair fixes the body and the sonar.
-	var cost := ceilf(dmg) * Economy.REPAIR_PER_PERCENT + ceilf(sonar_loss) * Economy.SONAR_REPAIR_PER_PERCENT
-	var can := _state.money >= cost
-	_hud.set("garage_prompt", {"key": "G", "text": tr("HUD_REPAIR") % Economy.money(cost), "enabled": can,
-		"note": "" if can else tr("MSG_NO_MONEY"), "prio": 1})
-	if can:
-		if Input.is_action_just_pressed("use") and _state.spend(cost, "BANK_REPAIR"):
-			_car.call("repair")
-			Sfx.play("fs/repair_wrench", -6.0, 1.0, "Effects", 0.2, 3.0)
-			_state.say(tr("MSG_REPAIRED") % Economy.money(cost))
-			_state.save_game()
+	var at_garage: bool = World.at_home_garage(_car.global_position) and float(_car.call("speed_kmh")) < 15.0 \
+		and not _home.get("inside")
+	var prompts: Array[Dictionary] = []
+	if at_garage:
+		for critical: bool in [false, true]:
+			var cost := Economy.repair_cost(_car.get("damage"), _car.get("sonar_health"), critical)
+			if cost <= 0.0:
+				continue
+			var can := _state.money >= cost
+			prompts.append({"key": "4" if critical else "G", "enabled": can, "note": "" if can else tr("MSG_NO_MONEY"), "prio": 1,
+				"text": tr("HUD_REPAIR_CRITICAL") % [int(Economy.CRITICAL_LEFT), Economy.money(cost)] if critical else tr("HUD_REPAIR") % Economy.money(cost)})
+			if Input.is_action_just_pressed("patch_up" if critical else "use") and _state.spend(cost, "BANK_REPAIR"):
+				_car.call("patch_up" if critical else "repair")
+				Sfx.play("fs/repair_wrench", -6.0, 1.0, "Effects", 0.2, 3.0)
+				_state.say(tr("MSG_PATCHED" if critical else "MSG_REPAIRED") % Economy.money(cost))
+				_state.save_game()
+				break
+	_hud.set("garage_prompts", prompts)
 
 
 ## Test helper: `-- --perf` prints the worst and average frame time every 2 seconds.
@@ -440,8 +456,8 @@ func _build_menu_mode() -> void:
 	ambience.set("target", _menu_rig)
 	add_child(ambience)
 
-	var menu: CanvasLayer = GameMenuScript.new()
-	add_child(menu)
+	_menu = GameMenuScript.new()
+	add_child(_menu)
 
 
 func _fly_menu_camera(delta: float) -> void:

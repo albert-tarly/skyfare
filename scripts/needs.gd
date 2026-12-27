@@ -18,6 +18,7 @@ var state: GameState
 var fares: Node
 var police: Node   # set by main after the police node exists (naps can end in a stop)
 var cutscenes: Node                  # the totalled-car crash scene
+var services: Node3D                 # the stations' models (the pump, the capsule: StationAct)
 var talk: Node                       # RideTalk: no rage outburst over someone talking
 
 var fuel := Economy.FUEL_TANK
@@ -63,11 +64,14 @@ var _growled := -1e9                 # ms: the last growl
 var _calm := 0.0                     # 0..1: settled back to breathe it off
 var _breath_t := -1.0               # seconds into the current calming breath (-1 = none)
 var _blink := 0.0                   # seconds of black screen left (micro-sleep / blackout / sleeping)
+var _nap := NAP_NONE                # a nap in the air, step by step (nap())
+var _nap_chance := 0.0              # ... that a patrol finds them
 var _warn_timer := 0.0
 var _overlay_dark: ColorRect
 var _overlay_red: ColorRect
 var _test := false
 var _test_time := 0.0
+var _test_from := 0.0
 var _test_step := 0
 
 
@@ -90,6 +94,11 @@ func _ready() -> void:
 func _physics_process(delta: float) -> void:
 	if state.over or state.paused:   # paused: a cut-in scene is playing
 		return
+	if not _wreck.is_empty():   # saved while the old one was going down
+		_replace_car()
+		return
+	if _pod_due:   # saved between paying for the capsule and falling asleep
+		sleep_full()
 	if _test:
 		_run_test(delta)
 	var p := car.global_position
@@ -129,6 +138,8 @@ func _warn_needs(delta: float) -> void:
 
 
 var _warned := {}
+var _wreck := {}                     # the car is a total loss and the new one not here yet: {pax: with a passenger} (saved)
+var _pod_due := false                # a sleep capsule is paid for but not slept in yet (saved)
 
 
 ## Creative mode / tutorial: what's switched off stays at its harmless value.
@@ -231,7 +242,7 @@ func _apply_effects(delta: float) -> void:
 	if at_home:
 		_blink = 0.0   # no micro-sleeps on the way through the room
 	_blink = maxf(0.0, _blink - delta)
-	car.set("locked", _blink > 0.0)
+	car.set("locked", _blink > 0.0 or _nap != NAP_NONE)
 	var breathing := Input.is_action_pressed("breathe")
 	if float(car.get("sink")) <= 0.0:
 		car.set("thrust_scale", 0.3 if breathing else 1.0)
@@ -251,7 +262,8 @@ func _apply_effects(delta: float) -> void:
 	var dark := clampf((fatigue - 60.0) / 40.0, 0.0, 1.0) * 0.35
 	if _blink > 0.0:
 		dark = 1.0
-	_overlay_dark.color.a = move_toward(_overlay_dark.color.a, dark, delta * 6.0)
+	_overlay_dark.color.a = move_toward(_overlay_dark.color.a, dark, delta * (6.0 if _nap == NAP_NONE else NAP_FADE))
+	_nap_tick(dark)
 	_overlay_red.color.a = clampf((rage - 50.0) / 50.0, 0.0, 1.0) * 0.22
 
 
@@ -479,11 +491,11 @@ func _dock(st: Dictionary) -> void:
 	var line: String = offer.text
 	var card := {"title": offer.title, "lines": [line.left(1).to_upper() + line.substr(1)], "options": [
 		{"key": "G", "text": tr("DOCK_KEYS_DO"), "enabled": offer.can},
-		{"key": "W", "text": tr("DOCK_KEYS_LEAVE")}]}
+		{"key": "W", "text": tr("DOCK_KEYS_LEAVE")}], "roof": int(st.type) == Stations.Type.FUEL}
 	cutscenes.call("play_dock", Stations.landing_xf(st), Stations.takeoff_xf(st), (st.pos as Vector3),
 		card, offer.can, _serve.bind(st))
 	if _test:   # --test-needs: say yes once it's down
-		get_tree().create_timer(5.0).timeout.connect(func() -> void: cutscenes.call("dock_choose", true))
+		get_tree().create_timer(3.0).timeout.connect(func() -> void: cutscenes.call("dock_choose", true))
 
 
 ## What a station offers right now: {title, text, can (false: only "fly on")}.
@@ -537,25 +549,42 @@ func _serve(st: Dictionary) -> void:
 			state.spend(cost, "BANK_FUEL")
 			fuel += units
 			# On the pad as long as the pump takes (a few litres: a moment, an empty tank: ~5 s).
-			var hold := clampf(units / Economy.REFUEL_RATE * Economy.DOCK_REFUEL_SCALE, 1.0, 6.0)
-			if cutscenes:
-				cutscenes.call("dock_hold", hold)
-			Sfx.play("fs/fuel_pump", -4.0, 1.0, "Effects", 7.0, hold)
+			var hold := clampf(units / Economy.REFUEL_RATE * Economy.DOCK_REFUEL_SCALE, 1.2, 6.0)
 			state.advance_minutes(units / Economy.REFUEL_RATE * Economy.GAME_MINUTES_PER_SECOND)
-			state.say(tr("MSG_REFUELED") % [Plural.n(int(units), "WORD_UNITS"), Economy.money(cost)])
 			state.save_game()
+			var told := func() -> void:
+				state.say(tr("MSG_REFUELED") % [Plural.n(int(units), "WORD_UNITS"), Economy.money(cost)])
+			if not _act_there(st, told, hold, [units, cost]):
+				Sfx.play("fs/fuel_pump", -4.0, 1.0, "Effects", 7.0, hold)
+				if cutscenes:
+					cutscenes.call("dock_hold", hold)
+				told.call()
 		Stations.Type.FOOD:
 			_eat(st)
 		Stations.Type.POD:
 			if state.spend(Economy.POD_PRICE, "BANK_POD"):
+				_pod_due = true
+				state.save_game()
 				# Out to black, the hours pass (the light changes) while it's dark, back in.
-				var rest := func() -> void:
-					_blink = 1.5
-					sleep_full()
-				if cutscenes:
+				var rest := func() -> void: sleep_full()
+				if _act_there(st, rest):
+					pass
+				elif cutscenes:
 					cutscenes.call("dock_hold", 3.4, true, rest)
 				else:
+					_blink = 1.5
 					rest.call()
+
+
+## The driver gets out and does it themselves (StationAct), `effect` once they are back. False: no such scene here.
+func _act_there(st: Dictionary, effect: Callable, pump_time := 2.0, bill := [0.0, 0.0]) -> bool:
+	if not cutscenes or not services or not Models.ENABLED or (car.get("front_doors") as Array).is_empty():
+		return false
+	var parts: Dictionary = services.call("parts", st)
+	if parts.is_empty() and int(st.type) != Stations.Type.FOOD:
+		return false
+	cutscenes.call("dock_act", StationAct.new(car, Stations.landing_xf(st), int(st.type), parts, Career.look, pump_time, bill), effect)
+	return true
 
 
 func _on_station(p: Vector3, type: int) -> bool:
@@ -585,8 +614,10 @@ func _eat(st: Dictionary) -> void:
 		return
 	hunger = 0.0
 	rage = maxf(0.0, rage - 10.0)
-	state.say(tr("MSG_ATE") % [StopNames.name_text(st.name_data), Economy.money(price)])
 	state.save_game()
+	var told := func() -> void: state.say(tr("MSG_ATE") % [StopNames.name_text(st.name_data), Economy.money(price)])
+	if not _act_there(st, told):
+		told.call()
 
 
 func _sleep() -> void:
@@ -609,19 +640,46 @@ func _sleep() -> void:
 		if police and int(police.get("heat")) > 0:
 			state.say(tr("MSG_NO_NAP_POLICE"))
 			return
+		nap(Economy.NAP_POLICE_CHANCE_CROWN if p.y >= World.CROWN_BOTTOM else Economy.NAP_POLICE_CHANCE)
+
+
+enum {NAP_NONE, NAP_OFF, NAP_ON, NAP_WOKEN}   # dozing off (fading out), awake (fading in), awake with a patrol outside
+const NAP_FADE := 1.6               # screen fade, 1/s
+
+
+## Doze off in the air: the picture fades out, the hours pass in the dark, and only then does a patrol turn up (`chance`):
+## the driver wakes to it already there, and the stop opens once the picture is back (owner, 2026-12-25).
+func nap(chance: float) -> void:
+	if _nap != NAP_NONE:
+		return
+	_nap = NAP_OFF
+	_nap_chance = chance
+	_blink = 60.0   # (dark until _nap_tick has seen it through)
+
+
+func _nap_tick(dark: float) -> void:
+	var a := _overlay_dark.color.a
+	if _nap == NAP_OFF and a >= 0.999:
 		fatigue *= 1.0 - Economy.NAP_RESTORE
 		hunger = minf(100.0, hunger + 12.0)
-		_blink = 1.2
-		var crown := p.y >= World.CROWN_BOTTOM
-		var chance := Economy.NAP_POLICE_CHANCE_CROWN if crown else Economy.NAP_POLICE_CHANCE
 		state.advance_minutes(Economy.NAP_HOURS * 60.0)
-		if not (police and randf() < chance and police.call("nap_found")):
+		_blink = 0.8
+		if police and randf() < _nap_chance and police.call("nap_found"):
+			_nap = NAP_WOKEN
+		else:
+			_nap = NAP_ON
 			state.say(tr("MSG_NAP_OK") % Economy.NAP_HOURS)
-	state.save_game()
+		state.save_game()
+	elif _nap >= NAP_ON and _blink <= 0.0 and a <= dark + 0.02:
+		var woken := _nap == NAP_WOKEN
+		_nap = NAP_NONE
+		if woken:
+			police.call("nap_stop")
 
 
 ## A full night's sleep (home bed, garage, sleep pod).
 func sleep_full() -> void:
+	_pod_due = false
 	fatigue = 0.0
 	hunger = minf(100.0, hunger + 25.0)
 	state.say(tr("MSG_SLEPT") % Economy.SLEEP_HOURS)
@@ -635,6 +693,17 @@ func home_tea() -> void:
 	rage = maxf(0.0, rage - Economy.HOME_TEA_RAGE)
 	state.advance_minutes(Economy.HOME_TEA_MINUTES)
 	state.say(tr("MSG_HOME_TEA"))
+
+
+## Breathing at the window.
+func home_breathe() -> void:
+	rage = maxf(0.0, rage - home_breathe_rage())
+	state.advance_minutes(Economy.HOME_BREATHE_MINUTES)
+	state.say(tr("MSG_HOME_BREATHE"))
+
+
+static func home_breathe_rage() -> float:
+	return Economy.RAGE_BREATHE * 2.0 * BREATH_HALF * Economy.HOME_BREATHS
 
 
 ## A snack from the fridge (false: no money for it).
@@ -681,24 +750,35 @@ func _tow() -> void:
 func _totalled() -> void:
 	state.debt += Economy.TOTALLED_DEBT   # owed to the leasing company, not a bank transaction (HUD zone A shows it)
 	car.set("damage", 0.0)   # (the wreck keeps its stains and cracks until it's swapped)
+	var with_pax: bool = int(fares.get("stage")) == 2 and state.rule("lease")   # a passenger went down with it
+	if with_pax:
+		state.debt += Economy.PAX_FINE_WRECK
+	_wreck = {"pax": with_pax}
 	fares.call("abort_ride")
 	add_rage(30.0)
 	# Furious, but not at 100: that would punch the dashboard (+5 % damage) on the brand-new car
 	# the moment the scene ends.
 	rage = minf(rage, 85.0)
-	var replace := func() -> void:
-		car.call("new_car")   # waits inside the depot garage
-		_prev_y = car.global_position.y
-		fuel = Economy.FUEL_TANK   # a brand-new car from the leasing depot comes with a full tank
-		state.say(tr("MSG_TOTALLED") % [Economy.money(Economy.TOTALLED_DEBT), tr("LEASE_NAME"), car.get("plate"), World.LEASE_FLOOR], "danger")
-		state.save_game()
-		if cutscenes and not state.over:   # straight on from the black screen: it flies out of the garage
-			cutscenes.call("play_leave_garage", World.garage_xf(World.LEASE_PAD_Y, -1.0, false),
-				World.garage_xf(World.LEASE_PAD_Y, -1.0, true), true)
+	state.save_game()
 	if cutscenes:
-		cutscenes.call("play_crash", replace)
+		cutscenes.call("play_crash", _replace_car)
 	else:
-		replace.call()
+		_replace_car()
+
+
+func _replace_car() -> void:
+	var with_pax: bool = _wreck.get("pax", false)
+	_wreck = {}
+	car.call("new_car")   # waits inside the depot garage
+	_prev_y = car.global_position.y
+	fuel = Economy.FUEL_TANK   # a brand-new car from the leasing depot comes with a full tank
+	state.say(tr("MSG_TOTALLED") % [Economy.money(Economy.TOTALLED_DEBT), tr("LEASE_NAME"), car.get("plate"), World.LEASE_FLOOR], "danger")
+	if with_pax:
+		state.say(tr("MSG_PAX_FINE_WRECK") % Economy.money(Economy.PAX_FINE_WRECK), "danger", "pax_fine")
+	state.save_game()
+	if cutscenes and not state.over:   # straight on from the black screen: it flies out of the garage
+		cutscenes.call("play_leave_garage", World.garage_xf(World.LEASE_PAD_Y, -1.0, false),
+			World.garage_xf(World.LEASE_PAD_Y, -1.0, true), true)
 
 
 # ---------------------------------------------------------------- used by other systems
@@ -819,9 +899,34 @@ func in_crown() -> bool:
 
 ## `--test-needs`: refuel at a real pump, eat at a real stall, sleep at home, nap in the air,
 ## run out of fuel and get towed, total the car. Prints each result.
+## `--needs-at=fuel|food|pod` goes to that station only (film it with --write-movie; `--needs-skip` = skips the scene).
 func _run_test(delta: float) -> void:
 	_test_time += delta
-	var steps := [0.5, 1.0, 3.5, 4.0, 4.6, 5.0, 5.6, 6.0, 6.6, 7.0, 7.6, 8.2, 8.8, 9.4]
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--needs-at="):
+			if _test_step == 0 and _test_time > 0.5:
+				_test_step = 1
+				fuel = 40.0
+				hunger = 80.0
+				fatigue = 70.0
+				var to := Stations.takeoff_xf(Stations.nearest({"fuel": Stations.Type.FUEL, "food": Stations.Type.FOOD}.get(
+					a.get_slice("=", 1), Stations.Type.POD), car.global_position))
+				_park(to.origin - to.basis.z * 2.0)
+				_log("at a station")
+				_test_from = Time.get_ticks_msec() / 1000.0
+				_dock(_station_near(car.global_position))
+				if "--needs-skip" in OS.get_cmdline_user_args():   # Enter in the middle of the scene
+					for down: bool in [true, false]:
+						var e := InputEventAction.new()
+						e.action = "confirm"
+						e.pressed = down
+						get_tree().create_timer(9.0 if down else 9.2).timeout.connect(Input.parse_input_event.bind(e))
+			elif _test_step == 1:
+				_test_step = 2
+				_log("after it (%.1f s, driver out: %s, door %.2f)" % [Time.get_ticks_msec() / 1000.0 - _test_from, car.get("driver_away"),
+					(car.get("front_doors") as Array)[1].rotation.y])
+			return
+	var steps := [0.5, 1.0, 3.5, 4.0, 4.6, 5.0, 5.6, 6.0, 9.0, 9.4, 10.0, 10.6, 11.2, 11.8]
 	if _test_step >= steps.size() or _test_time < float(steps[_test_step]):
 		return
 	var p := car.global_position
@@ -847,7 +952,7 @@ func _run_test(delta: float) -> void:
 			_log("after eating")
 		5:
 			fatigue = 90.0
-			car.call("reset_car")
+			car.call("place", World.garage_xf(World.HOME_PAD_Y, 1.0, false))
 			_prev_y = car.global_position.y
 			_sleep()
 		6:
@@ -906,7 +1011,7 @@ func _build_overlay() -> void:
 
 func to_dict() -> Dictionary:
 	return {"fuel": fuel, "fatigue": fatigue, "hunger": hunger, "rage": rage,
-		"strength": strength, "flaw": flaw}
+		"strength": strength, "flaw": flaw, "wreck": _wreck, "pod_due": _pod_due}
 
 
 func _from_dict(d: Dictionary) -> void:
@@ -915,4 +1020,6 @@ func _from_dict(d: Dictionary) -> void:
 	hunger = float(d.get("hunger", 0.0))
 	rage = float(d.get("rage", 0.0))
 	strength = str(d.get("strength", STRENGTHS[0]))
+	_wreck = d.get("wreck", {})
+	_pod_due = bool(d.get("pod_due", false))
 	flaw = str(d.get("flaw", FLAWS[0]))

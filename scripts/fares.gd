@@ -37,6 +37,7 @@ var fare: Dictionary = {}
 var patience := 100.0
 var wait_left := 0.0
 var offer_timer := 0.0
+var last_type := ""                 # whoever was on board last: never the same type twice in a row (owner 2026-12-26)
 var offers_enabled := true          # the tutorial holds offers back until the ride lesson
 var keys_taken := false             # the phone's bank app uses 1/2 (debt payments): no offers accepted
 var paid_rides := 0                 # rides delivered and paid for (the tutorial waits for one)
@@ -56,6 +57,7 @@ var _clear_zones: Array[AABB] = []
 var _test := false
 var _test_timer := 0.0
 var _test_ride := 3.0                    # seconds "on board" in the test (--test-talk: long enough to talk)
+var _pulled_over := false                  # police_stopped(): the line is picked for a taxi that stands
 var _only_type := ""                     # --pax=<TYPE>
 var _only_couple := ""                   # --couple=mf|mm|ff
 var _only_sex := ""                      # --pax-sex=m|f (one passenger)
@@ -89,6 +91,82 @@ func _ready() -> void:
 		_test = true
 		_suburb_share = 1.0   # every city offer goes out to the suburbs
 	car.connect("crashed", _on_crashed)
+	_restore(state.loaded.get("ride", {}))
+
+
+# ---------------------------------------------------------------- saving
+
+## The ride, whoever is on board and the offers on the phone: leaving the game never gets rid of an order or
+## brings new ones (owner, 2026-12-26).
+func to_dict() -> Dictionary:
+	if Career.tutorial:   # (it resumes from the start of its lesson)
+		return {}
+	var out := {"offers": offers.map(_pack), "offer_timer": offer_timer, "stage": int(stage), "last_type": last_type}
+	if stage != Stage.NONE:
+		if stage == Stage.ON_BOARD:
+			fare["asleep"] = _pax_asleep()
+		out.merge({"fare": _pack(fare), "patience": patience, "wait_left": wait_left})
+	return out
+
+
+## An offer or fare as JSON (with its vectors and colours) and the look of whoever it is.
+static func _pack(o: Dictionary) -> Variant:
+	var d := o.duplicate()
+	d["look"] = int(Models.shirt_looks.get((o.shirt as Color).to_html(), 0))
+	return JSON.from_native(d)
+
+
+static func _unpack(v: Variant) -> Dictionary:
+	var d: Variant = JSON.to_native(v) if v is Dictionary else null
+	if not d is Dictionary or not (d as Dictionary).has_all(["shirt", "look", "type", "pickup_info", "dropoff_info"]):
+		return {}
+	Models.shirt_looks[(d.shirt as Color).to_html()] = int(d.look)
+	(d as Dictionary).erase("look")
+	return d
+
+
+## The keep-clear zones of a saved ride's stops, for main.gd: the city is built before Fares is there.
+static func saved_zones(d: Dictionary) -> Array[AABB]:
+	var out: Array[AABB] = []
+	if int(d.get("stage", 0)) == Stage.NONE or Career.tutorial:
+		return out
+	var f := _unpack(d.get("fare"))
+	if not f.is_empty():
+		out.assign([_zone(f.pickup_info), _zone(f.dropoff_info)])
+	return out
+
+
+func _restore(d: Dictionary) -> void:
+	if d.is_empty() or Career.tutorial:
+		return
+	last_type = str(d.get("last_type", ""))
+	for v: Variant in d.get("offers", []):
+		var o := _unpack(v)
+		if not o.is_empty():
+			offers.append(o)
+	offer_timer = float(d.get("offer_timer", 0.0))
+	var s := int(d.get("stage", 0))
+	var f := _unpack(d.get("fare")) if s != Stage.NONE else {}
+	if f.is_empty():
+		return
+	fare = f
+	stage = s as Stage
+	patience = float(d.get("patience", 100.0))
+	wait_left = float(d.get("wait_left", Economy.PICKUP_WAIT_EXTRA))
+	_clear_zones = saved_zones(d)   # (main.gd gave them to the city)
+	if stage == Stage.TO_PICKUP:
+		_show_marker(fare.pickup_info, Color(1.0, 0.8, 0.2), true)
+		return
+	car.set("passenger2_look", int(fare.look2))
+	car.set("passenger_type", str(fare.type))
+	car.call("set_passenger", true, fare.shirt, fare.skin)
+	_show_marker(fare.dropoff_info, Color(0.3, 1.0, 0.45), false)
+	_hello = fare.get("hello", [])
+	_hello_due = not bool(fare.get("greeted", true))
+	var p: Node3D = car.call("passenger")
+	var act := p.get_node_or_null("Acting") as PaxActing if p else null
+	if act:
+		act.asleep = bool(fare.get("asleep", false))
 
 
 ## Position of the current target, or null.
@@ -137,6 +215,9 @@ func _physics_process(delta: float) -> void:
 			elif _arrived(fare.pickup):
 				_stairs_scene(true)
 		Stage.ON_BOARD:
+			if _hello_due:   # saved before they had said hello
+				_hello_due = false
+				_greet()
 			var dmg: float = car.get("damage")
 			var mood: float = needs.call("patience_multiplier") if needs else 1.0   # rage, traits
 			if police and int(police.get("heat")) >= 2:
@@ -172,6 +253,7 @@ func accept(index: int) -> void:
 	_reserve(fare.pickup_info)
 	_reserve(fare.dropoff_info)
 	_show_marker(fare.pickup_info, Color(1.0, 0.8, 0.2), true)
+	state.save_game()
 	state.say(tr("MSG_ACCEPTED") % [Economy.money(fare.price),
 		StopNames.display_name(fare.pickup_info), StopNames.display_name(fare.dropoff_info)])
 
@@ -220,10 +302,10 @@ func _make_offer() -> Dictionary:
 	var b: Vector3 = dropoff.pos
 	# Who rides: a passenger type (Passengers), their gender and look.
 	var crown := World.layer_at(a) == "Crown" or World.layer_at(b) == "Crown"
-	var type := _only_type if Passengers.TYPES.has(_only_type) else Passengers.pick(_rng, crown, state.hour())
+	var type := _only_type if Passengers.TYPES.has(_only_type) else Passengers.pick(_rng, crown, state.hour(), last_type)
 	# No Shady rides that stay in the smog: no patrol can see them and the tail is lost at once (owner, 2026-12-20).
 	while type == "SHADY" and _only_type == "" and World.in_smog(a) and World.in_smog(b):
-		type = Passengers.pick(_rng, crown, state.hour())
+		type = Passengers.pick(_rng, crown, state.hour(), last_type)
 	dropoff = _line_stop(type, pickup, dropoff)
 	b = dropoff.pos
 	var trip := _grid_distance(a, b)
@@ -448,15 +530,20 @@ func _is_clear(pos: Vector3, radius: float) -> bool:
 
 ## Keeps obstacles out of a stop (and the pad's space by the wall) in blocks generated later.
 func _reserve(stop: Dictionary) -> void:
+	var zone := _zone(stop)
+	_clear_zones.append(zone)
+	var zones: Array[AABB] = city.get("keep_clear")
+	zones.append(zone)
+
+
+static func _zone(stop: Dictionary) -> AABB:
 	var pos: Vector3 = stop.pos
 	var zone := AABB(pos - Vector3(10, 8, 10), Vector3(20, 16, 20))
 	if stop.kind == "wall":
 		zone = zone.expand(stop.wall)
 	elif stop.kind == "air":   # the floating pad too
 		zone = zone.merge(AABB(_person_spot(stop) - Vector3(3, 3, 3), Vector3(6, 6, 6)))
-	_clear_zones.append(zone)
-	var zones: Array[AABB] = city.get("keep_clear")
-	zones.append(zone)
+	return zone
 
 
 ## Inside the ring and slow: the cut-in starts at once (there used to be a 1 s "hold still" bar)
@@ -471,7 +558,9 @@ func _arrived(point: Vector3) -> bool:
 ## Arrived at the pickup (`boarding`) or the drop-off: the stairs cut-in, then the ride goes on.
 func _stairs_scene(boarding: bool) -> void:
 	if not boarding:   # they finish what they were saying, a beat, the goodbye, then they get off
-		fare.settle = _settle()
+		if not fare.has("settle"):   # (saved while they got off: what they pay was settled then)
+			fare.settle = _settle()
+			state.save_game()
 		if talk:   # a crash just before the stop: no reaction any more, straight to the goodbye
 			talk.drop_reaction("rough")
 		_say_part("GOOD" if fare.settle.good else "BAD", "bye", false, Economy.PAX_BYE_PAUSE)
@@ -487,6 +576,7 @@ func _stairs_scene(boarding: bool) -> void:
 		for a in OS.get_cmdline_user_args():   # (tests: which boarding line, 1...)
 			if a.begins_with("--hello=") and not all.is_empty():
 				_hello = all[clampi(a.get_slice("=", 1).to_int() - 1, 0, all.size() - 1)]
+		fare["hello"] = _hello
 		if cutscenes and not cutscenes.is_connected("stepped_on", _greet_outside):
 			cutscenes.connect("stepped_on", _greet_outside)
 	if not cutscenes:
@@ -511,7 +601,7 @@ func _stairs_scene(boarding: bool) -> void:
 
 ## Where the passenger stands at a stop (feet, world): in front of the doorway (wall, roof) or on
 ## the hover pad (air).
-func _person_spot(stop: Dictionary) -> Vector3:
+static func _person_spot(stop: Dictionary) -> Vector3:
 	var pos: Vector3 = stop.pos
 	match stop.kind:
 		"wall":
@@ -522,12 +612,12 @@ func _person_spot(stop: Dictionary) -> Vector3:
 
 
 ## Air stops: the pad floats along the street from the ring (across it, it ended up against a tower).
-func _air_dir(stop: Dictionary) -> Vector3:
+static func _air_dir(stop: Dictionary) -> Vector3:
 	return Vector3.BACK if bool(stop.ns) else Vector3.RIGHT
 
 
 ## Roof stops: +1 or -1 along x, towards the middle of the roof (where the access hut has room).
-func _roof_dir(stop: Dictionary) -> float:
+static func _roof_dir(stop: Dictionary) -> float:
 	return -1.0 if (stop.pos as Vector3).x > (stop.get("centre", stop.pos) as Vector3).x else 1.0
 
 
@@ -540,6 +630,7 @@ func _board() -> void:
 	car.call("set_passenger", true, fare.shirt, fare.skin)
 	_show_marker(fare.dropoff_info, Color(0.3, 1.0, 0.45), false)
 	state.say(tr("MSG_BOARDED"))
+	state.save_game()
 	if not cutscenes or not bool(cutscenes.call("has_next")):   # no close-up (or skipped)
 		_end_cab_scene()
 
@@ -552,6 +643,7 @@ const CAB_BEAT := 0.5                           # s in the close-up before the l
 const CAB_SILENT := 4.0                         # s of silent gestures after a line said outside
 const CAB_MAX := 30.0
 var _hello: Array = []                          # the boarding line(s) picked for this ride
+var _hello_due := false                         # a loaded ride: not said yet
 var _cab_cam: Camera3D
 var _cab_quiet := 0.0                           # close-up time when the talking was over (0 = not yet)
 
@@ -889,9 +981,9 @@ func _is_true(key: String) -> bool:
 		"SHADY_BAD_1":
 			return fare.shady_seen and fare.tail != "lost"
 		"SHADY_POLICE_1":   # "I told you to lose the tail!"
-			return fare.tail == "on"
+			return fare.tail == "on" or _pulled_over
 		"SHADY_POLICE_2":
-			return fare.tail != "on"
+			return fare.tail != "on" and not _pulled_over   # "Don't you dare stop!"
 	return true
 
 
@@ -909,10 +1001,14 @@ func police_lights() -> void:
 	_say_part("POLICE", "police", true, -1.0, [], Economy.PAX_POLICE_PAUSE)
 
 
-## They have stopped the taxi: a line about them that hasn't begun is late now (it may still come at the next stop).
+## They have stopped the taxi and the choice is up: the line that hasn't begun, or was never started because they were
+## there at once, comes over it (owner 2026-12-26), one that is true with the taxi standing. Choosing doesn't cut it.
 func police_stopped() -> void:
 	if talk and talk.drop_reaction("police"):
 		fare["police_said"] = false
+	_pulled_over = true
+	police_lights()
+	_pulled_over = false
 
 
 ## The couple's pair ("mf" for everyone else and for rides saved before same-sex couples).
@@ -1002,6 +1098,7 @@ func _reroute() -> void:
 	fare.dropoff = d.pos
 	fare.dropoff_info = d
 	_reserve(d)
+	state.save_game()
 	_show_marker(d, Color(0.3, 1.0, 0.45), false)
 	_pax_event("there")
 	state.say(tr("MSG_PAX_REROUTE") % StopNames.display_name(d), "warn", "pax")
@@ -1048,6 +1145,8 @@ func _finish() -> void:
 	car.set("passenger2_look", -1)
 	car.set("passenger_type", "")
 	car.call("bench_prop", "")
+	if stage == Stage.ON_BOARD:
+		last_type = str(fare.type)
 	stage = Stage.NONE
 	fare = {}
 	if _marker:
@@ -1067,6 +1166,7 @@ func _on_crashed(strength: float) -> void:
 	fare.bumps = int(fare.bumps) + 1
 	if strength >= 0.5:
 		fare.hard = int(fare.hard) + 1
+	_fine_crash(strength)
 	if not fare.type in ["ANDROID", "WORKER"]:   # they don't care / never complain
 		patience = maxf(0.0, patience - Economy.CRASH_PATIENCE * (0.4 + strength))
 	if fare.type == "PARTIER" and not fare.sick and _rng.randf() < Economy.PAX_PARTIER_SICK:
@@ -1091,6 +1191,20 @@ func _on_crashed(strength: float) -> void:
 	elif float(fare.t) - float(fare.rough_t) >= Economy.PAX_ROUGH_GAP:
 		fare.rough_t = fare.t
 		_say_part("ROUGH", "rough", true, -1.0, [], Economy.PAX_ROUGH_PAUSE)
+
+
+## The leasing company fines a hard hit with a passenger on board. A hit that wrecks the car isn't fined here:
+## that one goes on the debt (Needs._totalled).
+func _fine_crash(strength: float) -> void:
+	if strength < Economy.PAX_FINE_HIT or not state.rule("lease") or float(car.get("damage")) >= 100.0:
+		return
+	var n := int(fare.get("fined", 0))
+	if n >= Economy.PAX_FINE_MAX:
+		return
+	fare["fined"] = n + 1
+	state.charge(Economy.PAX_FINE, "BANK_PAX_FINE")
+	state.say(tr("MSG_PAX_FINE") % [tr("LEASE_NAME"), Economy.money(Economy.PAX_FINE)], "warn", "pax_fine")
+	state.save_game()
 
 
 func _dare_text() -> String:

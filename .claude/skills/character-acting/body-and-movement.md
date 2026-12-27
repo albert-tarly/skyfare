@@ -87,3 +87,26 @@ Part of the `character-acting` skill. Poses come from `Models.pose` + extra bone
   the side (owner). Arms left hanging beside someone on a bed go into the mattress.
 - **Two people, one line** (the couple): every line has an act for each of them, key + "/1" (right seat) and "/2" (left seat), so the one who isn't talking reacts.
   Touching the partner: the bench is wide (about 1 unit), so the toucher leans over (`side` around -1.3) or both slide closer (`scoot`, m); check the reach line the studio prints.
+- **Knees swinging sideways when lying or sitting with the legs out** (capsule, owner 2026-12-26): a knee told to point "forwards" has nowhere to go once the leg itself points forwards, so only the small outward part was left. `TipsyBody._legs` turns that direction upwards as a `held` leg comes level.
+
+## Walking
+
+- **Anybody walking more than two steps uses the models' own "Walk" animation** (owner 2026-12-26). Steps worked out from formulas looked robotic, and
+  tuning them (lower hips, soft knees, more roll) made them look drunk: the owner compared them with the walk to the stairs, which is that animation.
+  `Gait` is for shuffling and turning in small spaces only.
+- **How it is laid over planted feet** (`PadMoves.stroll`, `_read_clip`, `_walk_over`, `_carry_on`): the way is cut into whole steps (`STEP`), the animation runs by
+  the distance covered, each foot goes from one real place to the next by the animation's own curve, so nobody slides (under 3 cm in 0.1 s). Back, arms
+  and head come from the animation; a hand that holds something keeps it.
+- **One straight line** to where they go; no corner points unless something is in the way. A foot opens towards the way, then they set off while still turning. Into a last turn
+  the foot on that side comes last (`stroll` adds or drops a step), or the legs cross.
+- **Feet glued together everywhere** = the stance, not the walk: `TipsyBody` takes the ankles from a pose with `together` 1 (11 cm apart, for the narrow stairs). `PadMoves._init`
+  puts them back to `STANCE` (24 cm, x size). Look at the base pose first when something is wrong in every scene.
+- **A hop lands one foot first**: the `split` track (one foot ahead of the other); set it back to 0 before they sit, or both feet slide.
+- **Measure**: `& $g --headless --path . --script res://tools/station_check.gd -- --at=fuel|food|pod --model=9` (a few seconds: ankles and knees apart, hips' height, sliding, jumps).
+
+## The driver at the stations (station_act.gd)
+
+- **Out of a seat = legs with the hips**: `held` / `ahead` / `lift` / `tip` tracks carry the legs while they hang off a seat, lie on a mattress or sit on a stool;
+  planted feet with leg IK only once a foot stands.
+- Places are in car space at the top of station_act.gd, and the props' own sizes come from `services.gd parts()`: change the prop there and the pose follows.
+- Judge with the player page, both bodies: `python tools/make_station_page.py` -> export/acting/stations.html.

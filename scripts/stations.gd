@@ -10,6 +10,7 @@ extends RefCounted
 enum Type { FUEL, FOOD, POD }
 
 const PAD_SIZE := 16.0
+const LAND_H := 0.98                       # m: the taxi's middle above the pad, standing on it
 const ROOF_MARGIN := 1.0                  # the pad must fit this far inside the roof's edges
 const WALL_BELOW_ROOF := 12.0             # wall pads stay at least this far under the roof
 
@@ -209,10 +210,16 @@ static func near(pos: Vector3, radius: float) -> Dictionary:
 	return best
 
 
-## Where the taxi rests on the pad: on the open front half, nose out (world transform).
+## Where the taxi rests on the pad (pad space x, z, and its turn): beside a pump, nose out; by the capsules, nose out;
+## sideways in front of the noodle bar's tables, the driver's door towards them (owner, 2026-12-24).
+const PARKED := {Type.FUEL: Vector3(0.0, 1.35, 0.0), Type.POD: Vector3(0.0, 0.8, 0.0), Type.FOOD: Vector3(0.9, -3.2, PI / 2.0)}
+
+
+## ... as a world transform.
 static func landing_xf(st: Dictionary) -> Transform3D:
 	var b := Basis(Vector3.UP, float(st.yaw))
-	return Transform3D(b, (st.pos as Vector3) + b * Vector3(0, 1.1, -PAD_SIZE / 4.0))
+	var p: Vector3 = PARKED[int(st.type)]
+	return Transform3D(b * Basis(Vector3.UP, p.z), (st.pos as Vector3) + b * Vector3(p.x, LAND_H, p.y))
 
 
 ## Where the taxi hovers after taking off again: out in front of the pad, nose out.

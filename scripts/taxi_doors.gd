@@ -35,7 +35,8 @@ static func build(body: Node3D, roots: Array) -> Array[Node3D]:
 ## its frame, go with the door; the cruiser, #35 follow-up). "sliver" = a strip that thin along the front or
 ## back edge stays on the body. "inner" = [depth, material]: the door gets a body: an inner panel that
 ## follows its own skin `depth` metres in, and walls along its cut edges joining the two (the open door
-## was one thin skin).
+## was one thin skin). "lining" = [name, layers]: a mesh of that name is the cab's own inner skin; its panel and walls go
+## on those render layers only (they lie exactly in the window frame's and flickered through it: owner 2026-12-26).
 static func build_outline(body: Node3D, roots: Array, o: Dictionary) -> Array[Node3D]:
 	var cut := {"z_front": Z_FRONT, "z_back": Z_BACK, "y_bottom": Y_BOTTOM, "y_top": Y_TOP,
 		"x_min": X_MIN, "hinge_x": HINGE_X, "open_angle": OPEN_ANGLE}
@@ -290,6 +291,14 @@ static func _cut(mi: MeshInstance3D, body: Node3D, pivots: Array[Node3D], o: Dic
 						for i in rest.size():
 							var a: Dictionary = rest[i]
 							var b: Dictionary = rest[(i + 1) % rest.size()]
+							var cut_edge := false   # along the cut itself: always a wall (rounded, tiny ones cancelled out: cracks)
+							for plane: Array in piece[1]:
+								if absf((a.w as Vector3).dot(plane[0]) - float(plane[1])) < 0.0006 and absf((b.w as Vector3).dot(plane[0]) - float(plane[1])) < 0.0006:
+									cut_edge = true
+									break
+							if cut_edge:
+								edges[d]["cut%d" % edges[d].size()] = [a, b, 1, shift]
+								continue
 							var ka := str((a.w as Vector3).snappedf(0.002))
 							var kb := str((b.w as Vector3).snappedf(0.002))
 							var key := ka + "|" + kb if ka < kb else kb + "|" + ka
@@ -330,7 +339,19 @@ static func _cut(mi: MeshInstance3D, body: Node3D, pivots: Array[Node3D], o: Dic
 			inner_poly[d].add(quad)
 			inner_poly[d].add_back(quad)   # (either way round: both faces)
 		var ip: _Poly = inner_poly[d]
-		if ip.count() > 0:
+		var lining: Array = o.get("lining", [])
+		if ip.count() > 0 and not lining.is_empty() and str(mi.name).begins_with(str(lining[0])):
+			var own := ArrayMesh.new()
+			own.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, ip.arrays())
+			own.surface_set_material(0, inner[1])
+			var panel := MeshInstance3D.new()
+			panel.name = mi.name + "_panel"
+			panel.mesh = own
+			panel.layers = int(lining[1])
+			panel.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			panel.transform = pivots[d].transform.affine_inverse() * xf
+			pivots[d].add_child(panel)
+		elif ip.count() > 0:
 			var dm: ArrayMesh = door_meshes[d]
 			dm.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, ip.arrays())
 			dm.surface_set_material(dm.get_surface_count() - 1, inner[1])

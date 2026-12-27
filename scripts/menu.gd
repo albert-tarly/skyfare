@@ -292,7 +292,7 @@ func _show(screen: Callable) -> void:
 	_follow_mouse(_box)
 	# Fit the panel to its content (scrolls if it's taller than the screen).
 	await get_tree().process_frame
-	if not is_instance_valid(_fit_scroll):
+	if not is_inside_tree() or not is_instance_valid(_fit_scroll):
 		return
 	# Whatever is left of the screen below the panel's top (logo, margins and the pause menu's HUD gap
 	# differ), less a little room at the bottom.
@@ -440,10 +440,22 @@ func _screen_careers() -> void:
 				_button(tr("MENU_NEW_HERE"), _start_wizard.bind(s), row)
 			else:
 				_button(tr("MENU_PLAY"), _play.bind(s), row)
+			_button(tr("MENU_RESTART"), _ask_restart.bind(s, _screen_careers), row)
 			_button(tr("MENU_DELETE"), _confirm.bind(tr("MENU_DELETE_ASK") % who, _delete.bind(s),
 				_show.bind(_screen_careers)), row)
 	_gap()
 	_back_button(_show.bind(_screen_title))
+
+
+## The same driver from day 1, in the same slot. `from`: the screen "no" goes back to.
+func _ask_restart(s: int, from: Callable) -> void:
+	var who := Career.shown_name(str(Career.summary(s).get("name", "")))
+	_confirm(tr("MENU_RESTART_ASK") % who, _restart.bind(s), _show.bind(from))
+
+
+func _restart(s: int) -> void:
+	Career.again(s)
+	_go()
 
 
 func _delete(s: int) -> void:
@@ -1200,6 +1212,8 @@ func _screen_pause() -> void:
 	_button(tr("MENU_RULES"), _rules_go.bind(0))
 	_button(tr("MENU_CONTROLS"), _show.bind(_screen_controls))
 	_button(tr("MENU_SETTINGS"), _show.bind(_screen_settings))
+	if not Career.tutorial:
+		_button(tr("PAUSE_RESTART"), _ask_restart.bind(Career.slot, _screen_pause))
 	_button(tr("PAUSE_TUT_LEAVE") if Career.tutorial else tr("PAUSE_EXIT"), _exit_to_menu)
 	_button(tr("PAUSE_QUIT"), _quit_game)
 
@@ -1239,6 +1253,8 @@ func _screen_over() -> void:
 	_gap()
 	if Career.tutorial:   # the tutorial's last lesson: straight on to a real career
 		_button(tr("OVER_START_CAREER"), _career_after_tutorial)
+	if Career.slot > 0 and not Career.tutorial:
+		_button(tr("OVER_RESTART"), _restart.bind(Career.slot))   # (it's over: nothing to lose, nothing to ask)
 	_button(tr("OVER_MENU"), _exit_to_menu)
 	if Career.slot > 0 and not Career.tutorial:
 		_button(tr("OVER_NEW"), _new_in_this_slot)

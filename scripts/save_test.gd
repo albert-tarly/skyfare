@@ -1,0 +1,703 @@
+extends Node
+## `--test-save[=case,case...]`: saving and leaving in the middle of everything (owner, 2026-12-26). Each case starts a
+## career in the test slot, gets into a state (a passenger getting in, a police stop, a tow...), leaves through the pause
+## menu's own "save and exit", goes on from the title menu, and compares. Lives under the root: outlives the scene reloads.
+## `--test-slot=<20-29>` = a slot file of its own (several runs at once; deleted at the end).
+## Prints `[save] ok / FAIL <case>: <what>` and a total.
+
+const LANES := Vector3(35.0, 1300.0, 35.0)
+const TYPES := ["EXEC", "VIP", "PARTIER", "SHADY", "TOURIST", "COUPLE", "ELDER", "ANDROID", "STREAMER", "WORKER"]
+const CASES := ["offers", "pickup", "called_off", "boarding", "hello", "types", "getting_off", "window_closed", "corner",
+	"pull_over", "stop", "stop_pax", "stop_line", "chase", "manhunt", "smog_chase", "arrest", "receipt", "jail", "nap", "wreck", "wreck_chase",
+	"empty_tank", "tow", "fuel", "food", "pod", "arriving", "leaving", "room", "repair", "breathe", "restart", "no_twice"]
+
+static var started := false
+
+var _case := ""
+var _ok := 0
+var _bad := 0
+# The game on now (_find): null on the title screen.
+var main: Node
+var car: CharacterBody3D
+var state: GameState
+var fares: Node
+var needs: Node
+var police: Node
+var cut: Node
+var home: Node
+var menu: Node
+
+
+func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	var list := CASES.duplicate()
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--test-save="):
+			list = Array(a.get_slice("=", 1).split(","))
+	for c: String in list:
+		_case = c
+		var from := Time.get_ticks_msec()
+		await call("_case_" + c)
+		print("[save] -- %s done in %.1f s" % [c, (Time.get_ticks_msec() - from) / 1000.0])
+	print("[save] TOTAL %d ok, %d failed" % [_ok, _bad])
+	if Career.slot >= 20:
+		Career.delete(Career.slot)
+	get_tree().quit(1 if _bad > 0 else 0)
+
+
+# ---------------------------------------------------------------- helpers
+
+func _check(good: bool, what: String) -> void:
+	if good:
+		_ok += 1
+	else:
+		_bad += 1
+	print("[save] %s %s: %s" % ["ok  " if good else "FAIL", _case, what])
+
+
+func _same(a: Variant, b: Variant, what: String, within := 0.01) -> void:
+	var good: bool = absf(float(a) - float(b)) <= within if a is float or a is int else a == b
+	_check(good, what + ("" if good and str(a).length() > 60 else " (%s -> %s)" % [a, b]))
+
+
+func _frames(n: int) -> void:
+	for i in n:
+		await get_tree().physics_frame
+
+
+## Waits up to `most` game seconds for `test`.
+func _until(test: Callable, most := 40.0) -> bool:
+	for i in int(most * 60.0):
+		if test.call():
+			return true
+		await get_tree().physics_frame
+	_check(false, "waited %.0f s for nothing" % most)
+	return false
+
+
+func _find() -> void:
+	main = get_tree().current_scene
+	car = main.get_node_or_null("Car")
+	state = main.get_node_or_null("GameState")
+	fares = main.get_node_or_null("Fares")
+	needs = main.get_node_or_null("Needs")
+	police = main.get_node_or_null("Police")
+	cut = main.get_node_or_null("Cutscenes")
+	home = main.get_node_or_null("Home")
+	menu = main.get("_menu")
+
+
+func _scene(playing: bool) -> void:
+	await get_tree().process_frame
+	while true:
+		await get_tree().physics_frame
+		if get_tree().current_scene and get_tree().current_scene.is_node_ready():
+			_find()
+			if (state != null) == playing:
+				return
+
+
+## A career out in the Lanes (or `at`), no patrols about until a case wants them.
+func _start(at := LANES, more := {}) -> void:
+	var d := {"version": 2, "name": "Test", "look": 0, "money": 5000.0, "debt": 0.0, "total_minutes": 300.0, "strikes": 0,
+		"ratings": [5, 5, 5, 5], "rides": 4, "completed": 4, "ledger": [], "damage": 10.0, "sonar": 90.0, "plate": "TEST 1",
+		"needs": {"fuel": 80.0, "fatigue": 20.0, "hunger": 20.0, "rage": 10.0, "strength": "NIGHT_OWL", "flaw": "SHORT_FUSE"},
+		"police": {"grace": 900.0}, "where": "car", "pos": [at.x, at.y, at.z], "yaw": -PI / 2.0}
+	d.merge(more, true)
+	Career.delete(Career.slot)
+	Career._write(Career.path(Career.slot), d)
+	await _play()
+
+
+func _play() -> void:
+	Career.pending = {}
+	Career.look = 0
+	Career.menu = false
+	get_tree().paused = false
+	get_tree().reload_current_scene()
+	await _scene(true)
+	await _frames(3)
+
+
+## Save and exit to the menu, then back in: what the game says before and after.
+func _again() -> Array:
+	var a := _view()
+	menu.call("_open_pause")
+	await get_tree().process_frame
+	await get_tree().process_frame
+	menu.call("_exit_to_menu")
+	await _scene(false)
+	menu.call("_play", Career.slot)
+	await _scene(true)
+	var b := _view()
+	await _frames(3)
+	return [a, b]
+
+
+func _view() -> Dictionary:
+	var v := {"money": state.money, "debt": state.debt, "damage": car.get("damage"), "plate": car.get("plate"), "pos": car.global_position,
+		"stage": int(fares.get("stage")), "patience": fares.get("patience"), "wait": fares.get("wait_left"), "ratings": state.ratings.size(),
+		"fare": (fares.get("fare") as Dictionary).duplicate(true), "offers": [], "pax": car.call("passenger") != null,
+		"pax2": (car.get("_passenger_parts") as Array).size() > 1, "marker": fares.get("_marker") != null,
+		"heat": police.get("heat"), "fine": police.get("fine"), "warrant": police.get("warrant"), "stopped": police.get("_stopped"),
+		"reasons": (police.get("reasons") as Array).duplicate(), "timer": police.get("_timer"), "unseen": police.get("_unseen"), "bust": police.get("_bust"),
+		"chasers": 0, "near": INF, "rage": needs.get("rage"), "fuel": needs.get("fuel"), "fatigue": needs.get("fatigue"),
+		"hunger": needs.get("hunger"), "inside": home.get("inside"), "looks": []}
+	for o: Dictionary in fares.get("offers"):
+		v.offers.append([o.name, o.price, o.pickup, o.dropoff, o.type, Models.shirt_looks.get((o.shirt as Color).to_html())])
+	if v.stage > 0:
+		v.looks = [Models.shirt_looks.get((v.fare.shirt as Color).to_html()), v.fare.look2]
+	for c: Dictionary in police.get("_cruisers"):
+		if str(c.mode) == "chase":
+			v.chasers += 1
+			v.near = minf(v.near, (c.node as Node3D).global_position.distance_to(car.global_position))
+	return v
+
+
+func _same_ride(v: Array) -> void:
+	var a: Dictionary = v[0]
+	var b: Dictionary = v[1]
+	_same(a.stage, b.stage, "stage")
+	_same(a.looks, b.looks, "who it is")
+	_same(a.patience, b.patience, "patience", 1.0)
+	_same(a.wait, b.wait, "waiting time", 1.0)
+	_same(a.pax, b.pax, "someone on the back seat")
+	_same(a.pax2, b.pax2, "a second one")
+	_check(b.marker, "the stop is marked")
+	var differ: Array[String] = []
+	for k: String in a.fare:
+		if not k in ["t", "flown", "calm", "asleep", "greeted", "hello"] and str(a.fare[k]) != str(b.fare.get(k)):   # (as text: the last digits of a float don't matter)
+			differ.append("%s: %s -> %s" % [k, a.fare[k], b.fare.get(k)])
+	_check(differ.is_empty(), "the ride's own numbers %s" % ["; ".join(differ)])
+
+
+func _order(type := "WORKER") -> bool:
+	fares.set("_only_type", type)
+	for i in 5:
+		fares.call("_make_offers")
+		if not (fares.get("offers") as Array).is_empty():
+			break
+	if (fares.get("offers") as Array).is_empty():
+		_check(false, "no offers")
+		return false
+	fares.call("accept", 0)
+	return true
+
+
+## On board without the stairs.
+func _on_board(type := "WORKER") -> void:
+	_order(type)
+	fares.get("fare")["greeted"] = true
+	fares.call("_board")
+
+
+func _to(point: Vector3) -> void:
+	car.global_position = point
+	car.velocity = Vector3.ZERO
+
+
+## A cruiser of theirs `far` m east of the taxi.
+func _patrol(far: float) -> void:
+	var c: Dictionary = police.get("_cruisers")[0]
+	c.mode = "patrol"
+	c.speed = 25.0
+	c.lane = 0.0
+	police.call("_show", c, car.global_position + Vector3(far, 0, 0), Vector3.LEFT)
+
+
+func _chase(level: int, far := 60.0) -> void:
+	_patrol(far)
+	police.call("_offend", "POLICE_HIT", Economy.FINE_HIT_COP, level)
+
+
+func _playing(kind: String) -> bool:
+	return cut.get("busy") and str(cut.get("_kind")) == kind
+
+
+func _banked(d: Array, what: String) -> int:
+	return d.filter(func(e: Dictionary) -> bool: return e.k == what).size()
+
+
+# ---------------------------------------------------------------- rides
+
+func _case_offers() -> void:
+	await _start()
+	await _until(func() -> bool: return not (fares.get("offers") as Array).is_empty())
+	fares.set("offer_timer", 7.0)
+	var v := await _again()
+	_check((v[0].offers as Array).size() > 0, "there were offers")
+	_same(v[0].offers, v[1].offers, "the same offers")
+	_check(float(fares.get("offer_timer")) > 5.0, "they stay as long as they would have")
+
+
+func _case_pickup() -> void:
+	await _start()
+	_order()
+	await _frames(60)
+	_same_ride(await _again())
+	_check((fares.get("offers") as Array).is_empty(), "no new offers")
+	var zones: Array = (main.get("_state") as GameState).fares.get("city").get("keep_clear")
+	_same(zones.size(), 4, "the stops are kept clear")
+
+
+func _case_called_off() -> void:
+	await _start()
+	_order()
+	await _frames(5)
+	fares.call("_call_off")
+	var v := await _again()
+	_same(v[0].money, v[1].money, "the fee stays charged")
+	_same(v[1].stage, 0, "no ride")
+
+
+func _case_boarding() -> void:
+	await _start()
+	_order()
+	_to(fares.get("fare").pickup)
+	await _until(func() -> bool: return _playing("stairs") and float(cut.get("_t")) > 3.0)
+	_same_ride(await _again())
+	await _until(func() -> bool: return _playing("stairs"), 3.0)
+	_check(_playing("stairs"), "they get in again")
+	await _until(func() -> bool: return int(fares.get("stage")) == 2, 60.0)
+	_check(car.call("passenger") != null, "and are on board")
+
+
+func _case_hello() -> void:
+	await _start()
+	_order()
+	_to(fares.get("fare").pickup)
+	await _until(func() -> bool: return bool(fares.call("in_cab_scene")), 60.0)
+	fares.get("fare")["greeted"] = false
+	_same_ride(await _again())
+	await _until(func() -> bool: return bool(fares.get("fare").get("greeted", false)), 3.0)
+	_check(str((fares.get("talk") as RideTalk).kind) == "board", "they say hello after all")
+
+
+func _case_types() -> void:
+	for type: String in TYPES:
+		_case = "types " + type
+		await _start()
+		_on_board(type)
+		var f: Dictionary = fares.get("fare")
+		f.talked = true
+		f.bumps = 2
+		f.hard = 1
+		f["fined"] = 1
+		f.sick = type == "PARTIER"
+		if type == "SHADY":
+			f.tail = "on"
+			f.tail_t = 2.0
+			f.shady_seen = true
+		if type == "STREAMER":
+			f.dare = "dive"
+			f.dare_t = 20.0
+			f.dare_y = car.global_position.y
+		if type == "WORKER":
+			((car.call("passenger") as Node3D).get_node("Acting") as PaxActing).asleep = true
+		fares.set("patience", 62.0)
+		var v := await _again()
+		if type == "STREAMER":   # (the clock of the dare ran on for a frame)
+			_same(v[0].fare.dare_t, v[1].fare.dare_t, "time for the dare", 0.2)
+			v[1].fare.dare_t = v[0].fare.dare_t
+		if type == "SHADY":
+			_same(v[0].fare.tail_t, v[1].fare.tail_t, "the tail", 0.2)
+			v[1].fare.tail_t = v[0].fare.tail_t
+		_same_ride(v)
+		if type == "WORKER":
+			_check(bool(fares.call("_pax_asleep")), "still asleep")
+		await _frames(60)
+
+
+func _case_getting_off() -> void:
+	await _start()
+	_on_board("PARTIER")
+	fares.get("fare").reroute = false
+	_to(fares.get("fare").dropoff)
+	await _until(func() -> bool: return _playing("stairs") and float(cut.get("_t")) > 2.0)
+	var due: Dictionary = fares.get("fare").settle.duplicate()
+	_same_ride(await _again())
+	var had := state.money
+	await _until(func() -> bool: return int(fares.get("stage")) == 0, 90.0)
+	_same(state.money - had, float(due.pay) + float(due.tip), "paid once, what was settled")
+	_same(state.ratings.size(), 5, "one rating")
+
+
+func _case_window_closed() -> void:
+	await _start()
+	_on_board("EXEC")
+	var a := _view()
+	state.notification(NOTIFICATION_WM_CLOSE_REQUEST)
+	await _play()
+	_same_ride([a, _view()])
+
+
+func _case_corner() -> void:
+	await _start()
+	car.set("_target_yaw", -PI / 2.0 + PI / 4.0)
+	await _frames(4)
+	await _again()
+	_same(wrapf(float(car.rotation.y), -PI, PI), -PI / 4.0, "faces where it was turning to", 0.01)
+
+
+# ---------------------------------------------------------------- police
+
+func _case_pull_over() -> void:
+	await _start()
+	_patrol(200.0)
+	police.call("_offend", "POLICE_SPEEDING", Economy.FINE_SPEEDING)
+	car.velocity = Vector3(-50, 0, 0)
+	await _frames(20)
+	var v := await _again()
+	_same(v[0].heat, v[1].heat, "heat")
+	_same(v[0].fine, v[1].fine, "fine")
+	_same(v[0].reasons, v[1].reasons, "what for")
+	_same(v[0].timer, v[1].timer, "seconds to pull over", 0.5)
+	_same(v[0].chasers, v[1].chasers, "their cars")
+	_same(v[0].near, v[1].near, "how near", 10.0)
+
+
+func _stop_open(pax: bool) -> void:
+	await _start()
+	if pax:
+		_on_board("SHADY")
+	_patrol(15.0)
+	police.call("_offend", "POLICE_SPEEDING", Economy.FINE_SPEEDING)
+	await _until(func() -> bool: return bool(police.get("_stopped")))
+	var v := await _again()
+	_check(bool(police.get("_stopped")) and state.paused, "the choice is on the screen again")
+	_same(v[0].fine, police.get("fine"), "fine")
+	_same(v[0].rage, needs.get("rage"), "no angrier for it", 0.5)
+	_same(v[0].patience, fares.get("patience"), "nor the passenger", 0.5)
+	if pax:
+		_same_ride(v)
+	var had := state.money
+	var owed := float(police.get("fine"))
+	police.call("_choose", 0)
+	_same(had - state.money, owed, "paying works")
+	_same(police.get("heat"), 0, "and ends it")
+	_check(not state.paused, "the game goes on")
+
+
+func _case_stop() -> void:
+	await _stop_open(false)
+
+
+func _case_stop_pax() -> void:
+	await _stop_open(true)
+
+
+## The passenger's word on the police over the choice, when they are there at once; choosing doesn't cut it.
+func _case_stop_line() -> void:
+	for type: String in ["SHADY", "EXEC", "COUPLE"]:
+		await _start()
+		_on_board(type)
+		police.call("_offend", "POLICE_SPEEDING", Economy.FINE_SPEEDING)
+		police.call("_open_stop")
+		var said := func() -> String: return str(RideTalk.now.get("key", ""))
+		await _until(func() -> bool: return "POLICE" in str(said.call()), 12.0)
+		_check(type + "_POLICE" in str(said.call()) and not "SHADY_POLICE_2" in str(said.call()), "says it over the choice: " + str(said.call()))
+		_check(bool(police.get("_stopped")), "the choice still up")
+		police.call("_choose", 0)
+		await _frames(5)
+		_check("POLICE" in str(said.call()), "goes on after it")
+
+
+## Never the same type twice in a row, after loading either.
+func _case_no_twice() -> void:
+	await _start()
+	_on_board("EXEC")
+	fares.set("_only_type", "")
+	fares.call("_finish")
+	_same(fares.get("last_type"), "EXEC", "who it was")
+	await _again()
+	_same(fares.get("last_type"), "EXEC", "kept in the save")
+	var rng := RandomNumberGenerator.new()
+	var got := {}
+	for but: String in TYPES:
+		for i in 2000:
+			var t := Passengers.pick(rng, i % 2 == 0, 23.0 if i % 3 == 0 else 12.0, but)
+			got[t] = true
+			if t == but:
+				_check(false, but + " twice in a row")
+				return
+	_same(got.size(), TYPES.size(), "everyone else still comes")
+
+
+func _chase_kept(level: int) -> void:
+	await _start()
+	_on_board("EXEC")
+	_chase(level)
+	car.velocity = Vector3(-60, 0, 0)
+	await _frames(30)
+	var v := await _again()
+	_same(v[0].heat, v[1].heat, "heat")
+	_same(v[0].fine, v[1].fine, "fine")
+	_same(v[0].chasers, v[1].chasers, "their cars")
+	_same(v[0].near, v[1].near, "how near", 10.0)
+	_same_ride(v)
+	await _frames(100)
+	_same(police.get("heat"), level, "not caught before you can move")
+	await _until(func() -> bool: return police.get("heat") != level, 40.0)
+	_check(not (police.get("_verdict") as Dictionary).is_empty(), "standing still they do catch you")
+
+
+func _case_chase() -> void:
+	await _chase_kept(2)
+
+
+func _case_manhunt() -> void:
+	await _chase_kept(3)
+
+
+func _case_smog_chase() -> void:
+	await _start()
+	_chase(2, 200.0)
+	_to(Vector3(35.0, 700.0, 105.0))
+	police.set("_unseen", 14.0)
+	await _frames(20)
+	var v := await _again()
+	_same(v[0].heat, v[1].heat, "heat")
+	_same(v[0].unseen, v[1].unseen, "how long out of sight", 0.5)
+	await _until(func() -> bool: return police.get("heat") == 0, 15.0)
+	_same(police.get("warrant"), v[0].fine, "lost them: a warrant for the fine")
+	var w := await _again()
+	_same(w[0].warrant, w[1].warrant, "the warrant is kept")
+	_same(w[1].heat, 0, "nobody after you")
+
+
+func _arrested(level: int) -> float:
+	await _start(LANES, {"police": {"grace": 900.0, "warrant": 100.0}})
+	_on_board("EXEC")
+	_chase(level, 20.0)
+	await _frames(5)
+	var owed := float(police.get("fine")) + 100.0
+	police.call("_busted")
+	await _frames(60)
+	_check(_playing("custom"), "the arrest is on")
+	return owed
+
+
+func _case_arrest() -> void:
+	var owed := await _arrested(2)
+	var v := await _again()
+	await _frames(5)
+	_same(v[0].money - state.money, owed + Economy.IMPOUND_FEE, "fines and the impound", 0.01)
+	_same(police.get("warrant"), 0.0, "nothing owed after that")
+	_same(fares.get("stage"), 0, "the passenger is gone")
+	_same(state.ratings.size(), 5, "with their one star")
+	_check(police.get("_receipt") != null, "the receipt is shown")
+	_same(World.floor_at(car.global_position.y), World.LEASE_FLOOR, "at the depot", 1.0)
+
+
+func _case_receipt() -> void:
+	await _arrested(2)
+	cut.set("_t", 1000.0)
+	await _until(func() -> bool: return police.get("_receipt") != null, 60.0)
+	var v := await _again()
+	_same(v[0].money, v[1].money, "not charged twice")
+	_same(v[0].ratings, v[1].ratings, "not rated twice")
+	_check(_playing("leave"), "the car leaves the depot")
+	await _until(func() -> bool: return not cut.get("busy"), 20.0)
+	_check(not state.paused and not car.get("scripted"), "and is yours again")
+
+
+func _case_jail() -> void:
+	await _arrested(3)
+	await _again()
+	await _frames(5)
+	_check(state.over, "still jailed")
+	_check(bool(Career.summary(Career.slot).get("over", false)), "the career is over in its slot")
+
+
+func _case_nap() -> void:
+	await _start()
+	needs.set("fatigue", 60.0)
+	needs.call("nap", 1.0)
+	await _until(func() -> bool: return bool(police.get("_waking")))
+	var v := await _again()
+	_check(bool(police.get("_stopped")), "the stop opens")
+	_same(police.get("fine"), Economy.FINE_NAP, "the nap's fine")
+	_same(v[0].fatigue, v[1].fatigue, "rested once", 0.5)
+
+
+# ---------------------------------------------------------------- the car
+
+func _case_wreck() -> void:
+	await _start()
+	_on_board("EXEC")
+	car.set("damage", 100.0)
+	await _until(func() -> bool: return _playing("crash") and float(cut.get("_t")) > 1.0)
+	var v := await _again()
+	await _frames(5)
+	_same(state.debt, float(Economy.TOTALLED_DEBT + Economy.PAX_FINE_WRECK), "the debt, once")
+	_check(str(v[0].plate) != str(car.get("plate")), "a new car")
+	_same(car.get("damage"), 0.0, "without a scratch")
+	_same(fares.get("stage"), 0, "the passenger is gone")
+	_same(state.ratings.size(), 5, "with their one star")
+	_same(World.floor_at(car.global_position.y), World.LEASE_FLOOR, "at the depot", 1.0)
+	await _again()
+	_same(state.debt, float(Economy.TOTALLED_DEBT + Economy.PAX_FINE_WRECK), "and once more: no more debt")
+
+
+func _case_wreck_chase() -> void:
+	await _start()
+	_chase(2)
+	await _frames(5)
+	var owed := float(police.get("fine"))
+	car.set("damage", 100.0)
+	await _until(func() -> bool: return _playing("crash") and float(cut.get("_t")) > 1.0)
+	var v := await _again()
+	await _until(func() -> bool: return police.get("heat") == 0, 30.0)
+	_same(v[0].money - state.money, owed, "the fines are due", 1.0)
+
+
+func _case_empty_tank() -> void:
+	await _start()
+	_on_board("EXEC")
+	needs.set("fuel", 0.0)
+	await _frames(20)
+	var v := await _again()
+	_same(needs.get("fuel"), 0.0, "still empty")
+	_same_ride(v)
+
+
+func _case_tow() -> void:
+	await _start()
+	_on_board("EXEC")
+	needs.set("fuel", 0.0)
+	needs.call("_tow")
+	var v := await _again()
+	_same(v[1].money, 5000.0 - Economy.TOW_FEE, "the tow, once", 5.0)
+	_same(v[1].stage, 0, "the ride is over")
+	_same(v[0].pos, v[1].pos, "the car is where they left it") if (v[0].pos as Vector3).distance_to(v[1].pos) == 0.0 else \
+		_check((v[0].pos as Vector3).distance_to(v[1].pos) < 3.0, "the car is where they left it")
+
+
+## At a station of this kind, in the middle of using it.
+func _served(type: int) -> Dictionary:
+	await _start(LANES, {"needs": {"fuel": 40.0, "fatigue": 80.0, "hunger": 60.0, "rage": 10.0, "strength": "NIGHT_OWL", "flaw": "SHORT_FUSE"}})
+	var st: Dictionary = Stations.nearby(type, LANES, 1)[0]
+	car.call("place", Stations.landing_xf(st))
+	await _until(func() -> bool: return _playing("dock"))
+	await _until(func() -> bool:
+		cut.call("dock_choose", true)
+		return int(cut.get("_dock_choice")) >= 0)
+	await _frames(60)
+	return st
+
+
+func _case_fuel() -> void:
+	await _served(Stations.Type.FUEL)
+	var v := await _again()
+	_same(v[0].money, v[1].money, "paid once")
+	_same(v[1].fuel, Economy.FUEL_TANK, "a full tank", 1.0)
+
+
+func _case_food() -> void:
+	await _served(Stations.Type.FOOD)
+	var v := await _again()
+	_same(v[0].money, v[1].money, "paid once")
+	_check(float(v[1].hunger) < 1.0, "fed")
+
+
+func _case_pod() -> void:
+	await _served(Stations.Type.POD)
+	_check(bool(needs.get("_pod_due")), "paid, not asleep yet")
+	var v := await _again()
+	_check(float(needs.get("fatigue")) < 1.0, "slept")
+	_same(_banked(state.ledger, "BANK_POD"), 1, "paid once")
+	_same(v[0].fuel, v[1].fuel, "fuel", 1.0)
+
+
+# ---------------------------------------------------------------- home
+
+func _case_arriving() -> void:
+	await _start()
+	cut.call("play_arrive_home", World.garage_xf(World.HOME_PAD_Y, 1.0, false), Callable(home, "enter"))
+	await _frames(60)
+	await _again()
+	await _until(func() -> bool: return bool(home.get("inside")), 3.0)
+	_check(bool(home.get("inside")), "home")
+
+
+func _case_leaving() -> void:
+	await _start(LANES, {"where": "home"})
+	await _until(func() -> bool: return bool(home.get("inside")) and not cut.get("busy"))
+	home.call("_leave")
+	await _until(func() -> bool: return _playing("leave") and float(cut.get("_t")) > 1.0)
+	await _again()
+	_check(not home.get("inside"), "out")
+	_check(car.global_position.distance_to(World.garage_xf(World.HOME_PAD_Y, 1.0, true).origin) < 3.0, "in the street in front of the garage")
+
+
+func _case_room() -> void:
+	await _start(LANES, {"where": "home"})
+	await _until(func() -> bool: return bool(home.get("inside")) and not cut.get("busy"))
+	home.call("_use", "bed")
+	await _frames(30)
+	var v := await _again()
+	_check(bool(v[1].inside) or bool(home.get("inside")) or bool(main.get("_intro")), "still home")
+	_same(v[0].money, v[1].money, "nothing paid")
+	_check(float(v[1].fatigue) > 5.0, "left before falling asleep: not rested")
+
+
+## The garage's two repairs, in the room and on the pad.
+func _case_repair() -> void:
+	await _start(LANES, {"where": "home", "damage": 70.0, "sonar": 50.0})
+	await _until(func() -> bool: return bool(home.get("inside")) and not cut.get("busy"))
+	var list: Array = home.call("_door_options")
+	_same(list.map(func(o: Array) -> String: return o[0]), ["repair_go", "patch_go", "door"], "the ways out")
+	_same(home.call("_repair_cost", false), 70.0 * 30.0 + 50.0 * 6.0, "everything")
+	_same(home.call("_repair_cost", true), 30.0 * 30.0, "critical only")
+	state.money = 1000.0
+	_same(home.call("_door_default"), 1, "the one there's money for comes first")
+	var had := state.money
+	home.call("_use", "patch_go")
+	await _until(func() -> bool: return float(car.get("damage")) < 41.0, 10.0)
+	_same(car.get("damage"), 40.0, "damage left")
+	_same(car.get("sonar_health"), 50.0, "the sonar as it was")
+	_same(had - state.money, 900.0, "paid")
+	await _until(func() -> bool: return not home.get("inside"), 20.0)
+	_check(not home.get("inside"), "and down to the car")
+	list = home.call("_door_options")
+	_same(list.size(), 2, "nothing critical left to offer")
+
+
+func _case_breathe() -> void:
+	await _start(LANES, {"where": "home", "needs": {"fuel": 80.0, "rage": 90.0, "strength": "NIGHT_OWL", "flaw": "SHORT_FUSE"}})
+	await _until(func() -> bool: return bool(home.get("inside")) and not cut.get("busy"))
+	home.call("_use", "window")
+	await _frames(20)
+	_check(cut.get("busy"), "the scene is on")
+	await _until(func() -> bool: return not cut.get("busy"), 20.0)
+	_same(needs.get("rage"), 36.0, "calmer", 2.0)
+
+
+## Starting over from the pause menu, the end screen's way and the careers page's (the same call).
+func _case_restart() -> void:
+	var rules := Rules.all_on()
+	rules["police"] = false
+	for creative: bool in [false, true]:
+		var more := {"look": 23, "name": "Mira", "debt": 700.0, "where": "car"}
+		if creative:
+			more.merge({"creative": true, "rules": rules, "start_money": 25000.0})
+		await _start(LANES, more)
+		_on_board("EXEC")
+		_chase(2)
+		await _frames(5)
+		menu.call("_open_pause")
+		await _frames(2)
+		menu.call("_ask_restart", Career.slot, Callable(menu, "_screen_pause"))
+		await _frames(2)
+		(menu.get("_ask_yes") as Callable).call()
+		await get_tree().process_frame
+		await _scene(true)
+		await _until(func() -> bool: return bool(home.get("inside")), 10.0)
+		_same([state.driver_name, state.look, Career.look], ["Mira", 23, 23], "the same driver")
+		_same([needs.get("strength"), needs.get("flaw")], ["NIGHT_OWL", "SHORT_FUSE"], "the same traits")
+		_same(state.day(), 1, "day 1")
+		_same(state.money, (25000.0 if creative else float(Economy.START_MONEY)) - Economy.LEASE, "the starting money", 30.0)
+		_same([state.debt, state.rides, police.get("heat"), police.get("warrant"), fares.get("stage")], [0.0, 0, 0, 0.0, 0], "nothing carried over")
+		_same(state.rule("police"), not creative, "the rules")
+		_same(state.creative, creative, "the mode")
+	Career.pending = {}

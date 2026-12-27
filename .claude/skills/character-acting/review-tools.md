@@ -108,3 +108,6 @@ Part of the `character-acting` skill. Short to long: studio photo (seconds) -> c
 - **The couple's studio**: `tools/render_couple.tscn` (run the scene, not the script: it needs the Sfx autoload), options in the script's header: every moment of every line from four
   sides -> export/acting/couple. Draws only the photos and runs with `--disable-vsync`: 20 poses in 10 s instead of 10 minutes; do the same in any new studio.
 - `--cut-cam-close --cut-cam-her` = the couple's woman on the stairs, close, from her bag's side.
+- **One seated person, one line, alone**: `python tools/make_lap_page.py [--type ELDER] [--line BOARD_1]` (~40 s) -> export/acting/lap_<type>_<line>.html: both bodies, four
+  sides, play / scrub / notes. The numbers (cm over the cloth, wrist bend) go to export/acting/lap/*.txt. The player itself is tools/player_page.py: use it for any new page.
+- **Hands on the handrail**: `python tools/rail_check.py [TYPE:m|f ...]` (3 at a time, ~40 s each three): cm over the rail, the palm's angle, close-ups in one sheet.
