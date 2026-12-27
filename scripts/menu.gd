@@ -529,8 +529,7 @@ func _play(s: int) -> void:
 
 func _go() -> void:
 	_leaving = true
-	get_tree().paused = false
-	get_tree().reload_current_scene()
+	preload("res://scripts/loading_screen.gd").swap(get_tree())   # (paused until then)
 
 
 # ---------------------------------------------------------------- new career
@@ -1046,17 +1045,9 @@ func _screen_settings() -> void:
 		b.pressed.connect(Career.set_fullscreen.bind(full))
 		srow.add_child(b)
 	_gap()
-	_label(tr("SET_CAB_SCENES"), 22, CYAN)
-	var crow := _row()
-	var cgroup := ButtonGroup.new()
-	for skip in [false, true]:
-		var b := Button.new()
-		b.text = tr("SET_CAB_SKIP" if skip else "SET_CAB_SHOW")
-		b.toggle_mode = true
-		b.button_group = cgroup
-		b.button_pressed = Career.skip_cab_setting() == skip
-		b.pressed.connect(Career.set_skip_cab.bind(skip))
-		crow.add_child(b)
+	_label(tr("SET_SCENES"), 22, CYAN)
+	var skipped := Career.SCENES.filter(Career.skip_setting).size()
+	_button(tr("SET_SCENES_NONE") if skipped == 0 else tr("SET_SCENES_SOME") % [skipped, Career.SCENES.size()], _show.bind(_screen_scenes))
 	_gap()
 	_label(tr("SET_SOUND"), 22, CYAN)
 	for key: String in Sfx.VOLUMES:
@@ -1176,25 +1167,57 @@ func _resume() -> void:
 	Sfx.ui("k/close_001", -4.0)
 
 
-## The first time Enter skips the passenger's hello in the cab (Fares.cab_skipped): always skip those scenes?
-func ask_skip_cab() -> void:
+## Enter skipped a cut-in scene (Cutscenes.ask_skip; `kind` = Career.SCENES): skip such scenes every time?
+func ask_skip(kind: String) -> void:
 	_root.visible = true
 	get_tree().paused = true
 	Sfx.ui("k/open_001", -4.0)
-	_show(_screen_skip_cab)
+	_show(_screen_ask_skip.bind(kind))
 
 
-func _screen_skip_cab() -> void:
-	_back = _skip_cab_answer.bind(false)
-	_label(tr("ASK_SKIP_CAB"), 24)
-	var row := _row()
-	_button(tr("ASK_SKIP_CAB_YES"), _skip_cab_answer.bind(true), row)
-	_focus_pref = _button(tr("ASK_SKIP_CAB_NO"), _skip_cab_answer.bind(false), row)   # (tapping Enter on changes nothing)
+func _screen_ask_skip(kind: String) -> void:
+	_back = _skip_once.bind(kind)
+	_label(tr("ASK_SKIP"), 24)
+	_button(tr("ASK_SKIP_" + kind.to_upper()), _skip_always.bind([kind]))
+	_button(tr("ASK_SKIP_ALL"), _skip_always.bind(Career.SCENES))
+	_focus_pref = _button(tr("ASK_SKIP_ONCE"), _skip_once.bind(kind))   # (tapping Enter on changes nothing)
 
 
-func _skip_cab_answer(skip: bool) -> void:
-	Career.set_skip_cab(skip)
+func _skip_always(kinds: Array) -> void:
+	Career.set_skip(true, kinds)
 	_resume()
+
+
+func _skip_once(kind: String) -> void:
+	Career.let_be[kind] = true
+	_resume()
+
+
+## Settings: which kinds of cut-in scenes are shown.
+func _screen_scenes() -> void:
+	_back = _show.bind(_screen_settings)
+	_title(tr("SET_SCENES"))
+	for kind: String in Career.SCENES:
+		var row := _row()
+		var l := _label(tr("SCENE_" + kind.to_upper()), 20, TEXT, row)
+		l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		var group := ButtonGroup.new()
+		for skip: bool in [false, true]:
+			var b := Button.new()
+			b.text = tr("SET_CAB_SKIP" if skip else "SET_CAB_SHOW")
+			b.toggle_mode = true
+			b.button_group = group
+			b.button_pressed = Career.skip_setting(kind) == skip
+			b.pressed.connect(Career.set_skip.bind(skip, [kind]))
+			row.add_child(b)
+	_gap()
+	var both := _row()
+	for skip: bool in [false, true]:
+		_button(tr("SET_SCENES_SKIP_ALL" if skip else "SET_SCENES_SHOW_ALL"), func() -> void:
+			Career.set_skip(skip, Career.SCENES)
+			_show(_screen_scenes), both)
+	_gap()
+	_back_button(_show.bind(_screen_settings))
 
 
 func _screen_pause() -> void:

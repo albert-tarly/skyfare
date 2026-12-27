@@ -1,0 +1,2 @@
+# uk male "гадки" came out with a hard г (owner, 2026-12-27): it should be the soft Ukrainian г
+uk | pax_couple_talk1_7_d_m | | | гадки>гхадки | гадки>хадки

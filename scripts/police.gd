@@ -525,7 +525,7 @@ func _impound(owed: float) -> void:
 		lines.append(tr("RECEIPT_NEGATIVE"))
 	_show_receipt(lines, func() -> void:
 		if cutscenes:   # fades in on the car leaving the impound (the leasing depot)
-			cutscenes.call("play_leave_garage", inside, World.garage_xf(World.LEASE_PAD_Y, -1.0, true), true))
+			cutscenes.call("play_leave_garage", inside, World.garage_xf(World.LEASE_PAD_Y, -1.0, true), true, Callable(), "police"))
 
 
 func _show_receipt(lines: Array[String], then: Callable) -> void:
@@ -1300,7 +1300,7 @@ func _scene_smog(lead: Dictionary, msg: String) -> void:
 		_siren.stop()
 		_hide(lead)
 		state.say(msg, "good", "police")
-	cutscenes.call("play_custom", SMOG_SCENE, cam, frame, done)
+	cutscenes.call("play_custom", SMOG_SCENE, cam, frame, done, "police")
 
 
 ## Up in the Lanes / the Crown: the chasers coast to a stop, one says it's over, lights off, and each
@@ -1380,7 +1380,7 @@ func _scene_lanes(crew: Array[Dictionary], msg: String) -> void:
 			n.look_at(n.global_position + ways[i], Vector3.UP)
 			_light_bar(c, false)
 		state.say(msg, "good", "police")
-	cutscenes.call("play_custom", LANES_SCENE, cam, frame, done)
+	cutscenes.call("play_custom", LANES_SCENE, cam, frame, done, "police")
 
 
 ## Busted: the cruiser lines its front door up just ahead of the taxi's front bumper, the door opens,
@@ -1586,7 +1586,7 @@ func _scene_arrest(c: Dictionary, after: Callable) -> void:
 		model.visible = true
 		car.call("place", Transform3D(Basis(Vector3.UP, car.rotation.y), car.global_position))
 		after.call()
-	cutscenes.call("play_custom", rights_end + 0.8, cam, frame, done)
+	cutscenes.call("play_custom", rights_end + 0.8, cam, frame, done, "police")
 
 
 ## The cruiser's front doors, cut out of its own model the first time they're needed (measured on

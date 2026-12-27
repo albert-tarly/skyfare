@@ -189,7 +189,7 @@ func _leave() -> void:
 		_me_root.position = from.lerp(to, clampf(t / 1.6, 0.0, 1.0))
 		_door.position.z = -(DOOR_Z1 - DOOR_Z0) * _ease(clampf((t - 0.3) / 0.6, 0.0, 1.0))
 		cutscenes.call("set_fade", clampf((t - 1.4) / 0.7, 0.0, 1.0)),
-		_out_of_room)
+		_out_of_room, "home")
 	# Straight on (from the black): the car leaves the garage. Back in control after that.
 	cutscenes.call("play_leave_garage", World.garage_xf(World.HOME_PAD_Y, 1.0, false),
 		World.garage_xf(World.HOME_PAD_Y, 1.0, true), true, _restore_overlays)
@@ -431,7 +431,7 @@ func _scene(length: float, frame: Callable, effect_at := -1.0, effect := Callabl
 		_after_scene()
 		if then.is_valid():
 			then.call()
-	cutscenes.call("play_custom", length, _cam, run, done)
+	cutscenes.call("play_custom", length, _cam, run, done, "home")
 
 
 func _after_scene() -> void:

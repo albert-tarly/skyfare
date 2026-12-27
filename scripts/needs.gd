@@ -778,7 +778,7 @@ func _replace_car() -> void:
 	state.save_game()
 	if cutscenes and not state.over:   # straight on from the black screen: it flies out of the garage
 		cutscenes.call("play_leave_garage", World.garage_xf(World.LEASE_PAD_Y, -1.0, false),
-			World.garage_xf(World.LEASE_PAD_Y, -1.0, true), true)
+			World.garage_xf(World.LEASE_PAD_Y, -1.0, true), true, Callable(), "wreck")
 
 
 # ---------------------------------------------------------------- used by other systems

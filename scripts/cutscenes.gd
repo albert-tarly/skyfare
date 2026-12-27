@@ -108,6 +108,7 @@ var overlays: Array = []                  # HUD, mirror, phone, route arrows: hi
 
 var busy := false
 
+signal ask_skip(type: String)   # a scene of this type was skipped by hand: skip them every time? (menu.gd)
 signal stepped_on   # boarding: the (first) passenger steps onto the stairs (lines said outside, Fares)
 signal seated   # boarding: the (first) passenger has just sat down in the cab (Fares plays the hello)
 
@@ -336,6 +337,15 @@ func _ready() -> void:
 	_alert.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_alert.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_bars[0].add_child(_alert)
+	var over := CanvasLayer.new()
+	over.layer = 7
+	add_child(over)
+	_veil = ColorRect.new()
+	_veil.color = Color(0, 0, 0, 0)
+	_veil.visible = false
+	_veil.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_veil.set_anchors_preset(Control.PRESET_FULL_RECT)
+	over.add_child(_veil)
 
 
 # ---------------------------------------------------------------- stairs
@@ -345,7 +355,7 @@ func _ready() -> void:
 ## `gate` (building stops): {door, slide, inside} from Fares; the passenger uses that doorway.
 func play_stairs(boarding: bool, spot: Vector3, side: Vector3, shirt: Color, skin: Color, done: Callable,
 		gate := {}) -> void:
-	_begin("stairs", done)
+	_begin("stairs", done, "board")
 	_boarding = boarding
 	_held = 0.0
 	if boarding:
@@ -2468,7 +2478,7 @@ const DOCK_FADE := 0.3                    # share of the pod stay spent fading o
 ## {title, lines, options} (HudKit.choice_card), shown above the bottom bar once it's down.
 func play_dock(land: Transform3D, off: Transform3D, pad: Vector3, card: Dictionary, can_serve: bool,
 		serve: Callable) -> void:
-	_begin("dock", Callable())
+	_begin("dock", Callable(), "service")
 	_from = car.global_transform
 	_from.basis = _from.basis.orthonormalized()
 	_to = land
@@ -2519,7 +2529,6 @@ func _dock_frame() -> void:
 			Sfx.play(Sfx.variant("k/impactMetal_heavy_", 5), -16.0, 1.3)   # touchdown
 		_t = _dock_in
 		_show_dock_card(true)
-		(_bars[1].get_child(0) as Label).visible = false   # "Enter: skip": here Enter means yes
 		xf = _idle_on_pad()
 		if _key_wait > 0.0:
 			pass
@@ -2579,6 +2588,7 @@ func _show_dock_card(on: bool) -> void:
 	if not _dock_card:
 		return
 	_dock_card.visible = on
+	(_bars[1].get_child(0) as Label).visible = not on   # "Enter: skip": with the card up Enter means yes, after it it skips again
 	if on:
 		var vs := get_viewport().get_visible_rect().size
 		_dock_card.reset_size()
@@ -2665,7 +2675,7 @@ func _idle_on_pad() -> Transform3D:
 
 ## The totalled taxi sinks slowly in flames. `done` runs under the black screen (the car is swapped there).
 func play_crash(done: Callable) -> void:
-	_begin("crash", done)
+	_begin("crash", done, "wreck")
 	_landed = false
 	_swapped = false
 	var p := car.global_position
@@ -2772,11 +2782,11 @@ func _swap_car() -> void:
 
 ## The car floats out of a garage (`inside` -> `outside`) while a camera out in the street watches.
 ## Called during another scene, it plays right after it. `fade_in`: starts from a black screen.
-func play_leave_garage(inside: Transform3D, outside: Transform3D, fade_in: bool, done := Callable()) -> void:
+func play_leave_garage(inside: Transform3D, outside: Transform3D, fade_in: bool, done := Callable(), type := "home") -> void:
 	if busy:
-		_pending = func() -> void: play_leave_garage(inside, outside, fade_in, done)
+		_pending = func() -> void: play_leave_garage(inside, outside, fade_in, done, type)
 		return
-	_begin("leave", done)
+	_begin("leave", done, type)
 	_from = inside
 	_to = outside
 	car.call("place", inside)
@@ -2841,7 +2851,7 @@ func play_arrive_home(inside: Transform3D, done := Callable()) -> void:
 	if busy:
 		_pending = func() -> void: play_arrive_home(inside, done)
 		return
-	_begin("arrive", done)
+	_begin("arrive", done, "home")
 	_from = car.global_transform
 	_from.basis = _from.basis.orthonormalized()
 	_to = inside
@@ -2873,11 +2883,11 @@ func _arrive_frame() -> void:
 ## A scene animated by someone else: `frame.call(t)` each frame (t in seconds from 0 to `length`;
 ## it also runs once at 0 and once at `length`, even when skipped), seen through `cam`.
 ## set_fade() darkens the screen. Called during another scene, it plays right after it.
-func play_custom(length: float, cam: Camera3D, frame: Callable, done := Callable()) -> void:
+func play_custom(length: float, cam: Camera3D, frame: Callable, done := Callable(), type := "") -> void:
 	if busy:
-		_pending = func() -> void: play_custom(length, cam, frame, done)
+		_pending = func() -> void: play_custom(length, cam, frame, done, type)
 		return
-	_begin("custom", done)
+	_begin("custom", done, type)
 	_length = length
 	_frame = frame
 	_custom_cam = cam
@@ -3013,9 +3023,41 @@ static func _soft_texture() -> Texture2D:
 const KEY_WAIT := 0.25
 var _key_wait := 0.0                    # no skipping for this long
 
-func _begin(kind: String, done: Callable) -> void:
+## Skipping by itself (Settings, Career.SCENES): the scene still runs, in a frame or two behind a black veil, so
+## everything it does gets done. The dock's choice card is not a scene: it always waits.
+const VEIL_FADE := 0.35
+var _type := ""                         # Career.SCENES, "" = never skipped by itself
+var _auto := false
+var _veil: ColorRect
+var _ask := ""                          # skipped by hand: ask once it's all over
+
+
+func _veil_step(delta: float) -> void:
+	if busy and _auto and not (_dock_card and _dock_card.visible):
+		_veil.color.a = 1.0
+	elif _veil.color.a > 0.0:
+		_veil.color.a = maxf(0.0, _veil.color.a - minf(delta, 0.05) / VEIL_FADE)
+	_veil.visible = _veil.color.a > 0.0
+
+
+## The question comes when the player is back in control, or in the room (never over a receipt or an end screen).
+func _ask_when_free() -> void:
+	if _ask == "" or (state.paused and not (state.home and bool(state.home.get("inside")))):
+		return
+	var type := _ask
+	_ask = ""
+	if not state.over and Career.slot >= 1 and Career.slot <= Career.SLOTS and not Career.skips(type) and not Career.let_be.has(type):
+		ask_skip.emit(type)
+
+
+func _begin(kind: String, done: Callable, type := "") -> void:
 	busy = true
 	_kind = kind
+	_type = type
+	_auto = type != "" and Career.skips(type)
+	if _auto:
+		_veil.color.a = 1.0
+		_veil.visible = true
 	_prompt_box.visible = false
 	_t = 0.0
 	_alert.text = ""
@@ -3112,7 +3154,9 @@ func _notification(what: int) -> void:
 
 
 func _process(delta: float) -> void:
+	_veil_step(delta)
 	if not busy:
+		_ask_when_free()
 		return
 	_t += delta
 	_key_wait = maxf(0.0, _key_wait - delta)
@@ -3123,10 +3167,14 @@ func _process(delta: float) -> void:
 			_t = float(_times.slide)
 		else:
 			stay_aboard = Callable()
-	if _t > 0.4 and _key_wait <= 0.0 and Input.is_action_just_pressed("confirm"):
+	var by_hand := _t > 0.4 and _key_wait <= 0.0 and Input.is_action_just_pressed("confirm")
+	if by_hand or _auto:
+		if by_hand and not _auto and _type != "" and not (_kind == "dock" and _dock_card and _dock_card.visible):
+			_ask = _type
 		if _kind == "stairs":
 			stay_aboard = Callable()
-			_pending = Callable()   # (no cab close-up after a skipped boarding: the line plays on the way)
+			if not _auto:
+				_pending = Callable()   # (no cab close-up after a skipped boarding: the line plays on the way)
 			_t = float(_times.end)
 		elif _kind == "leave":
 			_t = LEAVE_END

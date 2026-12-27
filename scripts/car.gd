@@ -99,6 +99,7 @@ var passenger2_look := -1             # a second passenger on the other side of 
 var passenger_type := ""              # the rider's type (Passengers.TYPES): how they act (PaxActing), what they carry
 const DriverPunch := preload("res://scripts/driver_punch.gd")
 const DriverBreath := preload("res://scripts/driver_breath.gd")
+const DoorBake := preload("res://scripts/door_bake.gd")
 var _driver_acting := DriverActing.new()   # his glances into the mirror, head moving as he speaks
 var jolt := Jolt.new()                # the shake an impact gives everyone in the cab, on the same frames
 var _bench: Node3D                    # a prop on the free half of the bench (bench_prop)
@@ -603,16 +604,24 @@ func _build_passenger() -> void:
 			cut["lining"] = ["lining", 4]   # (4 = only the mirror sees it)
 			var roots := _door_roots(_body.get_node("Model"))
 			roots.append(_body.get_node("CabGlass"))
-			doors = TaxiDoors.build_outline(_body, roots, cut)
-			for pivot in doors:
-				TaxiDoors.furnish(_body, pivot, cut, trim, trim)
-				CarFx.door_layer(pivot, CarFx.LAYER_REAR_DOOR)
 			var front := TAXI_FRONT_DOOR.duplicate()
 			front["inner"] = [0.05, trim]
 			front["lining"] = cut.lining
-			front_doors = TaxiDoors.build_outline(_body, roots, front)
+			var made := DoorBake.fit(_body, roots, [cut, front], trim)   # (cut beforehand: cutting takes many seconds)
+			if made.is_empty():
+				var was := DoorBake.before(roots, [cut, front])
+				for o: Dictionary in [cut, front]:
+					var pair := TaxiDoors.build_outline(_body, roots, o)
+					for pivot in pair:
+						TaxiDoors.furnish(_body, pivot, o, trim, trim)
+					made.append(pair)
+				if DoorBake.wanted():
+					DoorBake.save(was, roots, made, trim)
+			doors = made[0]
+			front_doors = made[1]
+			for pivot in doors:
+				CarFx.door_layer(pivot, CarFx.LAYER_REAR_DOOR)
 			for pivot in front_doors:
-				TaxiDoors.furnish(_body, pivot, front, trim, trim)
 				CarFx.door_layer(pivot, CarFx.LAYER_FRONT_DOOR)
 		else:
 			TaxiInterior.build(_body, _body.get_node("Model"))

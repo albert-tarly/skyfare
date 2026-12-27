@@ -193,24 +193,37 @@ static func apply_window() -> void:
 		DisplayServer.window_set_mode(want)
 
 
-## The cab close-up after boarding (Fares._cab_scene): always skipped? Never in test runs (slot 0).
-static func skip_cab() -> bool:
-	return slot > 0 and skip_cab_setting()
+## The kinds of cut-in scenes the player can have skipped every time (owner, 2026-12-27): passengers getting in and out,
+## the hello in the cab, stations, home + its garage, arrests + "lost them", the wrecked car + its replacement.
+const SCENES := ["board", "cab", "service", "home", "police", "wreck"]
+static var let_be := {}   # kinds answered with "just this time": not asked again until the game is restarted
 
 
-static func skip_cab_setting() -> bool:
-	return bool(_read(SETTINGS).get("skip_cab", false))
+## Is this kind of scene skipped every time? The player's setting counts in their careers and the tutorial only;
+## tests say it with `--skip-scenes=all` or a list.
+static func skips(kind: String) -> bool:
+	if slot >= 1 and slot <= TUTORIAL_SLOT:
+		return skip_setting(kind)
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--skip-scenes="):
+			var list := a.get_slice("=", 1).split(",")
+			return kind in SCENES and ("all" in list or kind in list)
+	return false
 
 
-static func set_skip_cab(on: bool) -> void:
+static func skip_setting(kind: String) -> bool:
 	var s := _read(SETTINGS)
-	s["skip_cab"] = on   # (the key being there = the player has chosen: no question)
+	var old := kind == "cab" and bool(s.get("skip_cab", false))   # (up to 0.7.1 only the cab had a setting)
+	return bool((s.get("skip_scenes", {}) as Dictionary).get(kind, old))
+
+
+static func set_skip(on: bool, kinds: Array) -> void:
+	var s := _read(SETTINGS)
+	var all: Dictionary = s.get("skip_scenes", {})
+	for kind: String in kinds:
+		all[kind] = on
+	s["skip_scenes"] = all
 	_write(SETTINGS, s)
-
-
-## Whether the player has answered the question (menu.gd ask_skip_cab) or used the setting.
-static func skip_cab_chosen() -> bool:
-	return _read(SETTINGS).has("skip_cab")
 
 
 ## Sound volumes 0..1 (Sfx.VOLUMES keys: master, effects, ambience, interface).

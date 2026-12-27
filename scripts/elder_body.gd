@@ -562,11 +562,13 @@ static func _beard(mesh: ArrayMesh, skin: Skin, sk: Skeleton3D, hair: Material) 
 				_hair_tri(st, head, ring[l], under[l], under[k], c)
 			else:
 				_hair_tri(st, head, ring[k], ring[l], BEARD_TIP, c)
-	# the moustache: from under the nose down past the corners of the mouth, a ridge along it, closed below
+	# the moustache: from under the nose down onto the top lip (Mouth.AT less BEARD_DOWN: the lips meet at 1.608) and just
+	# past the mouth's corners, a ridge along it, closed below (owner, 2026-12-27: it arched 1 cm above the lips)
 	for s: float in [-1.0, 1.0]:
-		var pts := [Vector3(0.0, 1.648, 0.157), Vector3(0.026, 1.644, 0.152), Vector3(0.052, 1.6, 0.142), Vector3(0.026, 1.63, 0.176),
-			Vector3(0.0, 1.637, 0.18), Vector3(0.0, 1.622, 0.152), Vector3(0.024, 1.612, 0.148)]
-		for t: Array in [[0, 3, 1], [1, 3, 2], [0, 4, 3], [4, 5, 3], [3, 5, 6], [3, 6, 2]]:
+		var pts := [Vector3(0.0, 1.646, 0.157), Vector3(0.026, 1.641, 0.152), Vector3(0.044, 1.597, 0.156), Vector3(0.025, 1.624, 0.179),
+			Vector3(0.0, 1.630, 0.184), Vector3(0.0, 1.6135, 0.18), Vector3(0.022, 1.609, 0.174), Vector3(0.0, 1.612, 0.15),
+			Vector3(0.022, 1.607, 0.145)]
+		for t: Array in [[0, 3, 1], [1, 3, 2], [0, 4, 3], [4, 5, 3], [3, 5, 6], [3, 6, 2], [5, 7, 6], [6, 7, 8], [6, 8, 2]]:
 			var q: Array = []
 			for k: int in t:
 				q.append((pts[k] as Vector3) * Vector3(s, 1.0, 1.0))

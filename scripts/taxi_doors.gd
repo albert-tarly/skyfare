@@ -38,9 +38,31 @@ static func build(body: Node3D, roots: Array) -> Array[Node3D]:
 ## was one thin skin). "lining" = [name, layers]: a mesh of that name is the cab's own inner skin; its panel and walls go
 ## on those render layers only (they lie exactly in the window frame's and flickered through it: owner 2026-12-26).
 static func build_outline(body: Node3D, roots: Array, o: Dictionary) -> Array[Node3D]:
+	var cut := _outline(o)
+	var pivots := hinges(body, o)
+	var meshes: Array[MeshInstance3D] = []
+	for r: Node in roots:
+		if r is MeshInstance3D:
+			meshes.append(r)
+		for mi in r.find_children("*", "MeshInstance3D", true, false):
+			meshes.append(mi)
+	for mi in meshes:
+		if mi.mesh is CylinderMesh or mi.mesh is BoxMesh or mi.mesh is CapsuleMesh or mi.mesh == null:
+			continue   # hover pads and primitive cabin parts
+		_cut(mi, body, pivots, cut)
+	return pivots
+
+
+static func _outline(o: Dictionary) -> Dictionary:
 	var cut := {"z_front": Z_FRONT, "z_back": Z_BACK, "y_bottom": Y_BOTTOM, "y_top": Y_TOP,
 		"x_min": X_MIN, "hinge_x": HINGE_X, "open_angle": OPEN_ANGLE}
 	cut.merge(o, true)
+	return cut
+
+
+## The two empty door pivots of build_outline, at their hinges.
+static func hinges(body: Node3D, o: Dictionary) -> Array[Node3D]:
+	var cut := _outline(o)
 	var pivots: Array[Node3D] = []
 	for side in [1.0, -1.0]:
 		var pivot := Node3D.new()
@@ -60,16 +82,6 @@ static func build_outline(body: Node3D, roots: Array, o: Dictionary) -> Array[No
 			pivot.set_meta("top_line", tl)
 		body.add_child(pivot)
 		pivots.append(pivot)
-	var meshes: Array[MeshInstance3D] = []
-	for r: Node in roots:
-		if r is MeshInstance3D:
-			meshes.append(r)
-		for mi in r.find_children("*", "MeshInstance3D", true, false):
-			meshes.append(mi)
-	for mi in meshes:
-		if mi.mesh is CylinderMesh or mi.mesh is BoxMesh or mi.mesh is CapsuleMesh or mi.mesh == null:
-			continue   # hover pads and primitive cabin parts
-		_cut(mi, body, pivots, cut)
 	return pivots
 
 

@@ -138,9 +138,20 @@ func neon(index: int) -> StandardMaterial3D:
 ## Build everything in range immediately (at start, so the player never sees an empty city).
 func build_all_now() -> void:
 	_refresh(_centre_cell())
+	var todo: Array = []
 	for kind in 2:
 		for cell in _wanted[kind]:
-			_instantiate(CityGen.generate(cell, kind, keep_clear, skip_cells))
+			todo.append([cell, kind])
+	# The cells side by side on every core (CityGen is made for it), then their meshes here.
+	var made: Array[CityGen.CellData] = []
+	made.resize(todo.size())
+	var clear: Array[AABB] = keep_clear.duplicate()
+	var skip: Array[Vector2i] = skip_cells.duplicate()
+	var task := WorkerThreadPool.add_group_task(func(i: int) -> void:
+		made[i] = CityGen.generate(todo[i][0], todo[i][1], clear, skip), todo.size(), -1, true)
+	WorkerThreadPool.wait_for_group_task_completion(task)
+	for data in made:
+		_instantiate(data)
 
 
 func _process(_delta: float) -> void:

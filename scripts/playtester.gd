@@ -92,6 +92,11 @@ var _rides: Array = []
 var _ride := {}
 var _was_stage := 0
 var _hits: Array = []
+var _fines: Array = []           # every payment to the police: {day, paid, how, why, y}
+var _wrecks: Array = []          # every totalled car: {day, doing, smog, layer}
+var _reasons: Array = []         # what the police wanted them for last
+var _hurt := 0.0                 # the car's damage a moment ago ...
+var _plate := ""                 # ... and its plate: a new one = the old car is gone
 var _done := false
 
 
@@ -165,8 +170,6 @@ func _ready() -> void:
 	var traits := script.get_script_constant_map()
 	refs.needs.set("strength", traits.STRENGTHS[_rng.randi() % traits.STRENGTHS.size()])
 	refs.needs.set("flaw", traits.FLAWS[_rng.randi() % traits.FLAWS.size()])
-	for c: Dictionary in refs.fares.get_signal_connection_list("cab_skipped"):
-		refs.fares.disconnect("cab_skipped", c.callable)   # (no "always skip?" question: that's the player's setting)
 	state.moved.connect(_on_money)
 	state.morning.connect(_new_day)
 	state.game_over.connect(func(title: String, text: String) -> void: _finish("%s: %s" % [title, text]))
@@ -203,6 +206,7 @@ func _close_day() -> void:
 		got += float(_day.money[k])
 	print("[play] day %d: %d rides, net %s, bank %s, debt %s, rating %.2f, %d hits" % [_day.day, _day.rides, Economy.money(got),
 		Economy.money(state.money), Economy.money(state.debt), state.rating(), _day.hits])
+	_write("still playing")
 	print("[play]   money %s" % JSON.stringify(_rounded(_day.money)))
 	print("[play]   seconds %s" % JSON.stringify(_rounded(_day.time)))
 	_day = _blank_day()
@@ -224,18 +228,40 @@ func _finish(why: String) -> void:
 	if float(_day.time.values().reduce(func(a: float, b: float) -> float: return a + b, 0.0)) > 60.0:
 		_close_day()   # (a career that ended in the middle of a day)
 	print("[play] END %s | %s" % [who, why])
-	if _out != "":
-		DirAccess.make_dir_recursive_absolute(_out.get_base_dir())
-		var f := FileAccess.open(_out, FileAccess.WRITE)
-		if f:
-			f.store_string(JSON.stringify({"repair_price": Economy.REPAIR_PER_PERCENT, "driver": who, "seed": _seed, "why": why, "days": _report, "rides": _rides,
-				"hits": _hits}, " "))
-			f.close()
+	_write(why)
 	get_tree().quit()
+
+
+## The report so far (after every day: a long run that gets stopped still counts).
+func _write(why: String) -> void:
+	if _out == "":
+		return
+	DirAccess.make_dir_recursive_absolute(_out.get_base_dir())
+	var f := FileAccess.open(_out, FileAccess.WRITE)
+	if f:
+		f.store_string(JSON.stringify({"repair_price": Economy.REPAIR_PER_PERCENT, "driver": who, "seed": _seed, "why": why, "days": _report, "rides": _rides,
+			"hits": _hits, "fines": _fines, "wrecks": _wrecks}, " "))
+		f.close()
+
+
+## What the police want, and a car that's gone.
+func _watch_trouble() -> void:
+	var now: Array = refs.police.get("reasons")
+	if not now.is_empty():
+		_reasons = now.duplicate()
+	var plate := str(car.get("plate"))
+	if plate != _plate:
+		if _plate != "":
+			var h: Dictionary = _hits.back() if not _hits.is_empty() else {}
+			_wrecks.append({"day": state.day(), "doing": h.get("doing", ""), "smog": h.get("smog", false), "layer": h.get("layer", "")})
+		_plate = plate
+	_hurt = float(car.get("damage"))
 
 
 func _on_money(amount: float, what: String) -> void:
 	_day.money[what] = float(_day.money.get(what, 0.0)) + amount
+	if what in ["BANK_FINES", "BANK_BRIBE"]:
+		_fines.append({"day": state.day(), "paid": -amount, "how": what, "why": _reasons.duplicate(), "layer": World.layer_at(car.global_position)})
 
 
 func _on_crash(strength: float) -> void:
@@ -245,8 +271,13 @@ func _on_crash(strength: float) -> void:
 	for i in car.get_slide_collision_count():
 		var c := car.get_slide_collision(i).get_collider()
 		into = "traffic" if c is AnimatableBody3D else str((c as Node).name) if c is Node else ""
+	var hurt := maxf(float(car.get("damage")) - _hurt, 0.0)
+	_hurt = float(car.get("damage"))
+	_day.damage += hurt
+	if not _ride.is_empty():
+		_ride["damage"] = snappedf(float(_ride.get("damage", 0.0)) + hurt, 0.1)
 	_hits.append({"t": roundi(_t), "s": snappedf(strength, 0.01), "y": roundi(p.y), "smog": World.in_smog(p), "into": into,
-		"doing": _doing})
+		"doing": _doing, "day": state.day(), "damage": snappedf(hurt, 0.1), "layer": World.layer_at(p)})
 	if strength > 0.2 or _log:
 		print("[play] hit %.2f into %s at %s, %s, damage %d | seen %.1f s ago, blind %s, plan '%s', panic %s, want %.0f, before %s" % [strength,
 			into, p.round(), _doing, car.get("damage"), _t - _hazard_seen, _t < _blind_until + 0.3, _note, _panic, _want, _was_vel.round()])
@@ -381,6 +412,7 @@ func _process(delta: float) -> void:
 		_show_thoughts()
 	_press_due()
 	_watch_ride(delta)
+	_watch_trouble()
 	if not state.paused:
 		_day.time[_doing] = float(_day.time.get(_doing, 0.0)) + delta
 		_day.km = float(_day.km) + car.velocity.length() * delta / 1000.0

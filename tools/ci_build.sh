@@ -24,6 +24,14 @@ fi
 
 "$GODOT" --headless --path . --import || true    # (the exit code of --import is not reliable)
 
+# The taxi's ready-cut doors must fit the model as imported here, or every loading cuts them again (~30 s): door_bake.gd.
+timeout 300 "$GODOT" --headless --path . --quit-after 5 -- --new-game > doors.log 2>&1 || true
+if grep -q "\[doors\]" doors.log; then
+	echo "::warning::the ready-cut taxi doors don't match here: slow loading (door_bake.gd)"
+else
+	echo "taxi doors: ready-cut file fits"
+fi
+
 exp() {   # exp <preset> <path>
 	"$GODOT" --headless --path . --export-release "$1" "$2"
 	[ -s "$2" ] || { echo "::error::export '$1' made no $2"; exit 1; }

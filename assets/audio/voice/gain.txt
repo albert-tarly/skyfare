@@ -173,6 +173,8 @@ en/pax_couple_talk1_5	1.5
 en/pax_couple_talk1_5_ff	-1.0
 en/pax_couple_talk1_6_p2	0.5
 en/pax_couple_talk1_6_p2_mm	0.4
+en/pax_couple_talk1_7_d_f	0.3
+en/pax_couple_talk1_7_d_m	0.2
 en/pax_couple_talk2_1	-0.3
 en/pax_couple_talk2_1_ff	-0.3
 en/pax_couple_talk2_2_p2	0.6
@@ -938,6 +940,8 @@ ru/pax_couple_talk1_5	1.4
 ru/pax_couple_talk1_5_ff	-3.3
 ru/pax_couple_talk1_6_p2	-2.2
 ru/pax_couple_talk1_6_p2_mm	-1.7
+ru/pax_couple_talk1_7_d_f	-3.5
+ru/pax_couple_talk1_7_d_m	-2.8
 ru/pax_couple_talk2_1	1.5
 ru/pax_couple_talk2_1_ff	-4.7
 ru/pax_couple_talk2_2_p2	-1.2
@@ -1705,6 +1709,8 @@ uk/pax_couple_talk1_5	0.5
 uk/pax_couple_talk1_5_ff	1.7
 uk/pax_couple_talk1_6_p2	-3.7
 uk/pax_couple_talk1_6_p2_mm	-2.1
+uk/pax_couple_talk1_7_d_f	5.8
+uk/pax_couple_talk1_7_d_m	0.2
 uk/pax_couple_talk2_1	-1.6
 uk/pax_couple_talk2_1_ff	-2.8
 uk/pax_couple_talk2_2_p2	-3.9

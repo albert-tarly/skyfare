@@ -16,7 +16,6 @@ extends Node3D
 
 signal offers_changed
 signal ride_done(stars: int, tip: float, paid: bool)   # after the passenger got off (self_talk.gd)
-signal cab_skipped                                    # Enter in the cab close-up, never asked yet (menu.gd ask_skip_cab)
 
 enum Stage { NONE, TO_PICKUP, ON_BOARD }
 
@@ -595,7 +594,7 @@ func _stairs_scene(boarding: bool) -> void:
 		side = stop.normal
 	cutscenes.call("play_stairs", boarding, spot, side, fare.shirt, fare.skin,
 		_board if boarding else _complete, _gate)
-	if boarding and auto_talk and talk and not _hello.is_empty() and not Career.skip_cab():
+	if boarding and auto_talk and talk and not _hello.is_empty() and not Career.skips("cab"):
 		_cab_scene()
 
 
@@ -657,7 +656,7 @@ func _cab_scene() -> void:
 	(car.call("body") as Node3D).add_child(_cab_cam)
 	_cab_quiet = 0.0
 	talk.in_bar = true
-	cutscenes.call("play_custom", CAB_MAX, _cab_cam, _cab_frame, _end_cab_scene)
+	cutscenes.call("play_custom", CAB_MAX, _cab_cam, _cab_frame, _end_cab_scene, "cab")
 
 
 func in_cab_scene() -> bool:
@@ -688,8 +687,6 @@ func _cab_frame(t: float) -> void:
 func _end_cab_scene() -> void:
 	if is_instance_valid(_cab_cam):
 		_cab_cam.queue_free()
-		if cutscenes and bool(cutscenes.get("skipped")) and Career.slot > 0 and not Career.skip_cab_chosen():
-			cab_skipped.emit()
 	_cab_cam = null
 	if talk:
 		talk.in_bar = false

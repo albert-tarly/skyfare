@@ -225,7 +225,7 @@ func _ready() -> void:
 	_menu.set("cutscenes", cutscenes)
 	add_child(_menu)
 	_state.game_over.connect(func(title: String, text: String) -> void: _menu.call("show_game_over", title, text))
-	fares.connect("cab_skipped", Callable(_menu, "ask_skip_cab"))
+	cutscenes.connect("ask_skip", Callable(_menu, "ask_skip"))
 
 	# The driver's room behind the garage: where the game starts and where flying home leads.
 	_home = HomeScript.new()
@@ -307,7 +307,7 @@ func _ready() -> void:
 	if spot != null:   # saved on the way out of the leasing depot (a new car, the impound receipt): it flies out again
 		var hall := World.garage_xf(World.LEASE_PAD_Y, -1.0, false)
 		if (spot as Transform3D).origin.distance_to(hall.origin) < 3.0:
-			cutscenes.call("play_leave_garage", hall, World.garage_xf(World.LEASE_PAD_Y, -1.0, true), true)
+			cutscenes.call("play_leave_garage", hall, World.garage_xf(World.LEASE_PAD_Y, -1.0, true), true, Callable(), "wreck")
 
 	var car_audio: CarAudio = car.get("audio")
 	car_audio.needs = needs

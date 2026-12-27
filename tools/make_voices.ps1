@@ -159,6 +159,7 @@ $HAND = @("en/driver_yawn_m", "en/driver_yawn_f", "uk/driver_yawn_m", "uk/driver
     # Joined from pieces 2026-12-25: first sentence + the recorded hiccup (hiccup_m/_f) + second sentence; raw takes in export/voice_ab/settled/police
     "en/pax_partier_police_1_m", "ru/pax_partier_police_1_m", "uk/pax_partier_police_1_m", "uk/pax_partier_police_1_f")
 $OVER = @{
+    "pax_couple_talk1_7_d_m" = @{ uk = @{ langtag = "accent" } }   # soft Ukrainian "h" (+ a 70 ms fade by hand, en and ru too)
     "driver_rage_1_m"  = @{ uk = @{ langtag = "accent" } }
     "driver_rage_1_f"  = @{ uk = @{ langtag = "accent" } }
     "driver_rage_10_m" = @{ uk = @{ langtag = "accent" } }

@@ -373,6 +373,22 @@ func frame(t: float) -> void:
 	elif kind == Stations.Type.POD and _parts.has("hatch"):
 		var open := smoothstep(0.0, 0.9, t - float(_m.marks.hatch)) * (1.0 - smoothstep(0.0, 1.0, t - float(_m.marks.close)))
 		(_parts.hatch as Node3D).scale.y = maxf(1.0 - open, 0.03)
+		_hum_along(absf(open - _hatch_was) > 0.0005)
+		_hatch_was = open
+
+
+## The capsule's front folding away or back: the stairs' motor, as when they slide out (owner, 2026-12-27).
+var _hum: AudioStreamPlayer
+var _hatch_was := 0.0
+func _hum_along(moving: bool) -> void:
+	if not _hum:
+		if not moving:
+			return
+		_hum = Sfx.loop("fs/engine_turbine", self)
+		_hum.pitch_scale = 0.8
+	var k := 1.0 - exp(-get_process_delta_time() * 10.0)
+	_hum.pitch_scale = lerpf(_hum.pitch_scale, 1.15 if moving else 0.5, k)
+	_hum.volume_db = lerpf(_hum.volume_db, -12.0 if moving else -80.0, k)
 
 
 ## Where the camera is: [eye, look], world.
@@ -458,6 +474,8 @@ func stop() -> void:
 	_stopped = true
 	if _pumping and _pumping.playing and _t < float(_m.marks.full):   # (skipped)
 		_pumping.stop()
+	if _hum:
+		_hum.stop()
 	_m.let_go()
 	if _door:
 		TaxiDoors.open(_door, 0.0)
