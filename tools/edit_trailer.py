@@ -186,17 +186,19 @@ def main():
                      "aformat=channel_layouts=stereo,adelay=%d:all=1[sq%d]" % (d, d - 0.03, round(s * 1000), len(names)))
         names.append("sq%d" % len(names))
     chain.append("".join("[%s]" % x for x in names) + "amix=inputs=%d:normalize=0[voice]" % len(names))
-    last = "voice"
-    if a.music:
-        ins += ["-i", a.music]
-        chain.append("[voice]asplit[v1][v2]")
-        chain.append("[%d]aresample=48000,aformat=channel_layouts=stereo,atempo=%g,volume=-5dB[m0]" % (k, seconds(a.music) / total))
-        chain.append("[m0][v2]sidechaincompress=threshold=0.05:ratio=5:attack=40:release=500[m1]")
-        chain.append("[v1][m1]amix=inputs=2:normalize=0[mix]")
-        last = "mix"
-    chain.append("[%s]apad,atrim=0:%.3f,loudnorm=I=-14:TP=-1.5:LRA=14,aresample=48000[out]" % (last, total))
+    # (in two steps: with the music in the same graph ffmpeg locked up on the wide cut)
+    said = os.path.join(tmp, "voice.wav")
+    chain.append("[voice]apad=whole_dur=%.3f,atrim=0:%.3f[all]" % (total, total))
+    run(ins + ["-filter_complex", ";".join(chain), "-map", "[all]", "-ar", "48000", "-c:a", "pcm_f32le", said])
     wav = os.path.join(tmp, "mix.wav")
-    run(ins + ["-filter_complex", ";".join(chain), "-map", "[out]", wav])
+    end = "atrim=0:%.3f,loudnorm=I=-14:TP=-1.5:LRA=14,aresample=48000[out]" % total
+    if a.music:
+        run(["-i", said, "-i", a.music, "-i", said, "-filter_complex",
+             "[1]aresample=48000,aformat=channel_layouts=stereo,atempo=%g,volume=-5dB[m0];" % (seconds(a.music) / total) +
+             "[m0][2]sidechaincompress=threshold=0.05:ratio=5:attack=40:release=500[m1];[0][m1]amix=inputs=2:normalize=0," + end,
+             "-map", "[out]", wav])
+    else:
+        run(["-i", said, "-filter_complex", "[0]" + end, "-map", "[out]", wav])
 
     # Subtitles: characters white, the narrator yellow; the clock top left.
     size, edge = (38, int(h * 0.012)) if not a.tall else (58, int(h * 0.2))

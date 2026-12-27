@@ -89,4 +89,4 @@ seed, so the same person always has the same head (ride and phone photo).
   `Talker` child, and new takes need `python tools/make_lipsync.py`, or the mouth stays shut.
 - Judge a face where it is seen: the driver's in the mirror, flipped and cut in half. Clips: tools/render_talk.gd, then `python tools/make_talk_page.py`.
 - **A hole in the dress on the lap** (F_Formal seated, 2026-12-27): the middle column of the skirt's front followed the hips, its neighbours the thighs, so it sank into a V down to the seat.
-  `Models._lap_cloth` gives those points the neighbours' weights; the cloth is two-sided. To see such holes, put a bright seat under the person in the studio (tools/render_couple.gd).
+  `Skirt` (skirt.gd, blend shape "seated") lays it on the thighs and loose on the seat, not glued to the legs (owner 2026-12-28); the cloth is two-sided. To see such holes, put a bright seat under the person in the studio (tools/render_couple.gd).

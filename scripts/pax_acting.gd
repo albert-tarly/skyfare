@@ -85,7 +85,7 @@ const ACTS := {
 			[0.75, {"L": "lazy", "R": "lazy", "look": "partner", "turn": 0.15}]]},
 		"TALK1_5/2": {"at": [[0.0, {"L": "cross", "R": "cross", "look": "partner"}], [0.5, {"L": "cross", "R": "cross", "look": "window", "shake": 0.6}]]},
 		"TALK1_6_P2/1": {"at": [[0.0, {"L": "lazy", "look": "partner"}], [0.7, {"L": "lazy", "look": "window", "slump": 0.1, "turn": -0.2}]]},
-		"TALK1_6_P2/2": {"at": [[0.0, {"L": "cross", "R": "cross", "look": "driver", "fwd": 0.08}], [0.45, {"L": "cross", "R": "cross", "look": "window", "turn": -0.45, "shrug": 0.4}]]},
+		"TALK1_6_P2/2": {"at": [[0.0, {"L": "cross", "R": "cross", "look": "driver"}], [0.45, {"L": "cross", "R": "cross", "look": "window", "turn": -0.45, "shrug": 0.4}]]},
 		# "Driver, settle this. | Is the Crown overrated?" / "Don't answer that."
 		"TALK2_1/1": {"at": [[0.0, {"L": "arms", "R": "arms", "look": "driver", "fwd": 0.26}]]},
 		"TALK2_1/2": {"at": [[0.0, {"L": "scroll", "look": DOWN_PHONE}], [0.4, {"L": "scroll", "look": "partner"}]]},
@@ -1010,6 +1010,8 @@ func pose(lean: Vector2, delta: float) -> void:
 	if _lap:
 		_place_lap()
 		if _lap is SwingBag:   # its handle flops over the knees and jumps with the car
+			if (_lap as SwingBag).flat:
+				(_lap as SwingBag).over_knees(person, _lap_xf, delta)
 			(_lap as SwingBag).step(delta)
 	if _local.is_empty():
 		_measure()
@@ -1166,6 +1168,10 @@ func _stance(delta: float) -> Dictionary:
 		s.twist = float(s.twist) + float(s.get("turn", 0.0)) * side
 		if not _lap and str(s.R) == "lapbag":
 			s.R = "lazy"
+		if _flat_bag():   # (it lies over the knee: the hand rests on it instead)
+			for g: String in ["L", "R"]:
+				if str(s[g]) == "lazy":
+					s[g] = "lapbag"
 	# Talking hands: the resting hand lifts and beats a little while their line plays.
 	s.R = str(s.R)
 	if s.R == "brace":   # reaching across for the bag: a quick lean forward and a turn towards it (owner: the
@@ -1599,6 +1605,11 @@ func _look_at(look: Variant) -> Vector2:
 	return Vector2.ZERO
 
 
+## Her shoulder bag lying on her lap (the couple).
+func _flat_bag() -> bool:
+	return _lap is SwingBag and (_lap as SwingBag).flat
+
+
 ## Hand `h` towards anchor `what` (wrist spot, person space), smoothed; elbow out and back.
 func _place_hand(h: String, what: String, delta: float) -> void:
 	var ik: SkeletonModifier3D = _ik.get(h)
@@ -1617,6 +1628,8 @@ func _place_hand(h: String, what: String, delta: float) -> void:
 		spot += Vector3(0.0, 0.05, -0.2) * far
 	elif what == "stick" and _hand.has(h) and not bool(_gripped.get(h, false)):   # down onto the crook from above
 		spot.y += 0.09 * smoothstep(0.03, 0.16, (_hand[h] as Vector3).distance_to(spot))
+	elif what == "lapbag" and _flat_bag() and _hand.has(h):   # down onto the bag from above
+		spot.y += 0.07 * smoothstep(0.02, 0.12, (_hand[h] as Vector3).distance_to(spot))
 	elif what == "wave":
 		spot.x += 0.07 * sin(_t * 7.0)
 	if type in EASED and _hand.has(h) and what != "grab":   # out in front of the body on the way, never quite still
@@ -1692,7 +1705,9 @@ func _place_hand(h: String, what: String, delta: float) -> void:
 	elif what == "cross":
 		pole = (_from("Chest", "crosselbow_" + h) - shoulder) * 2.0
 	elif what == "scroll":
-		pole = Vector3(s * 0.2, -0.65, 0.1)
+		pole = Vector3(s * 0.2, -0.65, 0.1) if not _flat_bag() else Vector3(s * 0.55, -0.45, 0.2)
+	elif what == "lapbag" and _flat_bag():   # (the elbows out, the forearms over the bag's edge)
+		pole = Vector3(s * 0.55, -0.12, 0.3) if h == "R" else Vector3(s * 0.45, -0.2, 0.35)
 	elif what == "stash":
 		pole = Vector3(s * 0.4, -0.3, 0.5)
 	elif what == "thumbat":
@@ -1700,7 +1715,7 @@ func _place_hand(h: String, what: String, delta: float) -> void:
 	elif what in ["pointat", "hisarm", "between", "around"]:
 		pole = Vector3(s * 0.2, -0.7, -0.05)
 	elif what == "clap":
-		pole = Vector3(s * 0.45, -0.55, 0.0)
+		pole = Vector3(s * 0.45, -0.55, 0.0) if not _flat_bag() else Vector3(s * 0.7, -0.3, 0.05)
 	elif what == "quote":
 		pole = Vector3(s * 0.35, -0.7, 0.05)
 	elif what in ["whee", "camup"]:
@@ -1820,11 +1835,12 @@ const STICK_THIGH_F := -0.008
 const LAP_ALONG := 0.5     # share of the way from the hip to the knee where the lap prop stands
 const LAP_THIGH := 0.075   # m from the thigh bone up to the top of the thigh
 # m more per body model (PEOPLE index), measured on the seated skinned mesh (Dec 2026): the cloth's top under
-# the prop is that far above the plain thigh line (F_Formal's skirt +2.3 cm, F_Suit's trousers -1.5 cm).
-const LAP_LIFT := {7: 0.025, 8: -0.012}
+# the prop is that far above the plain thigh line, on the taxi's low seats (SEAT_KNEES), the skirt as it lies (Skirt).
+const LAP_LIFT := {7: -0.012, 8: 0.002, 9: 0.004, 10: 0.011}
 const BAG_HANDS_BACK := 0.045
 const PURSE_HANDS := Vector3(0.06, 0.03, 0.02)   # crossed hands on the lap prop: wrist out to the side, the
                                                  # right hand that much higher, forward
+const BAG_HAND := Vector3(0.092, 0.042, -0.1)   # on the bag lying on her lap: the wrist this far to its side, this far above the face, this share along it
 const PURSE_ROLL := 0.6   # share of the hand's turn that the forearm takes (HandAim.rolls): all of it in the wrist wrung the cuff (owner)
 const WRIST_BEND := 1.15   # rad: the couple's hands, changing from one gesture to the next, never fold over further than this
 const CLUTCH_HANDS := Vector3(0.075, 0.048, -0.012)   # his: the wrist out to the side, up off the clutch's top (a palm's thickness), + = back
@@ -1873,7 +1889,7 @@ const HAND_SHAPES := {
 	# the couple's
 	"scroll": Vector3(0.0, 0.0, 0.05), "stash": Vector3(0.0, 0.0, 0.5), "cross": Vector3(0.0, 0.0, 0.55), "thumbat": Vector3(0.0, 0.0, 1.5),
 	"pointat": Vector3(0.0, 0.0, 1.3), "hisarm": Vector3(0.0, 0.0, 0.5), "between": Vector3(0.0, 0.0, 0.25), "around": Vector3(0.0, 0.0, 0.5),
-	"clap": Vector3(0.0, 0.0, 0.05), "throw": Vector3(0.0, 0.0, 0.1), "lapbag": Vector3(0.0, 0.0, 0.35),
+	"clap": Vector3(0.0, 0.0, 0.05), "throw": Vector3(0.0, 0.0, 0.1), "lapbag": Vector3(0.0, 0.0, 0.16),
 	"flat": Vector3(0.0, 0.0, 0.06), "ring": Vector3(0.0, 0.0, 1.3),
 	"stick": Vector3(0.0, 0.0, 0.95), "kneepat": Vector3(0.0, 0.0, 0.3), "heart": Vector3(0.0, 0.0, 0.15), "hush": Vector3(0.0, 0.0, 0.12),
 	"kite": Vector3(0.0, 0.0, 0.3), "wag": Vector3(0.0, 0.0, 1.3), "collar": Vector3(0.0, 0.0, 0.7), "headtap": Vector3(0.0, 0.0, 0.25),
@@ -2010,6 +2026,12 @@ func _aim_dirs(h: String, what: String, final := false) -> Array:
 		"throw":    # up and open
 			return [Vector3(-inward.x * 0.35, 0.85, 0.4).normalized(), Vector3(inward.x * 0.4, 0.2, 0.9).normalized()]
 		"lapbag":
+			if _flat_bag():   # flat on its upper face, down along it
+				var on: Array = (_lap as SwingBag).on_top(0.0, 0.0)
+				var along := _lap_xf.basis * (on[1] as Vector3)
+				var up := _lap_xf.basis * (on[2] as Vector3)
+				along = Vector3(-along.x, along.y, -along.z).normalized()   # person -> skeleton space
+				return [(along - Vector3(0.0, 0.12 if h == "R" else 0.02, 0.0)).normalized(), -Vector3(-up.x, up.y, -up.z).normalized()]
 			return [(inward * 0.6 + Vector3(0.0, -0.1, 0.8)).normalized(), Vector3.DOWN]
 		"seat":   # palm down, level, fingers forward and a touch up: the tips on the cushion, never into it (#30)
 			return [Vector3(inward.x * 0.1, 0.06, 1.0).normalized(), Vector3.DOWN]
@@ -2573,7 +2595,7 @@ func _anchor(h: String, what: String) -> Vector3:
 			return _cam_grip(h, what)[0]
 		# The couple's
 		"scroll":   # low in front of the chest, where two eyes fall on it
-			return _from("Chest", "raise_" + h) + Vector3(-s * 0.09, -0.14, 0.02)
+			return _from("Chest", "raise_" + h) + Vector3(-s * (0.09 if not _flat_bag() else 0.03), -0.14 + (0.12 if _flat_bag() else 0.0), 0.02)   # (clear of the bag on her lap)
 		"stash":
 			return _lap_xf * Vector3(s * 0.07, _lap_top + 0.05, 0.02) if _lap else hip + Vector3(s * 0.13, 0.09, 0.02)
 		"cross":
@@ -2591,10 +2613,13 @@ func _anchor(h: String, what: String) -> Vector3:
 		"clap":     # apart, together once, then held there a moment
 			var since := float(_hand.get("since_" + h, 1.0))
 			var apart := 0.16 * smoothstep(0.0, 0.28, since) * (1.0 - smoothstep(0.34, 0.44, since))
-			return _from("Chest", "self_" + h) + Vector3(s * (0.005 + apart), 0.06, -0.14)
+			return _from("Chest", "self_" + h) + Vector3(s * (0.005 + apart), 0.06 if not _flat_bag() else 0.13, -0.14)   # (higher over the bag on her lap)
 		"throw":
 			return _from("Chest", "raise_" + h) + Vector3(s * 0.12, 0.12, 0.02)
 		"lapbag":
+			if _flat_bag():
+				var on: Array = (_lap as SwingBag).on_top(BAG_HAND.z, s * BAG_HAND.x)
+				return _lap_xf * ((on[0] as Vector3) + (on[2] as Vector3) * (BAG_HAND.y - (0.008 if h == "R" else 0.0)))   # (the right one lay higher)
 			return _lap_xf * Vector3(s * 0.05, _lap_top + 0.035, 0.03)
 		"quote":
 			return _from("Chest", "raise_" + h) + Vector3(s * 0.05, 0.1 - 0.012 * _hook(), 0.0)
@@ -2957,6 +2982,8 @@ func _bone_xf(bone: String) -> Transform3D:
 ## The lap prop standing on the middle of both thighs, its bottom on their tops, its long side across.
 func _place_lap() -> void:
 	_lap_xf = lap_spot(person)
+	if _lap is SwingBag and (_lap as SwingBag).flat:
+		_lap_xf = _lap_xf.translated_local(Vector3(0.0, 0.0, -SwingBag.FLAT_FORWARD))
 	_lap.transform = _lap_xf
 
 

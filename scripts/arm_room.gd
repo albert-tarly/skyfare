@@ -10,6 +10,8 @@ const BINS := 5
 const ROUNDS := 6
 const FACE := 0.125          # m round the middle of the head
 const RATE := 9.0            # 1/s: how fast the correction follows (a jump in it would twitch)
+const RATE_BAG := 30.0       # ... and out of the way of the bag on her lap: a passing hand must not lag behind it
+const PHONE_EDGE := 0.045    # m: the hand holding the phone, from its middle down to the little finger's edge
 ## The hand is fitted to a thing it holds: only the elbow gives way.
 const HOLDING := ["snap", "camr", "stick", "ear", "glove", "show", "tip",
 	"sip", "ring", "grab"]
@@ -20,6 +22,7 @@ var acting: Node             # PaxActing
 var body := {}
 var bench_box := AABB()      # the bag beside them, in its own space (no size: none)
 var _push := Vector3.ZERO    # the camera moved out for the other hand (push())
+var _need := {}              # "L"/"R" -> how far up (m) a folded arm has to go over the bag on her lap; "body" = out of the body
 var _off := {}               # "L"/"R" -> [wrist, pole] moved by
 
 
@@ -38,6 +41,8 @@ static func _points(sk: Skeleton3D) -> Dictionary:
 			if arr.is_empty() or arr[Mesh.ARRAY_VERTEX] == null or arr[Mesh.ARRAY_BONES] == null:
 				continue
 			var vs: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+			if mi.mesh.get_blend_shape_count() > 0 and mi.mesh.get_blend_shape_name(0) == &"seated":   # (Skirt: as it lies on the lap)
+				vs = mi.mesh.surface_get_blend_shape_arrays(s)[0][Mesh.ARRAY_VERTEX]
 			var bi := PackedInt32Array(arr[Mesh.ARRAY_BONES])
 			var ws := PackedFloat32Array(arr[Mesh.ARRAY_WEIGHTS])
 			if vs.is_empty():
@@ -190,15 +195,50 @@ func clear(h: String, what: String, wrist: Vector3, pole: Vector3, fingers: Vect
 		var fixed := _solve(h, what, what in HOLDING or what.begins_with("sf") and what != "sflap", wrist, pole, fingers)
 		w = fixed[0]
 		p = fixed[1]
-		if what == "cross":   # (folded arms move out together, their shape kept)
-			var out: Vector3 = w - wrist
-			w = wrist + (out if h == "R" else moved("R"))
-			p = pole + (out if h == "R" else moved("R"))
+		var on_way: bool = what == "cross" and acting.call("_flat_bag") and wrist.distance_to(acting.call("_anchor", h, "cross")) > 0.04
+		if on_way:   # (not folded yet: each arm finds its own way over the bag on her lap)
+			_need[h] = _over_bag(h, wrist, pole, fingers)
+		elif what == "cross":   # (folded arms move out together, their shape kept)
+			var out: Vector3 = w - wrist if h == "R" else moved("R")
+			if acting.call("_flat_bag"):   # (up over the bag on her lap, both by what the lower arm needs)
+				if h == "R":
+					_need["body"] = out
+				out = _need.get("body", Vector3.ZERO)   # (pushed forward by the belly first: that is what takes them into it)
+				_need[h] = _over_bag(h, wrist + out, pole + out, fingers)
+				out.y += maxf(_need.get("L", 0.0), _need.get("R", 0.0))
+			w = wrist + out
+			p = pole + out
+	if what != "cross":
+		_need.erase(h)
 	if not _off.has(h):
 		_off[h] = [w - wrist, p - pole]
-	var k := 1.0 - exp(-delta * RATE)
+	var rising: bool = acting.call("_flat_bag") and (w - wrist).length() > (_off[h][0] as Vector3).length()
+	var k := 1.0 - exp(-delta * (RATE_BAG if rising else RATE))
 	_off[h] = [(_off[h][0] as Vector3).lerp(w - wrist, k), (_off[h][1] as Vector3).lerp(p - pole, k)]
 	return [wrist + _off[h][0], pole + _off[h][1]]
+
+
+## How far up (m) a folded arm has to go to lie over the bag on her lap.
+func _over_bag(h: String, wrist: Vector3, pole: Vector3, fingers: Vector3) -> float:
+	var bag := acting.get("_lap") as SwingBag
+	var inside := (acting.get("_lap_xf") as Transform3D).affine_inverse()
+	var shoulder: Vector3 = acting.call("_bone_at", "UpperArm." + h)
+	var low: Vector3 = acting.call("_bone_at", "LowerArm." + h)
+	var l1 := shoulder.distance_to(low)
+	var l2 := low.distance_to(acting.call("_bone_at", "Wrist." + h))
+	var fore: Array = body["fore" + h]
+	var up := 0.0
+	for i in ROUNDS:
+		var w := wrist + Vector3.UP * up
+		var e := _elbow(shoulder, w, pole + Vector3.UP * up, l1, l2)
+		var more := 0.0
+		for u: float in [0.2, 0.4, 0.6, 0.8, 1.0, 1.25, 1.45]:
+			var q := e.lerp(w, u) if u <= 1.0 else w + fingers * (u - 1.0) * l2
+			more = maxf(more, bag.under(inside * q, lerpf(fore[0], fore[1], u) * 0.7 if u <= 1.0 else 0.02))
+		if more < 0.002:
+			break
+		up = minf(up + more, 0.16)
+	return up
 
 
 ## The right hand on the camera in the left one: what it needs to stay out of the body moves the camera.
@@ -224,6 +264,9 @@ func _solve(h: String, what: String, holds: bool, w: Vector3, p: Vector3, finger
 	var cushion := Vector3(0.0, (legs[0][0] as Vector3).y - (body.thighL[0] as Vector3).z, (legs[0][1] as Vector3).z + 0.1)
 	var fore: Array = body["fore" + h]
 	var give := 0.0 if holds else 0.8
+	var lap_bag: SwingBag = acting.get("_lap") as SwingBag if acting.call("_flat_bag") else null   # (the couple's, on her lap)
+	var lap_xf: Transform3D = acting.get("_lap_xf")
+	var lap_in := lap_xf.affine_inverse()
 	for i in ROUNDS:
 		var e := _elbow(shoulder, w, p, l1, l2)
 		var mw := Vector3.ZERO
@@ -250,6 +293,10 @@ func _solve(h: String, what: String, holds: bool, w: Vector3, p: Vector3, finger
 			var b := _out_of_bench(q, r)
 			if b.length() > out.length():
 				out = b
+			if lap_bag:   # (resting on it: only the bare bones of the hand and forearm)
+				b = lap_xf.basis * lap_bag.out_of(lap_in * q, 0.0 if what == "lapbag" else PHONE_EDGE if what == "scroll" and u >= 1.0 else r * 0.7)
+				if b.length() > out.length():
+					out = b
 			if out == Vector3.ZERO:
 				continue
 			var far := minf(u, 1.0)

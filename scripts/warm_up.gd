@@ -89,6 +89,8 @@ func _exit_tree() -> void:
 func _body(m: int, style: int, type: String) -> void:
 	var p := Models.person(Models.make_look(m, 0, 0, 0, style), "")
 	Soles.measure(p)
+	if m in Passengers.TYPES.COUPLE.f:
+		SwingBag.warm(p)   # (her legs, for the bag lying on them)
 	if type == "TOURIST":
 		Tourist._fit(p)
 	if style > 0:
