@@ -90,6 +90,7 @@ def main():
     p.add_argument("--narrator", default="bella")
     p.add_argument("--music")
     p.add_argument("--keep", action="store_true", help="the clips are cut already: only the sound and the final film again")
+    p.add_argument("--recut", default="", help="with --keep: these shots (tv,room) were filmed again, cut them anew")
     a = p.parse_args()
     w, h = (1080, 1920) if a.tall else (1920, 1080)
     tmp = os.path.splitext(os.path.abspath(a.out))[0] + "_parts"
@@ -134,7 +135,7 @@ def main():
 
     def cut(c):
         o, base = c["o"], os.path.join(tmp, "%02d" % c["i"])
-        if a.keep:
+        if a.keep and EDIT[c["i"]][0] not in a.recut.split(","):
             c["lead"] = min(AIR, c["from"]) / c["speed"] if c["src"] else 0.0
             return
         n = round((c["at"] + c["len"]) * FPS) - round(c["at"] * FPS)

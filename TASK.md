@@ -153,6 +153,9 @@ retire (phone, home, or flying to the beach), and whether the lease and firing s
   $100,000 without upgrades. They still crash more than the owner does (24 % damage a ride against about 12 %).
   So fares went up 40 % and repairs down to $15 per 1 % (owner, 2026-12-27); the second runs keep $600-1,250 a day
   instead of losing about $1,000 (careful, careless) or keeping $800 (average), wreck debt not counted.
+  The long run (2026-12-27, 14 careers, 100 days): net a day careful -$241, average +$328, careless +$1,353, but 192 wrecks
+  ($10,000 of debt each, not counted); without crashes and police $100,000 takes 34-49 days. The careful one's result is
+  distorted: a third of its damage comes from flying to the sleep pods badly. No price change until the bot flies better.
 
 ### Smog Permit
 - As interesting a goal as the Crown Permit: one opens the bottom of the city, the other the top (owner, 2026-12-27).

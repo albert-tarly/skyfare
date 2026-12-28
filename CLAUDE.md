@@ -81,6 +81,11 @@ Read this file first; open only the scripts the task needs (see the map below) t
   ad-hoc signed, not notarized) on one Linux runner and replaces the release "latest-build" with
   Skyfare-<ver>-windows.exe / -linux-x86_64.tar.gz / -macos.zip. Only committed files go in. CI switches on
   ETC2/ASTC textures (Mac needs them) in its own copy of project.godot; the "macOS" preset can't export here (no Mac template).
+- Clean up export/ (it grew to 24 GB by 2026-12-28): `python tools/export_audit.py [--days 7] [--all]` (~25 s, only reports) lists what is no longer needed, by group:
+  raw .avi with a full .mp4, frames already made into videos, broken films, old builds, trailer pieces, pictures no page shows, old review pages with their frames, trial sounds.
+  Run it when the owner has approved a batch of review pages, after a big render and before a build; show the owner the groups and sizes, and only after their yes
+  `--delete <groups> [--only "<path pattern>"]` (for good: export/ isn't in git). Owner, 2026-12-28: approved review pages and leftover trial sounds aren't needed;
+  the generated music (export/trailer/music) stays. Something in export/ that must stay = a row in the script's KEEP, with the reason; a new kind of leftover = a new group there.
 - Linux build (x86_64, one binary with the data embedded, any glibc distro; Vulkan, falls back to OpenGL):
   `& $g --headless --path . --export-release "Linux" export/linux/Skyfare.x86_64`, then `python tools/pack_linux.py`
   -> `export/Skyfare-<x.y.z>-linux-x86_64.tar.gz` (sets the exec bit, adds Skyfare.sh + README-LINUX.txt).
