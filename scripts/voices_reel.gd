@@ -3,7 +3,7 @@ extends Node
 ## tools/render_reel.ps1 -Voices). Plays the real game in the hidden slot 0:
 ##   1. the taxi climbs out of the smog into the Lanes,
 ##   2. hovers with no ride: the driver's idle line (SELF_IDLE),
-##   3. a Hailr offer (a rider's name, not the type), accepted: the couple's pickup on the stairs,
+##   3. a Farewell offer (a rider's name, not the type), accepted: the couple's pickup on the stairs,
 ##      the hello as she sits down,
 ##   4. the couple's anniversary squabble on the way (PAX_COUPLE_TALK1, the driver answers),
 ##   5. the drop-off on the stairs with their goodbye, then the end card.

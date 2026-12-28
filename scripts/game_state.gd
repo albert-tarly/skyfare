@@ -19,7 +19,7 @@ var car: Node
 var needs: Node                      # set by main; saved with the game
 var home: Node                       # the driver's room (main); saved: at home or out in the car
 var police: Node                     # police.gd; saved: unpaid fines, a stop or chase under way, an arrest
-var fares: Node                      # fares.gd; saved: the ride, whoever is on board and Hailr's offers
+var fares: Node                      # fares.gd; saved: the ride, whoever is on board and Farewell's offers
 var cutscenes: Node                  # where a cut-in under way leaves the car (saved as if it had finished)
 var loaded: Dictionary = {}          # raw save data (Needs reads its part from here)
 var paused := false                  # e.g. while choosing traits: the clock stops
@@ -30,7 +30,7 @@ var lease_paid := false              # this morning's lease was charged and ther
 var strikes := 0                     # missed lease payments in a row
 var ratings: Array[float] = []
 var rides := 0                       # rated ones, cancelled and aborted too
-var completed := 0                   # rides taken to the drop-off (the Hailr profile)
+var completed := 0                   # rides taken to the drop-off (the Farewell profile)
 ## The bank statement, newest last: {m: game minute, a: amount (+ in, - out), k: CSV key of what it was,
 ## b: balance after, d: debt added (a totalled car: no money moves, the debt grows)}.
 var ledger: Array[Dictionary] = []

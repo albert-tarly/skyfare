@@ -34,7 +34,7 @@ CAST = [
 # (title, clock, seconds, what we see, sound, [lines]); line = (who, take) or ("NARRATOR", text)
 SCENES = [
     ("Good morning", "06:00", 9, "Black. A phone buzzes. The driver's room, grey smog behind the window. The bank app: LEASE -$600. Cut to the taxi's lights coming on in the garage.",
-     "Phone buzz, hum of the room. No music yet.", [("NARRATOR", "Good morning, driver! Welcome to Hailr."), ("DRIVER", "self_dawn_1_f")]),
+     "Phone buzz, hum of the room. No music yet.", [("NARRATOR", "Good morning, driver! Welcome to Farewell."), ("DRIVER", "self_dawn_1_f")]),
     ("The city", "06:10", 7, "The taxi swings out of the garage in one long curve, drops, levels out. The camera pulls back until the car is a yellow dot between towers.",
      "Engine rises, music starts on the turn.", [("NARRATOR", "Six hundred floors of opportunity. And you? You're your own boss.")]),
     ("The Exec", "08:10", 10, "Escalator slides out of a tower. He rides down with his coffee, gets in, never looks at her. Cab close-up for the line. Her half-face in the mirror.",
@@ -76,7 +76,7 @@ SCENES = [
 ]
 
 QUESTIONS = [
-    ("narrator", "Who is the narrator?", ["Hailr's cheerful company voice: everything he says is a lie the picture disproves (recommended)", "A deep, serious movie-trailer voice, lines rewritten to match", "No narrator, only the game's characters"]),
+    ("narrator", "Who is the narrator?", ["Farewell's cheerful company voice: everything he says is a lie the picture disproves (recommended)", "A deep, serious movie-trailer voice, lines rewritten to match", "No narrator, only the game's characters"]),
     ("music", "Music (the game has none yet)", ["Generate a few instrumental tracks with ElevenLabs for you to pick from, after I check the licence allows it (recommended)", "You supply a licensed track", "No music, only game sounds"]),
     ("swear", "The officer's \"I can't see shit\"", ["Cover the word with a radio squelch (recommended: safer for store pages)", "Leave it as recorded"]),
     ("format", "Picture", ["Wide 1920x1080 for YouTube and Steam (recommended)", "Tall 1080x1920 for phones", "Both, filmed separately"]),

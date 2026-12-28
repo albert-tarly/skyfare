@@ -185,10 +185,10 @@ retire (phone, home, or flying to the beach), and whether the lease and firing s
 
 | Requirement | Status |
 |---|---|
-| Hailr app offers a choice of rides and shows a name, never the passenger type | Built |
+| Farewell app offers a choice of rides and shows a name, never the passenger type | Built |
 | Pickups at wall pads, rooftops, mid-air platforms and suburb houses, with names and addresses | Built |
 | Patience, pay, tips and stars that react to how you fly. On time = 4 stars, a third faster = 5, 3 only when late by well over half (owner, 2026-12-20) | Built |
-| Passengers only say what is true for the ride (tips, stars, floors, the driver's rating). A hello that names a place sends a share of rides there: Exec "Paragon Tower, top floor", Crown resident "Halcyon Gallery, level 3" (Hailr shows the same name). The driver says the real rating 3.5-5.0 ("Don't ask" below), chat: cool 4.7+, mid, gross under 3.5 (owner, 2026-12-21) | Built, voiced (owner-reviewed takes in; ru Partier goodbye female: owner makes it by hand) |
+| Passengers only say what is true for the ride (tips, stars, floors, the driver's rating). A hello that names a place sends a share of rides there: Exec "Paragon Tower, top floor", Crown resident "Halcyon Gallery, level 3" (Farewell shows the same name). The driver says the real rating 3.5-5.0 ("Don't ask" below), chat: cool 4.7+, mid, gross under 3.5 (owner, 2026-12-21) | Built, voiced (owner-reviewed takes in; ru Partier goodbye female: owner makes it by hand) |
 | 10 types with their own rules, events and voiced dialogue in 3 languages | Built |
 | Varied looks, skin tones, hair and clothes; same-sex couples and partners | Built |
 | Boarding and leaving on the taxi's stairs; the scene can be skipped | Built |
@@ -258,16 +258,16 @@ Status: the three arcs are agreed and none is built. Names, cast and plot detail
 the first weeks, the owner's vision has gained a lot of detail since, and the owner will review this section. Don't
 build from it before that.
 
-- **Antagonist:** the Hailr platform, which leases cars to drivers and rules them through ratings.
+- **Antagonist:** the Farewell platform, which leases cars to drivers and rules them through ratings.
 - **Delivery:** rides and phone messages from recurring characters, voiced like the rest of the game.
-- **Draft cast:** MOTHER (Hailr's dispatcher AI), Mama Linh (noodle stall, knows everyone's secrets), Old Wu (dumpling
+- **Draft cast:** MOTHER (Farewell's dispatcher AI), Mama Linh (noodle stall, knows everyone's secrets), Old Wu (dumpling
   barge at the smog's edge), Dex (rival driver), Officer Paz (the cop who keeps stopping you), the landlord bot.
 
 | Arc | Draft plot | Release |
 |---|---|---|
 | **A. Falling Star** | A courier android with a stolen memory core crashes through your roof. Hand her over, flee with her, or help her to the end (Hero ending) | Early Access launch |
 | **B. The Bounty** | Inspector Kade hires you to find a runaway synth. Wait in the car, sell the synth, or let it go (Bounty ending) | During Early Access |
-| **C. Five Stars** | Prove that Hailr rigs the ratings and leak it (Rebellion ending) | During Early Access |
+| **C. Five Stars** | Prove that Farewell rigs the ratings and leak it (Rebellion ending) | During Early Access |
 
 **Endings:** Beach, Fired and Jail are built. Hero, Bounty and Rebellion come with their arcs. Debt and Death are Draft.
 

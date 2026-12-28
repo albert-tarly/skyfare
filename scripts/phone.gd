@@ -1,8 +1,8 @@
 extends CanvasLayer
-## The driver's phone, bottom-left. Tab cycles Hailr (ride offers, 1-3 accepts) -> Bank (the statement:
+## The driver's phone, bottom-left. Tab cycles Farewell (ride offers, 1-3 accepts) -> Bank (the statement:
 ## every charge and payout, GameState.ledger, by day; mouse wheel / PgUp PgDn / pad right scroll it) -> Navi (the nearest fuel / food / sleep pods / home:
 ## 1-3 or H sets a route there, the same key again the next nearest, 0 cancels; no rides while a route is on)
-## -> hidden. Hailr folds into a small pill while on a ride
+## -> hidden. Farewell folds into a small pill while on a ride
 ## (Tab then goes Bank <-> hidden), when hidden, or when the mirror takes the bottom of the screen; the
 ## pill pulses when new offers come in. A second pill shows for a few seconds when money moves.
 
@@ -18,19 +18,19 @@ const BANK_PILL_TIME := 5.0
 const BANK_LINES := 11               # lines of the statement at a time, the days' headings too
 const BANK_STEP := 3                 # entries a notch of the wheel
 const BANK_PAGE := 8                 # ... PgUp / PgDn, the pad
-const BANK_GREEN := Color(0.3, 0.85, 0.75)   # the bank app's own accent (Hailr is taxi yellow)
+const BANK_GREEN := Color(0.3, 0.85, 0.75)   # the bank app's own accent (Farewell is taxi yellow)
 const NAVI_TEAL := Color(0.31, 0.76, 0.85)    # the Navi app's (and its route beam's) accent
 const NAVI_KINDS := ["fuel", "food", "pod", "home"]
 
 var _panel: PanelContainer
-var _text: RichTextLabel              # Hailr: the driver's profile, then the ride or the lock line
-var _offers: RichTextLabel            # Hailr: the ride offers (see-through while Navi leads)
+var _text: RichTextLabel              # Farewell: the driver's profile, then the ride or the lock line
+var _offers: RichTextLabel            # Farewell: the ride offers (see-through while Navi leads)
 const OFFERS_LOCKED := 0.4            # ... their opacity then
 var _pill: PanelContainer
 var _pill_label: Label
 var _pill_style: StyleBoxFlat
 var _open := true
-var _app := "hailr"                  # "hailr" / "bank" / "navi": which app the open phone shows
+var _app := "farewell"                  # "farewell" / "bank" / "navi": which app the open phone shows
 var _navi_panel: PanelContainer
 var _navi_text: RichTextLabel
 var _navi_lists := {}                 # kind -> nearest stations (Stations.nearby), refreshed NAVI_EVERY
@@ -126,11 +126,11 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	var riding := int(fares.get("stage")) != 0
 	if Input.is_action_just_pressed("phone"):
-		# Hailr -> Bank -> Navi -> hidden -> Hailr, the same on a ride (Hailr then shows the ride, no offers).
+		# Farewell -> Bank -> Navi -> hidden -> Farewell, the same on a ride (Farewell then shows the ride, no offers).
 		if not _open:
 			_open = true
-			_app = "hailr"
-		elif _app == "hailr":
+			_app = "farewell"
+		elif _app == "farewell":
 			_app = "bank"
 		elif _app == "bank" and navigator:
 			_app = "navi"
@@ -139,24 +139,24 @@ func _process(delta: float) -> void:
 			_open = false
 		_bank_from = 0
 		if _open:
-			Sfx.ui("k/select_001", -6.0, {"hailr": 1.2, "bank": 1.35, "navi": 1.5}[_app])
+			Sfx.ui("k/select_001", -6.0, {"farewell": 1.2, "bank": 1.35, "navi": 1.5}[_app])
 		else:
 			Sfx.ui("k/back_001", -6.0, 1.1)
 		_refresh()
 	if riding != _was_riding:   # a ride starts: the open offers fold into the pill (out of the way); ends: back
 		_was_riding = riding
-		if riding and _open and _app == "hailr":
+		if riding and _open and _app == "farewell":
 			_open = false
 			_reopen = true
 		elif not riding and _reopen:
 			_reopen = false
 			if not _open:
 				_open = true
-				_app = "hailr"
+				_app = "farewell"
 	var split := mirror != null and int(mirror.get("mode")) == 1
 	var bank := _open and _app == "bank" and not split
 	var navi := _open and _app == "navi" and not split
-	var expanded := _open and _app == "hailr" and not split
+	var expanded := _open and _app == "farewell" and not split
 	_panel.visible = expanded
 	_bank_panel.visible = bank
 	_navi_panel.visible = navi
@@ -357,11 +357,11 @@ static func _gap(px: int) -> String:
 
 ## The phone's apps as tabs on top of either screen, the open one lit: Tab goes to the next.
 func _tabs(active: String) -> String:
-	var on := "#" + ({"hailr": HudKit.JOB, "bank": BANK_GREEN, "navi": NAVI_TEAL}[active] as Color).to_html(false)
+	var on := "#" + ({"farewell": HudKit.JOB, "bank": BANK_GREEN, "navi": NAVI_TEAL}[active] as Color).to_html(false)
 	var off := "#" + HudKit.DIM.to_html(false)
-	var names := {"hailr": "HAILR", "bank": "SMOGBANK", "navi": "NAVI"}
+	var names := {"farewell": "FAREWELL", "bank": "SMOGBANK", "navi": "NAVI"}
 	var parts: Array[String] = []
-	for app: String in (["hailr", "bank", "navi"] if navigator else ["hailr", "bank"]):
+	for app: String in (["farewell", "bank", "navi"] if navigator else ["farewell", "bank"]):
 		parts.append("[color=%s]%s %s[/color]" % [on if app == active else off, "●" if app == active else "○", names[app]])
 	return "[font_size=14]%s   [color=%s]Tab ⇄[/color][/font_size]" % ["   ".join(parts), off]
 
@@ -383,7 +383,7 @@ func _refresh() -> void:
 	var st: GameState = fares.get("state")
 	var job := "#" + HudKit.JOB.to_html(false)
 	var dim := "#" + HudKit.DIM.to_html(false)
-	var out := _tabs("hailr")
+	var out := _tabs("farewell")
 	if st:   # the driver's profile: name, rating, rides taken to the drop-off
 		out += "\n\n[font_size=20]%s[/font_size]   [color=#%s]★ %.2f[/color]   [color=%s]%s[/color]" % [
 			_esc(Career.shown_name(st.driver_name)), HudKit.rating_color(st.rating(), HudKit.JOB).to_html(false),
@@ -472,7 +472,7 @@ func _find_stations() -> void:
 		_navi_lists[kind] = Stations.nearby(navigator.call("kind_type", kind), p, 3)   # navigator.NAVI_CHOICES
 
 
-## Where the route leads, for the pill and the Hailr lock line ("Fuel · 380 m").
+## Where the route leads, for the pill and the Farewell lock line ("Fuel · 380 m").
 func _goal_text() -> String:
 	var t: Vector3 = navigator.call("goal_target")
 	var p := car.global_position

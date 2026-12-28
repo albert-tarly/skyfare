@@ -5,7 +5,7 @@ extends CanvasLayer
 ##                through (forward, turn, climb, dive, strafe), boost, brake, the HUD
 ##   2 Smog       dive under the smog top, sonar, back up
 ##   3 Damage     a scraped hull, why it matters, the way home (H) and repairing it there
-##   4 Rides      the Hailr phone, taking an offer, pickup, drop-off, pay and stars
+##   4 Rides      the Farewell phone, taking an offer, pickup, drop-off, pay and stars
 ##   5 Driver     fuel, hunger, fatigue, rage: each one low, where to fix it (the phone's Navi app routes to
 ##                the nearest fuel; arrow, distance, floor)
 ##   6 Police     a patrol pulls you over: pay, bribe or drive off; the smog as the way out

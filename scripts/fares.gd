@@ -1,5 +1,5 @@
 extends Node3D
-## Ride-hailing loop: the Hailr app offers rides, you fly to the waiting passenger, slow down in the ring to
+## Ride-hailing loop: the Farewell app offers rides, you fly to the waiting passenger, slow down in the ring to
 ## board, fly them to the destination, slow down to drop off, get paid + tip + star rating.
 ## Passenger patience drains with time and crashes (faster in a damaged car).
 ##
@@ -337,7 +337,7 @@ func _make_offer() -> Dictionary:
 			if Models.look_parts(look2).model != Models.look_parts(look).model:
 				break
 			look2 = Passengers.look(_rng, type, f2)
-	# Who's calling (Hailr shows their name, and their photo once they're on board): either of a couple.
+	# Who's calling (Farewell shows their name, and their photo once they're on board): either of a couple.
 	var caller_f := female
 	var caller2 := false
 	if type == "COUPLE":
@@ -860,7 +860,7 @@ func _eta() -> float:
 ## Hellos that name the place: a share of these types' rides really go there (_line_stop), and then they say it.
 ## A floor number, or "top" (Exec: "Paragon Tower, top floor", the top floor of a Crown tower) or "gallery"
 ## (Crown resident: "Halcyon Gallery, level three", a wall stop in the Crown); those two stops get the name
-## the line says (STOP_PARAGON_TOP / STOP_HALCYON_GALLERY), so Hailr shows it (owner, 2026-12-21).
+## the line says (STOP_PARAGON_TOP / STOP_HALCYON_GALLERY), so Farewell shows it (owner, 2026-12-21).
 const LINE_STOPS := {"EXEC": ["PAX_EXEC_BOARD_1", "top"], "VIP": ["PAX_VIP_BOARD_3", "gallery"],
 	"ELDER": ["PAX_ELDER_BOARD_3", 112], "WORKER": ["PAX_WORKER_BOARD_1", 60]}
 const LINE_STOP_SHARE := 0.35

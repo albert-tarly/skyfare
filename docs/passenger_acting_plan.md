@@ -91,7 +91,7 @@ there the passenger listens.
 |---|---|
 | BOARD_1 "I have nine minutes" | taps the watch, then points forward |
 | BOARD_2 "Don't talk, just fly" | raises a palm to the driver without looking, eyes out of the window |
-| BOARD_3 "Hailr lies a lot" | glance at the driver, one eyebrow (head tilt), back to the window |
+| BOARD_3 "Farewell lies a lot" | glance at the driver, one eyebrow (head tilt), back to the window |
 | TALK1_1 "cut the whole department" | on the earpiece: hand at the ear, other hand cuts sideways |
 | TALK1_2 **D** "Busy day?" | holds up a finger: "one moment", ends the call (taps the earpiece) |
 | TALK1_3 "Turn left, I can see the tower" | leans forward, points left past the driver's head |

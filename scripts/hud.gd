@@ -638,7 +638,7 @@ func _update_job() -> bool:
 	return true
 
 
-## "  ·  Olena K.": the rider's name from the Hailr offer (the caller's, for a couple), after the job card's head.
+## "  ·  Olena K.": the rider's name from the Farewell offer (the caller's, for a couple), after the job card's head.
 func _rider(fare: Dictionary) -> String:
 	var n := Passengers.name_text(fare.get("name", {})) if fare.has("name") else ""
 	return "  ·  " + n if n != "" else ""

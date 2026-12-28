@@ -340,7 +340,7 @@ const ACTS := {
 			[0.92, {}]]},
 		# "Don't talk, just fly": a palm up at the driver without looking, eyes out of the window
 		"BOARD_2": {"at": [[0.0, {"L": "stop", "look": "window"}], [0.8, {"look": "window"}]]},
-		# "Hailr lies a lot": out of the window, a glance at the driver, back
+		# "Farewell lies a lot": out of the window, a glance at the driver, back
 		"BOARD_3": {"at": [[0.0, {"look": "window"}], [0.4, {"look": "driver", "fwd": 0.05}], [0.8, {"look": "window"}]]},
 		# on the earpiece: hand at the ear, the cup hand cuts sideways
 		"TALK1_1": {"at": [[0.0, {"L": "ear", "look": Vector2(0.2, 0.1)}], [0.15, {"L": "ear", "R": "chop", "look": Vector2(0.2, 0.1)}]]},

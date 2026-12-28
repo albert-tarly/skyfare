@@ -4,7 +4,7 @@ extends RefCounted
 ## panels, labels, key caps, segment meters, the choice card and the altimeter tape.
 ##
 ## Colours mean the same everywhere: white info, green good / money in, orange warning, red danger,
-## red + blue police, taxi yellow only for the job and the route (like the route line and Hailr).
+## red + blue police, taxi yellow only for the job and the route (like the route line and Farewell).
 
 const INFO := Color(0.93, 0.95, 1.0)
 const DIM := Color(0.8, 0.84, 0.92, 0.6)

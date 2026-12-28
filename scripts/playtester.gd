@@ -615,7 +615,7 @@ func _choose() -> void:
 	if bool(refs.navigator.call("navi_on")):
 		_tap("route_cancel")
 		return
-	if not (bool(phone.get("_open")) and str(phone.get("_app")) == "hailr"):
+	if not (bool(phone.get("_open")) and str(phone.get("_app")) == "farewell"):
 		_tap("phone", 0.5)
 		return
 	if offers.is_empty():

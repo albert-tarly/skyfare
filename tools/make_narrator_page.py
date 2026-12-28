@@ -12,7 +12,7 @@ section{border-top:1px solid #363b47;padding:16px 0}h1{font-size:25px}h2{font-si
 .l{display:flex;gap:12px;align-items:center;margin:6px 0}.l span{flex:1}button{background:#2a2f3b;color:inherit;border:1px solid #4a5162;border-radius:6px;padding:5px 12px;font:inherit;font-size:14px;cursor:pointer}
 textarea{width:100%;box-sizing:border-box;background:#1d2029;color:inherit;border:1px solid #434a5a;border-radius:6px;padding:7px;font:inherit}
 #bar{position:fixed;left:0;right:0;bottom:0;background:#1d2029;border-top:1px solid #434a5a;padding:11px;text-align:center}</style>
-<h1>Who is Hailr's voice?</h1><p>The same seven lines by four voices. Pick one; note any line you want said differently.</p><div id="v"></div>
+<h1>Who is Farewell's voice?</h1><p>The same seven lines by four voices. Pick one; note any line you want said differently.</p><div id="v"></div>
 <div id="bar"><button id="c">Copy my pick</button></div><script>
 const D=/*D*/,a=new Audio();let q=[];const nx=()=>{const s=q.shift();if(s){a.src=s;a.play()}};a.onended=()=>setTimeout(nx,350);
 const K="trailer_narrator";let S={};try{S=JSON.parse(localStorage.getItem(K))||{}}catch(e){}const sv=()=>localStorage.setItem(K,JSON.stringify(S));

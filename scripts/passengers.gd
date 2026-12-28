@@ -91,7 +91,7 @@ static func look(rng: RandomNumberGenerator, type: String, female: bool) -> int:
 		int(t.get("style", 0)))
 
 
-## Hailr shows the rider's first name and an initial (not their type: you find out at the pickup).
+## Farewell shows the rider's first name and an initial (not their type: you find out at the pickup).
 ## Each name: [en, uk, ru]. Made-up everyday names, nobody famous.
 const NAMES_F := [
 	["Mira", "Міра", "Мира"], ["Lena", "Лена", "Лена"], ["Ada", "Ада", "Ада"], ["Nadia", "Надія", "Надя"],

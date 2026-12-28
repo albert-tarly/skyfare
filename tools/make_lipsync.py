@@ -56,7 +56,7 @@ house=haus about=@baut down=daun now=nau how=hau town=taun tower=tau@r towers=ta
 five=faiv nine=nain time=taim times=taimz mine=main fine=fain line=lain like=laik life=laif drive=draiv driver=draiv@r drivers=draiv@rz ride=raid smile=smail
 alive=@laiv live=liv give=giv woman=wum@n women=wimin could=kud would=wud should=Sud can't=kant won't=wont busy=bizi business=biznis minute=minit
 minutes=minits head=hed dead=ded bread=bred ready=redi already=olredi heard=herd heart=hart great=greit break=breik early=erli eight=eit eyes=aiz
-hailr=heil@r taxi=taksi police=p@lis machine=m@Sin sure=Sur sugar=Sug@r course=kors cabbie=kabi quiet=kwai@t quite=kwait view=vju new=nju few=fju
+farewell=ferwel taxi=taksi police=p@lis machine=m@Sin sure=Sur sugar=Sug@r course=kors cabbie=kabi quiet=kwai@t quite=kwait view=vju new=nju few=fju
 beautiful=bjut@ful water=wot@r walk=wok walks=woks talk=tok call=kol all=ol always=olweiz wall=wol walls=wolz small=smol ball=bol almost=olmost both=bos
 most=most only=onli old=old cold=kold hold=hold gold=gold told=told over=ov@r open=op@n home=hom put=put pull=pul push=puS full=ful good=gud look=luk
 book=buk took=tuk foot=fut blood=blad flood=flad mind=maind kind=kaind find=faind behind=bihaind child=tSaild island=ail@nd idea=aidi@ giant=dSai@nt

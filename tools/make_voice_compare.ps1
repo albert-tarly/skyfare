@@ -17,6 +17,8 @@ $csv = Import-Csv -Path (Join-Path $root "i18n/strings.csv") -Encoding UTF8
 $byKey = @{}
 foreach ($row in $csv) { $byKey[$row.keys] = $row }
 function KeyOf([string]$id) {
+    if ($id -match '^cop_rights_(\d)$') { return "CUT_RIGHTS_$($Matches[1])" }
+    if ($id -match '^(driver_rage_\d+)_[mf]$|^(home_tv_news_\d)$') { return "$($Matches[1])$($Matches[2])".ToUpper() }
     if ($id -match '^(self_.+)_[mf]$') { return $Matches[1].ToUpper() }
     if ($id -like "pax_couple_*") { return $(if ($byKey[$id.ToUpper()]) { $id.ToUpper() } else { $id.ToUpper() -replace "_(MM|FF)$", "" }) }
     if ($id -match '^(pax_.+)_[mf]$') { return $Matches[1].ToUpper() }

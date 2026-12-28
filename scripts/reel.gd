@@ -2,7 +2,7 @@ class_name Reel
 extends Node
 ## `-- --reel`: a ~1 minute scripted gameplay reel for trailers / socials. Plays the real game:
 ## title menu -> new career (name, look, traits, contract) -> the driver's room -> out of the garage
-## into the smog -> up into the Lanes -> a Hailr offer -> fly to the pickup (an input autopilot:
+## into the smog -> up into the Lanes -> a Farewell offer -> fly to the pickup (an input autopilot:
 ## throttle, strafe, climb and grid turns like a player) -> boarding -> fly to the drop-off ->
 ## alighting -> paid -> end card. Plays in the hidden test slot 0.
 ## Lives under the tree root so it survives the scene reload between the menu and the game.

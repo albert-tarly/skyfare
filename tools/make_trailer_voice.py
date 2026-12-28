@@ -1,4 +1,4 @@
-"""Narrator takes for the 0.7.2 trailer (ElevenLabs, English): Hailr's cheerful company voice.
+"""Narrator takes for the 0.7.2 trailer (ElevenLabs, English): Farewell's cheerful company voice.
 
   python tools/make_trailer_voice.py [voice ...]     every NARRATOR line of tools/make_screenplay_page.py by each
                                                      candidate voice -> export/trailer/narrator/<voice>/nar_<n>.mp3

@@ -48,7 +48,7 @@ const STOMACH_DB := 6.0              # a quiet recording (peaks at -12 dB)
 const GROWL := 2.7                   # s the growl lasts: the hungry line comes after it (SelfTalk)
 signal punching                      # the fist is on its way (rear_view.gd swings the arm; it lands PUNCH_SWING s later)
 const PUNCH_LINES := [1, 7, 10]      # DRIVER_RAGE_n after which the fist lands on the panel (sparks, Economy.PUNCH_DAMAGE; owner 2026-12-24:
-									# after "Move it" and "Hailr, I swear" too)
+									# after "Move it" and "Farewell, I swear" too)
 const PUNCH_SWING := 0.5              # s the fist is on its way (= driver_punch.gd HIT)
 const PUNCH_AFTER := 0.35            # s after the line
 const PUNCH_EVERY := 30.0            # furious (RAGE_CHATTER+): a punch at least this often (owner 2026-12-25), 25-30 s apart

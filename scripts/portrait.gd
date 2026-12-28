@@ -1,7 +1,7 @@
 class_name Portrait
 extends Node
 ## Passport-style head-and-shoulders photo of a person (Models.PEOPLE look) on a plain neutral
-## background, for the rider card on the Hailr phone. Rendered once in its own small world (an
+## background, for the rider card on the Farewell phone. Rendered once in its own small world (an
 ## off-screen SubViewport, a child of this node), copied into an ImageTexture, and the viewport freed
 ## again. An ordinary node (the phone owns one): a static cache of textures crashed the engine at exit.
 

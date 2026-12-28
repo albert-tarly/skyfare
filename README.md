@@ -11,7 +11,7 @@ Design docs, roadmap and decisions live in Notion.
 ## How to play (M3)
 
 Every morning at 06:00 the car lease ($600) is taken from your money. Miss it three days in a row
-and you're fired. Take rides from the Hailr app, keep passengers happy (fly fast, don't crash) for
+and you're fired. Take rides from the Farewell app, keep passengers happy (fly fast, don't crash) for
 pay, tips and stars. Keep your rating above 3.5. Save $100,000 (minus any debt) to retire to the beach.
 
 Look after yourself and the car:
@@ -46,7 +46,7 @@ start a new one), How to play (with the Tutorial on top), Controls, Settings (la
 four steps: game mode (Career or Creative), the driver (name and look on one screen: character model,
 skin tone, hair colour incl. dyed pink/blue/green..., clothes colours; "Random character" rolls all of
 it with a name that fits), one
-strength and one flaw, and the Hailr contract (Career) or the rules (Creative: presets, starting money
+strength and one flaw, and the Farewell contract (Career) or the rules (Creative: presets, starting money
 and 12 switches: fuel, hunger, fatigue, rage, lease, Crown toll, getting fired, retirement goal,
 police, traffic, damage, passenger patience). In the game, Esc (gamepad Start) pauses: Resume,
 Creative rules (creative careers), How to play, Controls, Settings, Save & exit to menu, Quit.
@@ -96,7 +96,7 @@ car is: quit out in the city and you carry on from that spot.
 - `scripts/needs.gd`: fuel, fatigue, hunger, rage, traits, sleep/naps, eating, tow, totalled car, Crown toll
 - `scripts/stations.gd` + `scripts/services.gd`: fuel pumps, food stalls, sleep pods (placement / visuals)
 - `scripts/stop_names.gd`: translated stop names and street addresses
-- `scripts/phone.gd`: Hailr app UI
+- `scripts/phone.gd`: Farewell app UI
 - `scripts/navigator.gd`: route line to the current pickup/drop-off
 - `scripts/world.gd`: world scale and layer heights (smog, Lanes, Crown)
 - `scripts/city_streamer.gd`: endless skyscraper city generated around the player

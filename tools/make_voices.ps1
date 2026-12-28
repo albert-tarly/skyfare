@@ -130,7 +130,7 @@ foreach ($grp in $HOME_SAY.Keys) {
 $ANCHOR = "onwK4e9ZLuTAKqWW03F9"   # Daniel: news presenter
 for ($i = 1; $i -le 5; $i++) {
     $lines["home_tv_news_$i"] = @{ key = "HOME_TV_NEWS_$i"; voice = $ANCHOR; style = 0.3; model = "eleven_v3"; stability = 0.5
-        tags = "[news anchor, upbeat, fast] " }   # "Hailr" is said as in tools/voice_stress.txt
+        tags = "[news anchor, upbeat, fast] " }   # "Farewell" is said as in tools/voice_stress.txt
 }
 # Always say which language a take is in (owner: some takes had an odd accent): the API's language_code,
 # plus for eleven_v3 (it can drift into an accent anyway) a native-speaker tag in front of the text.
@@ -158,7 +158,20 @@ $HAND = @("en/driver_yawn_m", "en/driver_yawn_f", "uk/driver_yawn_m", "uk/driver
     "ru/pax_partier_bad_3_f",   # by hand 2026-12-25, breath cut off the end
     # Joined from pieces 2026-12-25: first sentence + the recorded hiccup (hiccup_m/_f) + second sentence; raw takes in export/voice_ab/settled/police
     "en/pax_partier_police_1_m", "ru/pax_partier_police_1_m", "uk/pax_partier_police_1_m", "uk/pax_partier_police_1_f")
+# Farewell (the ride app, was Hailr; owner 2026-12-28): how the name and the soft Ukrainian g are spelled for the voice.
+$FAREWELL_UK = "Farewell>$(Cyr 0x424, 0x44d, 0x440, 0x432, 0x435, 0x43b)"
+$SKARHU_UK = "$(Cyr 0x421, 0x43a, 0x430, 0x440, 0x433, 0x443)>$(Cyr 0x421, 0x43a, 0x430)+$(Cyr 0x440, 0x445, 0x433, 0x443)"
 $OVER = @{
+    # The Farewell takes: "[exhales]" keeps the last word whole; the breath was then cut off with a 70-100 ms fade.
+    "cop_rights_2" = @{ en = @{ after = " [exhales]" }; uk = @{ after = " [exhales]"; tags = "[mocking, calm] " } }
+    "driver_rage_7_f" = @{ en = @{ after = " [growls angrily] {ARGH}" }; uk = @{ after = " [angry shout] {ARGH}"; stability = 0.5; swap = $FAREWELL_UK }
+                            ru = @{ tags = "[furious, speaking clearly] "; after = " [growls furiously] [angry shout] {ARGH}"; stability = 0.5 } }
+    "driver_rage_7_m" = @{ en = @{ after = " [growls angrily] {ARGH}" }; uk = @{ after = " [growls angrily] {ARGH}"; swap = $FAREWELL_UK } }
+    "self_idle_1_m" = @{ en = @{ after = " [exhales]"; stability = 0.5 } }
+    "pax_exec_board_3_m" = @{ en = @{ after = " [exhales]"; stability = 1.0 } }   # ru: denoised (ffmpeg afftdn nr=20)
+    "pax_exec_board_3_f" = @{ ru = @{ after = " [exhales]"; stability = 1.0 } }
+    "pax_android_bad_2_f" = @{ uk = @{ after = " [exhales]"; swap = $SKARHU_UK }; ru = @{ after = " [exhales]"; stability = 0.5 } }
+    "pax_android_bad_2_m" = @{ uk = @{ after = " [exhales]"; swap = $SKARHU_UK }; ru = @{ after = " [exhales]"; stability = 0.5 } }
     "pax_couple_talk1_7_d_m" = @{ uk = @{ langtag = "accent" } }   # soft Ukrainian "h" (+ a 70 ms fade by hand, en and ru too)
     "driver_rage_1_m"  = @{ uk = @{ langtag = "accent" } }
     "driver_rage_1_f"  = @{ uk = @{ langtag = "accent" } }

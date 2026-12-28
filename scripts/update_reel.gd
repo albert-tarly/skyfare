@@ -275,7 +275,7 @@ func _process(delta: float) -> void:
 			if at.call(0.3):
 				_say("NEW: Navi app", "fuel, food, sleep pods, home", 3.4)
 			if at.call(0.9) or at.call(1.5) or at.call(2.1):
-				_tap("phone")   # Hailr -> SMOGBANK -> Navi
+				_tap("phone")   # Farewell -> SMOGBANK -> Navi
 			if at.call(3.4):
 				_tap("pick_1")   # the nearest fuel: teal route + beam
 			if at.call(5.4):
@@ -340,7 +340,7 @@ func _process(delta: float) -> void:
 			if at.call(0.2):
 				_fade_to(0.0, 0.3)
 			if at.call(0.6):
-				_tap("phone")   # Hailr
+				_tap("phone")   # Farewell
 			if at.call(1.6):
 				_tap("fare_1")
 			if at.call(2.4):

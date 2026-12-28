@@ -89,6 +89,7 @@ def main():
     p.add_argument("--tall", action="store_true")
     p.add_argument("--narrator", default="bella")
     p.add_argument("--music")
+    p.add_argument("--keep", action="store_true", help="the clips are cut already: only the sound and the final film again")
     a = p.parse_args()
     w, h = (1080, 1920) if a.tall else (1920, 1080)
     tmp = os.path.splitext(os.path.abspath(a.out))[0] + "_parts"
@@ -133,6 +134,9 @@ def main():
 
     def cut(c):
         o, base = c["o"], os.path.join(tmp, "%02d" % c["i"])
+        if a.keep:
+            c["lead"] = min(AIR, c["from"]) / c["speed"] if c["src"] else 0.0
+            return
         n = round((c["at"] + c["len"]) * FPS) - round(c["at"] * FPS)
         vf = "setpts=(PTS-STARTPTS)/%g,fps=%d,scale=%d:%d:force_original_aspect_ratio=increase:out_range=tv,crop=%d:%d" % (c["speed"], FPS, w, h, w, h)
         if c["src"] is None:
@@ -164,10 +168,12 @@ def main():
         f.writelines("file '%02d.mp4'\n" % c["i"] for c in clips)
 
     # Sound: game, voices over it, music under both.
+    # (every sound padded to the whole length: with inputs ending one by one amix stopped at the end of the first clip, 2026-12-28)
+    whole = "apad=whole_dur=%.3f" % total
     ins, chain = [], []
     for k, c in enumerate(clips):
         ins += ["-i", os.path.join(tmp, "%02d.wav" % c["i"])]
-        chain.append("[%d]adelay=%d:all=1[g%d]" % (k, max(0, round((c["at"] - c["lead"]) * 1000)), k))
+        chain.append("[%d]adelay=%d:all=1,%s[g%d]" % (k, max(0, round((c["at"] - c["lead"]) * 1000)), whole, k))
     chain.append("".join("[g%d]" % k for k in range(len(clips))) + "amix=inputs=%d:normalize=0[game0]" % len(clips))
     swear = "+".join("between(t,%.3f,%.3f)" % (s, s + SWEAR[1] - SWEAR[0]) for s in squelch) or "0"
     chain.append("[game0]volume=0:enable='%s'[game1]" % swear)
@@ -177,13 +183,13 @@ def main():
     chain.append("[game1]volume=0.55:enable='%s'[game2]" % duck)
     for s, v in voices:
         ins += ["-i", v]
-        chain.append("[%d]aresample=48000,aformat=channel_layouts=stereo,volume=2dB,adelay=%d:all=1[n%d]" % (k, round(s * 1000), k))
+        chain.append("[%d]aresample=48000,aformat=channel_layouts=stereo,volume=2dB,adelay=%d:all=1,%s[n%d]" % (k, round(s * 1000), whole, k))
         names.append("n%d" % k)
         k += 1
     for s in squelch:
         d = SWEAR[1] - SWEAR[0]
         chain.append("anoisesrc=d=%g:c=white:r=48000:a=0.35,highpass=f=900,lowpass=f=3200,afade=in:d=0.01,afade=out:st=%g:d=0.03,"
-                     "aformat=channel_layouts=stereo,adelay=%d:all=1[sq%d]" % (d, d - 0.03, round(s * 1000), len(names)))
+                     "aformat=channel_layouts=stereo,adelay=%d:all=1,%s[sq%d]" % (d, d - 0.03, round(s * 1000), whole, len(names)))
         names.append("sq%d" % len(names))
     chain.append("".join("[%s]" % x for x in names) + "amix=inputs=%d:normalize=0[voice]" % len(names))
     # (in two steps: with the music in the same graph ffmpeg locked up on the wide cut)
@@ -199,6 +205,10 @@ def main():
              "-map", "[out]", wav])
     else:
         run(["-i", said, "-filter_complex", "[0]" + end, "-map", "[out]", wav])
+
+    for path in [said, wav]:
+        if abs(seconds(path) - total) > 0.2:
+            raise SystemExit("the sound is %.1f s, the film %.1f s: %s" % (seconds(path), total, path))
 
     # Subtitles: characters white, the narrator yellow; the clock top left.
     size, edge = (38, int(h * 0.012)) if not a.tall else (58, int(h * 0.2))

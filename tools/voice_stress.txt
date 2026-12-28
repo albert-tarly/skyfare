@@ -2,7 +2,7 @@
 #   lang | word as written in the CSV | how to say it
 # "+" after a vowel = stress it (the combining acute accent). Stress marks are used ONLY with
 # make_voices.ps1 -WithStress: in the owner's A/B test (2026-12-06) they made v3 takes sound worse,
-# so by default the "+" is dropped and only spoken spellings (Hailr -> Хейлер) apply.
+# so by default the "+" is dropped and only spoken spellings (Farewell -> Фервел) apply.
 # Whole words only, case-sensitive. "*" as lang = every language.
 # "uk!" (lang + "!") = always applied, stress included: words the owner heard stressed wrong.
 # IPA (/.../) was tried for "смог" and came out worse ("шмог"); a spelling swap per take works better
@@ -38,9 +38,8 @@ uk | однакові     | однакОві
 # Owner's Streamer review (2026-12-07): the voices said "заплатІть".
 uk | заплатить    | заплАтить
 uk! | Вечеря      | Вече+ря
-en | Hailr        | Hailer
-uk | Hailr        | Хейлер
-ru | Hailr        | Хейлер
+uk | Farewell     | Фервел
+ru | Farewell     | Фэрвел
 uk | терапія      | терапі+я
 ru | терапия      | терапи+я
 uk | Вечеря       | Вече+ря
