@@ -242,7 +242,6 @@ static func apply_window() -> void:
 ## The kinds of cut-in scenes the player can have skipped every time (owner, 2026-12-27): passengers getting in and out,
 ## the hello in the cab, stations, home + its garage, arrests + "lost them", the wrecked car + its replacement.
 const SCENES := ["board", "cab", "service", "home", "police", "wreck"]
-static var let_be := {}   # kinds answered with "just this time": not asked again until the game is restarted
 
 
 ## Is this kind of scene skipped every time? The player's setting counts in their careers and the tutorial only;
@@ -269,6 +268,18 @@ static func set_skip(on: bool, kinds: Array) -> void:
 	for kind: String in kinds:
 		all[kind] = on
 	s["skip_scenes"] = all
+	_write(SETTINGS, s)
+
+
+## Does skipping a scene by hand bring up the question? Until "Don't ask again" is ticked there (owner, 2026-12-29):
+## then never again, for any kind, whatever is changed in Settings later.
+static func asks_skip() -> bool:
+	return bool(_read(SETTINGS).get("ask_skip", true))
+
+
+static func stop_asking_skip() -> void:
+	var s := _read(SETTINGS)
+	s["ask_skip"] = false
 	_write(SETTINGS, s)
 
 

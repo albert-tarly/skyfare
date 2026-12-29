@@ -3063,7 +3063,7 @@ func _ask_when_free() -> void:
 		return
 	var type := _ask
 	_ask = ""
-	if not state.over and Career.slot >= 1 and Career.slot <= Career.SLOTS and not Career.skips(type) and not Career.let_be.has(type):
+	if not state.over and Career.slot >= 1 and Career.slot <= Career.SLOTS and not Career.skips(type) and Career.asks_skip():
 		ask_skip.emit(type)
 
 

@@ -1234,20 +1234,40 @@ func ask_skip(kind: String) -> void:
 
 
 func _screen_ask_skip(kind: String) -> void:
-	_back = _skip_once.bind(kind)
 	_label(tr("ASK_SKIP"), 24)
-	_button(tr("ASK_SKIP_" + kind.to_upper()), _skip_always.bind([kind]))
-	_button(tr("ASK_SKIP_ALL"), _skip_always.bind(Career.SCENES))
-	_focus_pref = _button(tr("ASK_SKIP_ONCE"), _skip_once.bind(kind))   # (tapping Enter on changes nothing)
+	var never := _check_box(tr("ASK_SKIP_NEVER"))   # (its own setting, saved with whichever answer is given)
+	_back = _answer_skip.bind([], never)
+	_button(tr("ASK_SKIP_" + kind.to_upper()), _answer_skip.bind([kind], never))
+	_button(tr("ASK_SKIP_ALL"), _answer_skip.bind(Career.SCENES, never))
+	_focus_pref = _button(tr("ASK_SKIP_ONCE"), _answer_skip.bind([], never))   # (tapping Enter on changes nothing)
+	_gap(2.0)
+	_box.add_child(never)
+	_label(tr("ASK_SKIP_HINT"), 17, DIM)
 
 
-func _skip_always(kinds: Array) -> void:
-	Career.set_skip(true, kinds)
-	_resume()
+## A box to tick: no frame of its own, so it doesn't look like one more button.
+func _check_box(text: String) -> CheckBox:
+	var c := CheckBox.new()
+	c.text = text
+	c.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	c.add_theme_constant_override("h_separation", 12)
+	for style: String in ["normal", "hover", "pressed", "hover_pressed"]:
+		c.add_theme_stylebox_override(style, _box_style(Color.TRANSPARENT, Color.TRANSPARENT, 0))
+	for on: bool in [false, true]:
+		var img := Image.new()
+		img.load_svg_from_string('<svg xmlns="http://www.w3.org/2000/svg" width="26" height="26"><rect x="2" y="2" width="22" height="22" rx="4" fill="%s" stroke="#%s" stroke-width="2"/>%s</svg>' % [
+			"#" + CYAN.to_html(false) if on else "#14141f", CYAN.to_html(false),
+			'<path d="M7 13.5 L11.5 18 L19.5 8.5" fill="none" stroke="#0a0a12" stroke-width="3.2"/>' if on else ""])
+		c.add_theme_icon_override("checked" if on else "unchecked", ImageTexture.create_from_image(img))
+	return c
 
 
-func _skip_once(kind: String) -> void:
-	Career.let_be[kind] = true
+## `kinds` = skipped from now on ([] = just this time).
+func _answer_skip(kinds: Array, never: CheckBox) -> void:
+	if not kinds.is_empty():
+		Career.set_skip(true, kinds)
+	if never.button_pressed:
+		Career.stop_asking_skip()
 	_resume()
 
 

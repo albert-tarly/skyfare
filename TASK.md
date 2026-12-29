@@ -199,7 +199,7 @@ retire (phone, home, or flying to the beach), and whether the lease and firing s
 | 10 types with their own rules, events and voiced dialogue in 3 languages | Built |
 | Varied looks, skin tones, hair and clothes; same-sex couples and partners | Built |
 | Boarding and leaving on the taxi's stairs; the scene can be skipped | Built |
-| Every kind of cut-in scene (boarding, cab, stations, home, police, wreck) can be skipped always; skipping one asks: only these / all / just this time (owner, 2026-12-27) | Built |
+| Every kind of cut-in scene (boarding, cab, stations, home, police, wreck) can be skipped always; skipping one asks: only these / all / just this time, with a "Don't ask again" box kept as its own setting (owner, 2026-12-27, 2026-12-29) | Built |
 | Every type acts out its lines and has its own props | Partly: Streamer and Couple not started, Tourist awaits the owner's review |
 | A real car that tails you on Shady rides | Draft. Today it's a speed or smog challenge |
 | Single lines become short exchanges the driver answers | Draft: the owner leans towards it |
