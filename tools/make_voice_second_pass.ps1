@@ -83,6 +83,7 @@ table { border-collapse: collapse; width: 100%; }
 td { border-bottom: 1px solid #333; padding: 8px; vertical-align: top; width: 30%; }
 td.id { width: 10%; } .who { color: #888; font-size: 12px; font-weight: normal; } .cap { margin-bottom: 4px; }
 .take { display: flex; align-items: center; gap: 6px; margin: 2px 0; } .take label { width: 48px; color: #f90; cursor: pointer; } .take label.nei { width: auto; color: #999; }
+.quick { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; } .quick button { font: 12px system-ui, sans-serif; padding: 5px 9px; border-radius: 12px; border: 1px solid #555; background: #222; color: #bbb; cursor: pointer; } .quick button.on { background: #f90; color: #111; border-color: #f90; }
 .note { width: 100%; box-sizing: border-box; margin-top: 4px; background: #111; color: #fc6; border: 1px solid #444; padding: 4px; }
 td.picked { background: #17261a; } .take.playing { outline: 2px solid #4af; background: #1d2a3a; }
 audio { flex: 1; height: 30px; min-width: 0; }
@@ -109,6 +110,23 @@ const radios = [...document.querySelectorAll("input[type=radio]")];
 const notes = [...document.querySelectorAll("input.note")];
 radios.forEach(r => { r.checked = saved[r.name] === r.value; r.onchange = update; });
 notes.forEach(n => { n.value = saved["note:" + n.dataset.take] || ""; n.oninput = update; });
+// Quick comments: a click adds the words to the note, another click takes them out.
+const QUICK = ["fade 70ms", "cuts off too early", "cut off the silence", "cut off the breath", "denoise", "redo myself"];
+const words = n => n.value.split(",").map(w => w.trim()).filter(w => w);
+function chips(n) { [...n.previousElementSibling.children].forEach(b => b.classList.toggle("on", words(n).includes(b.textContent))); }
+notes.forEach(n => {
+  const row = document.createElement("div");
+  row.className = "quick";
+  QUICK.forEach(q => {
+    const b = document.createElement("button");
+    b.type = "button"; b.textContent = q;
+    b.onclick = () => { const w = words(n); n.value = (w.includes(q) ? w.filter(x => x !== q) : [...w, q]).join(", "); update(); chips(n); };
+    row.append(b);
+  });
+  n.before(row);
+  n.addEventListener("input", () => chips(n));
+  chips(n);
+});
 function update() {
   const picks = {}, said = {};
   radios.filter(r => r.checked).forEach(r => picks[r.name] = r.value);

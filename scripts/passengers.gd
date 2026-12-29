@@ -41,9 +41,11 @@ const SHARED_TAKES := {
 	"PAX_STREAMER_BOARD_2_B_D": "PAX_TOURIST_BOARD_1_B_D", "PAX_STREAMER_BOARD_2_C_D": "PAX_TOURIST_BOARD_1_C_D",
 	"PAX_STREAMER_BOARD_3_B_D": "PAX_TOURIST_BOARD_1_B_D", "PAX_STREAMER_BOARD_3_C_D": "PAX_TOURIST_BOARD_1_C_D",
 	"PAX_ANDROID_BOARD_2_B_D": "PAX_ANDROID_BOARD_1_B_D",
+	"PAX_PARTIER_BOARD_2_E_D": "PAX_PARTIER_BOARD_1_E_D", "PAX_PARTIER_BOARD_3_E_D": "PAX_PARTIER_BOARD_1_E_D",
+	"PAX_STREAMER_BOARD_2_E_D": "PAX_TOURIST_BOARD_2_E_D",
 }
 
-const PARTS := ["BOARD", "TALK1", "TALK2", "ROUGH", "GOOD", "BAD", "POLICE"]
+const PARTS := ["BOARD", "TALK1", "TALK2", "TALK3", "TALK4", "TALK5", "TALK6", "ROUGH", "GOOD", "BAD", "POLICE"]
 
 static var _cache := {}
 
@@ -155,7 +157,7 @@ static func beats(type: String, part: String) -> Array:
 	for n in range(1, 13):
 		var keys: Array = []
 		var prefix := "PAX_%s_%s_%d" % [type, part, n]
-		for letter in ["", "_A", "_B", "_C"]:
+		for letter in ["", "_A", "_B", "_C", "_E"]:
 			for who in ["", "_P2", "_D"]:
 				for to in ["", "_TO_M", "_TO_F"]:
 					var k: String = prefix + letter + who + to
@@ -191,26 +193,26 @@ static func self_keys(moment: String) -> Array:
 
 
 ## The lines of a beat ready to play: {key, voice, text, who}. Keeps the _TO_M / _TO_F line that fits
-## the driver, and of two driver answers in a row (the couple's "pick a side") plays one at random.
+## the driver, and of several driver answers in a row (the couple's "pick a side") plays one at random.
 ## who: "pax", "pax2" (the couple's second speaker) or "driver". `couple`: "mf" (he is P1, she is P2),
 ## "mm" or "ff"; `partner_same`: the rider's partner is the same sex as them (line()).
 static func lines(keys: Array, pax_female: bool, driver_female: bool, couple := "mf",
 		partner_same := false) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
-	var skip_d := false
+	var said := -1   # the last of the driver answers in a row already dealt with
 	for i in keys.size():
 		var k: String = keys[i]
 		if k.ends_with("_TO_M") and driver_female or k.ends_with("_TO_F") and not driver_female:
 			continue
 		var base := k.trim_suffix("_TO_M").trim_suffix("_TO_F")
 		if base.ends_with("_D"):
-			if skip_d:
-				skip_d = false
+			if i <= said:
 				continue
-			var next: String = keys[i + 1] if i + 1 < keys.size() else ""
-			if next.ends_with("_D") and randf() < 0.5:
-				continue   # the second answer plays instead
-			skip_d = next.ends_with("_D")
+			var from := i
+			said = i
+			while not k.contains("_TO_") and said + 1 < keys.size() and str(keys[said + 1]).ends_with("_D"):
+				said += 1
+			k = keys[randi_range(from, said)]
 		out.append(line(k, pax_female, driver_female, couple, partner_same))
 	return out
 
@@ -234,8 +236,12 @@ static func line(key: String, pax_female: bool, driver_female: bool, couple := "
 		if not key.begins_with("SELF_") and has_key(key + "_HE") and pax_female != partner_same:
 			text_key = key + "_HE"
 			voice = text_key.to_lower()
-		elif SHARED_TAKES.has(key):
-			voice = str(SHARED_TAKES[key]).to_lower()
+		else:
+			var take := str(SHARED_TAKES.get(key, key))
+			if pax_female and has_key(take + "_SHE"):   # about the rider, a woman ("Оце набралась")
+				take += "_SHE"
+				text_key = take
+			voice = take.to_lower()
 		voice += "_f" if female else "_m"
 	elif key.begins_with("PAX_COUPLE_"):
 		var p2 := base.ends_with("_P2")

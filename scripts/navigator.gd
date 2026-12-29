@@ -43,6 +43,7 @@ var _last_entry := Vector3.INF            # the intersection the shown route sta
 
 
 func _ready() -> void:
+	fares.connect("taxi_moved", _clear)
 	_line_mat = _glow_material(0.4)
 	_line = MeshInstance3D.new()
 	_line.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -186,10 +187,14 @@ func route_to(kind: String) -> void:
 func cancel() -> void:
 	if not navi_on():
 		return
-	home = false
-	service = {}
+	_clear()
 	var state: GameState = fares.get("state")
 	state.say(tr("NAVI_OFF"))
+
+
+func _clear() -> void:
+	home = false
+	service = {}
 
 
 ## A route of our own is on (home or a station): no rides can be taken meanwhile.

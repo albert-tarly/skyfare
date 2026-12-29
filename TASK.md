@@ -42,7 +42,7 @@ every passenger is a gamble. Save $100,000 and retire to the beach.
 |---|---|
 | Type | Commercial release on Steam |
 | First release | Early Access, then 1.0 |
-| Date | None. It ships when the milestones are met; a date is announced only once the demo is out |
+| Date | Steam page shows Q3 2027 (owner, 2026-12-28; before that: no date until the demo is out). It can be changed on Steam |
 | Price | Under $10 at Early Access |
 | Systems at launch | Windows, Linux PC, macOS. Steam Deck is not a launch target |
 | Languages | English, Ukrainian, Russian: all text and all voices |
@@ -64,6 +64,7 @@ build yet. The owner has a Mac to test on, but no paid Apple developer account, 
 
 | Requirement | Status |
 |---|---|
+| The city is drawn to the horizon (~2 km), and towers have five facade styles, mixed; a setting turns the wall detail off for weaker computers (owner, 2026-12-28) | Built, needs playtest |
 | A fictional megacity inspired by New York, with no real landmark buildings. One floor = 3.5 m | Built |
 | **Smog**, floors 1-300: your own taxi is barely visible, full of obstacles, no police patrols | Built |
 | **Lanes**, floors 300-550: main traffic, most stations, patrols | Built |
@@ -116,6 +117,7 @@ not be immune to the fog, and the smog must not become a layered cloud (both wer
 | Leaving the game never gets you out of anything: the ride and its passenger, the offers, police stops, chases, arrests, a wreck, a tow and a paid station are saved and go on after loading (owner, 2026-12-26) | Built, needs playtest |
 | The same passenger type never comes twice in a row (owner, 2026-12-26) | Built, needs playtest |
 | Restart with the same driver (name, look, traits, creative rules) from the pause menu, the careers list and the end screen (owner, 2026-12-26) | Built, needs playtest |
+| Career stats in the pause menu, the careers list and the end screen, counted from 0.7.3 on: rides, damage, repair costs, police, passengers, money (owner, 2026-12-28) | Built, needs playtest |
 | Breathing at the window at home; "critical damage only" repair down to 40 % at the garage, the sonar left alone (owner, 2026-12-26) | Built, needs playtest |
 | **Creative:** 12 rule switches, presets, starting money, editable during play | Built |
 | **Tutorial:** 6 lessons with its own save | Built |
@@ -179,6 +181,7 @@ retire (phone, home, or flying to the beach), and whether the lease and firing s
 | High fatigue degrades control (lag, wobble, micro-sleeps) before the blackout | Built |
 | Rage: the driver shouts; holding a key to breathe calms them | Built |
 | Fuel, food and sleep stations on rooftops and wall ledges | Built |
+| Leasing depot = floors 400-401 inside the home tower, with a neon sign; neon-tube signs in the city; ledges, rooftop things and blinking red lamps on towers; suburb houses in different materials and colours; worn metal pads and escalator (owner, 2026-12-28) | Built, needs playtest |
 | Detailed station scenes: the driver gets out and refuels with the hose; climbs into the sleep capsule; parks sideways and eats at a table (owner, 2026-12-24; reworked after the owner's notes 2026-12-26) | Built, waiting for the owner's look |
 | Sleep at home (free), in a pod (paid) or nap in the air (police risk above the smog) | Built |
 | Home: a small, dirty room on floor 203 in the smog, with bed, tea, fridge, TV and door. The clock runs there, hunger and fatigue at half speed (owner, 2026-12-20) | Built |
@@ -189,6 +192,7 @@ retire (phone, home, or flying to the beach), and whether the lease and firing s
 | Requirement | Status |
 |---|---|
 | Farewell app offers a choice of rides and shows a name, never the passenger type | Built |
+| Each passenger's own rating hints at their type (ranges overlap; Old-Timers highest, Partiers lowest); lower-rated rides pay more, up to +15 %, for their risk; shown on the ride card and in the app during the ride (owner, 2026-12-28) | Built, needs playtest |
 | Pickups at wall pads, rooftops, mid-air platforms and suburb houses, with names and addresses | Built |
 | Patience, pay, tips and stars that react to how you fly. On time = 4 stars, a third faster = 5, 3 only when late by well over half (owner, 2026-12-20) | Built |
 | Passengers only say what is true for the ride (tips, stars, floors, the driver's rating). A hello that names a place sends a share of rides there: Exec "Paragon Tower, top floor", Crown resident "Halcyon Gallery, level 3" (Farewell shows the same name). The driver says the real rating 3.5-5.0 ("Don't ask" below), chat: cool 4.7+, mid, gross under 3.5 (owner, 2026-12-21) | Built, voiced (owner-reviewed takes in; ru Partier goodbye female: owner makes it by hand) |
@@ -304,7 +308,7 @@ build from it before that.
 - Every third-party asset is logged in [LICENSES.md](LICENSES.md) before use. Allowed: CC0, CC-BY with credit, paid
   commercial licences, signed artist agreements. Not allowed: non-commercial or unknown sources.
 - The Steam page must declare AI-generated content. That covers every voice and the ElevenLabs sound effects (marked in
-  LICENSES.md, all made on a paid Pro plan). Check Steam's current form for whether text written with AI counts too.
+  LICENSES.md, all made on a paid Pro plan). Steam's form also names narrative and localization, so texts written with AI are declared too (checked 2026-12-28).
 - Any artist signs a short rights agreement before their work enters the build.
 - Check made-up shop and company names against real trademarks before release.
 
@@ -314,25 +318,24 @@ Order confirmed by the owner on 2026-12-17. Finish one before starting the next.
 
 | # | Milestone | Done when |
 |---|---|---|
-| 1 | **Finish 0.7.2:** remaining passenger acting (Tourist review, Streamer, Couple) | The owner has approved all 10 types |
-| 2 | **Playtest:** owner's checklist, fixes, a 7-day career, weak PC and Linux checks, simulator update, then a build for friends | 3 outside players have each played about an hour and their feedback is logged |
+| 1 | **Finish 0.7.2:** passenger acting. **Done:** the owner approved all 10 types (2026-12-28) | The owner has approved all 10 types |
+| 2 | **Playtest** (in progress since 2026-12: the owner and friends play 0.7.2; open question: can $100,000 be reached in a reasonable time): owner's checklist, fixes, a 7-day career, weak PC and Linux checks, simulator update, then a build for friends | 3 outside players have each played about an hour and their feedback is logged |
 | 3 | **Reasons to keep playing:** upgrades, Smog Permit with the sonar, Crown Permit, payment refusals, retire when you choose, balance | Day 10 plays differently from day 1, and a good driver reaches the goal in 25-35 days |
-| 4 | **Name and store page:** trademark search first, then the taxi model, screenshots, trailer, Coming Soon page | The page is collecting wishlists |
+| 4 | **Name and store page:** trademark search (done, see below), then the taxi model, screenshots, trailer, Coming Soon page. **Started early, alongside 2 and 3** (owner, 2026-12-28): decisions, texts and checklist in [docs/steam_page.md](docs/steam_page.md) | The page is collecting wishlists |
 | 5 | **Story and demo:** recurring characters, arc A, Hero ending, demo for a Steam Next Fest | The demo is submitted |
 | 6 | **Early Access:** music, macOS build, sound pass, proofreading, licence review | The game is on sale |
 | 7 | **Towards 1.0:** weather, arcs B and C with their endings, more radio, achievements, accessibility | All of section 2's 1.0 column is in |
 
 **Name check so far:** the owner asked Gemini, which saw a medium risk from existing cargo companies and ticket
-operators, and found no actual games. "Neon Dispatch" was added on its advice. That is a first look, not a trademark
-search: USPTO, EUIPO and Steam still have to be searched, and this shouldn't wait, as the name is already on builds and
-in videos.
+operators, and found no actual games. "Neon Dispatch" was added on its advice. The owner has since done the trademark
+search: low risk on all the trade names (owner, 2026-12-28).
 
 ## 13. Open questions
 
 | # | Question | Needed by milestone |
 |---|---|---|
-| 1 | Does a proper search (USPTO, EUIPO, Steam) clear "Skyfare: Neon Dispatch" for games? What's the backup? | 4, better now |
-| 2 | Does Steam's AI form also cover dialogue and translations written with AI? | 4 |
+| 1 | Answered 2026-12-28: the owner's trademark search found low risk on all the trade names | - |
+| 2 | Answered 2026-12-28: yes, Steam's AI form names narrative and localization | - |
 | 3 | Who proofreads the Russian text? (The owner does Ukrainian.) | 6 |
 | 4 | What's the weakest PC the game must run on? | 2 |
 | 5 | Upgrades: prices, levels, lost when the car is totalled? | 3 |

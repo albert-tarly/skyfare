@@ -740,6 +740,7 @@ func _tow() -> void:
 	state.charge(Economy.TOW_FEE, "BANK_TOW")
 	fares.call("abort_ride")
 	car.call("reset_car")
+	fares.call("moved")
 	_prev_y = car.global_position.y
 	fuel = 25.0
 	state.say(tr("MSG_TOWED") % Economy.money(Economy.TOW_FEE), "warn")
@@ -748,6 +749,7 @@ func _tow() -> void:
 
 ## The car falls burning (cut-in), then the leasing company's replacement waits at their depot.
 func _totalled() -> void:
+	CareerStats.count(state.stats, "wrecks")
 	state.debt += Economy.TOTALLED_DEBT   # owed to the leasing company, not a bank transaction (HUD zone A shows it)
 	car.set("damage", 0.0)   # (the wreck keeps its stains and cracks until it's swapped)
 	var with_pax: bool = int(fares.get("stage")) == 2 and state.rule("lease")   # a passenger went down with it
@@ -770,6 +772,7 @@ func _replace_car() -> void:
 	var with_pax: bool = _wreck.get("pax", false)
 	_wreck = {}
 	car.call("new_car")   # waits inside the depot garage
+	fares.call("moved")
 	_prev_y = car.global_position.y
 	fuel = Economy.FUEL_TANK   # a brand-new car from the leasing depot comes with a full tank
 	state.say(tr("MSG_TOTALLED") % [Economy.money(Economy.TOTALLED_DEBT), tr("LEASE_NAME"), car.get("plate"), World.LEASE_FLOOR], "danger")

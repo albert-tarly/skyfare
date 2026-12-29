@@ -1,6 +1,7 @@
 """Cuts the 0.7.2 trailer together from tools/render_trailer.py's shots.
 
   python tools/edit_trailer.py --shots <folder> --out export/trailer/<name>.mp4 [--tall] [--narrator chris] [--music <file>]
+                               [--lang uk --ref <the English shots' folder>]   # each clip stretched to its lines
 
 EDIT below is the cut: which seconds of which filmed stretch, the clock shown over it, the narrator's lines (nar) and where a
 fade goes. Subtitles come from the voice takes the game logged while filming. Sound: every clip runs AIR s over its cuts so that
@@ -21,7 +22,7 @@ BAR = 0.1          # of the height, wide only
 SWEAR = (1.20, 1.66)   # s into cop_smog: the word under the radio squelch
 
 # (shot, stretch, from s, length s, {clock, nar: [[line, at s]], tail: s its sound runs on under the next picture, fade_in, fade_out,
-#  dark: s from which the picture stays black, gamma, vol}); shot None = black.
+#  dark: s from which the picture stays black (the same in every language: the game's own next picture comes up behind it), gamma, vol}); shot None = black.
 EDIT = [
     ("room", "room", 0.0, 7.0, {"nar": [[1, 0.5]], "tail": 1.8, "fade_in": 0.6}),
     ("garage", "garage", 0.8, 3.3, {"clock": "06:10"}),
@@ -67,6 +68,60 @@ EDIT = [
 ]
 
 
+def fit(edit, a, logs):
+    """The cut for another language: a clip starts as long before its first line, and ends as long after its last one, as in English."""
+    out = []
+    for shot, seg, start, length, o in edit:
+        o = dict(o)
+        if out and out[-1][:2] == (shot, seg) and out[-1][2] + out[-1][3] > start:   # (the picture before ran on into this one)
+            start = out[-1][2] + out[-1][3]
+        if shot:
+            ref = json.load(open(os.path.join(a.ref, shot + ".json")))
+            now = logs.get(shot) or logs.setdefault(shot, json.load(open(os.path.join(a.shots, shot + ".json"))))
+            r0, n0 = ref["segs"][seg][0] / ref["fps"], now["segs"][seg][0] / now["fps"]
+            said, left = [], [[t, f / now["fps"] - n0] for f, t in now["takes"]]
+            for f, take in ref["takes"]:
+                s = f / ref["fps"] - r0
+                if -AIR <= s - start < length - 0.2:
+                    hit = next((x for x in left if x[0] == take and x[1] > -AIR - 0.1), None)
+                    if hit is None:
+                        print("  %s/%s: %s wasn't said" % (shot, seg, take))
+                        continue
+                    left.remove(hit)
+                    said.append([s, s + take_length(take, "en"), hit[1], hit[1] + take_length(take, a.lang)])
+            if said:
+                was_end, now_end = said[-1][1], said[-1][3]
+                new = max(0.0, start + said[0][2] - said[0][0])
+                # A line that runs on under the next picture (tail): the picture itself stays as long, the line at most as far.
+                grow = (now_end - new) - (was_end - start)
+                o["nar"] = [[n, at + grow] if at > was_end - start else [n, at] for n, at in o.get("nar", [])]
+                if was_end - start > length:
+                    grow = max(0.0, now_end - new - length - o.get("tail", 0.0))
+                start, length = new, max(length * 0.7, length + grow)
+                # The narrator, speaking first, makes room for the line.
+                o["nar"] = [[n, max(0.1, min(at, said[0][2] - new - nar_length(a, n) - 0.05))] if at < said[0][2] - new else [n, at] for n, at in o["nar"]]
+            length = min(length, (now["segs"][seg][1] / now["fps"] - n0) - start)
+            over = said[-1][3] - start - length if said else 0.0   # (the film of this shot ends before the line does)
+            if over > 0.0:
+                after = [x[0] for x in now["segs"].values() if 0 <= x[0] / now["fps"] - n0 - start - length < 0.15]
+                o["tail"] = 0.0 if after else over + 0.1   # (filmed on without a break: the next picture has the rest of it)
+        elif out and o.get("nar"):
+            late = max(0.0, out[-1][4].get("tail", 0.0) if out[-1][4].get("tail", 0.0) < 1.0 else 0.0)
+            o["nar"] = [[n, at + late] for n, at in o["nar"]]
+        for n, at in o.get("nar", []):
+            length = max(length, min(length + 1.5, at + seconds(os.path.join(NARRATOR, a.narrator, "nar_%d.mp3" % n)) + 0.2)) if shot is None else length
+        out.append((shot, seg, start, length, o))
+    return out
+
+
+def nar_length(a, n):
+    return seconds(os.path.join(NARRATOR, a.narrator, "nar_%d.mp3" % n))
+
+
+def take_length(take, lang):
+    return seconds(os.path.join(ROOT, "assets", "audio", "voice", lang, take + ".mp3"))
+
+
 def run(args):
     r = subprocess.run(["ffmpeg", "-v", "error", "-y"] + args, capture_output=True, text=True)
     if r.returncode:
@@ -89,16 +144,19 @@ def main():
     p.add_argument("--tall", action="store_true")
     p.add_argument("--narrator", default="bella")
     p.add_argument("--music")
+    p.add_argument("--lang", default="en", choices=["en", "uk", "ru"])
+    p.add_argument("--ref")
     p.add_argument("--keep", action="store_true", help="the clips are cut already: only the sound and the final film again")
     p.add_argument("--recut", default="", help="with --keep: these shots (tv,room) were filmed again, cut them anew")
     a = p.parse_args()
     w, h = (1080, 1920) if a.tall else (1920, 1080)
     tmp = os.path.splitext(os.path.abspath(a.out))[0] + "_parts"
     os.makedirs(tmp, exist_ok=True)
-    logs, table, spoken = {}, caption_table(), narrator_lines()
+    logs, table, spoken = {}, caption_table(a.lang), narrator_lines(a.lang)
     clips, subs, clocks, voices, squelch = [], [], [], [], []
     t = 0.0
-    for i, (shot, seg, start, length, o) in enumerate(EDIT):
+    edit = EDIT if a.lang == "en" else fit(EDIT, a, logs)
+    for i, (shot, seg, start, length, o) in enumerate(edit):
         if shot is None:
             clips.append({"i": i, "src": None, "from": 0.0, "len": length, "speed": 1.0, "at": t, "o": o})
             log = {"fps": FPS, "segs": {}, "takes": []}
@@ -114,12 +172,12 @@ def main():
         for frame, take in log["takes"]:
             s = (frame / log["fps"] - at) / speed
             if -AIR <= s < length - 0.2:
-                dur = seconds(os.path.join(ROOT, "assets", "audio", "voice", "en", take + ".mp3")) / speed
+                dur = seconds(os.path.join(ROOT, "assets", "audio", "voice", a.lang, take + ".mp3")) / speed
                 if take != "driver_yawn_f":
                     subs.append([t + max(s, 0), min(t + s + dur, t + length + o.get("tail", 0.2)), caption(take, table).replace("shit", "s***"), "Say"])
                 if s + dur > length + o.get("tail", 0.0) + 0.15:
                     print("  cut off: %s runs %.1f s past %s" % (take, s + dur - length, seg))
-                if take == "cop_smog":
+                if take == "cop_smog" and a.lang == "en":   # (milder words in the others)
                     squelch.append(t + s + SWEAR[0])
         for n, s in o.get("nar", []):
             path = os.path.join(NARRATOR, a.narrator, "nar_%d.mp3" % n)
@@ -127,6 +185,10 @@ def main():
             subs.append([t + s, t + s + seconds(path), spoken[n - 1], "Nar"])
         if "clock" in o:
             clocks.append([t + 0.1, t + 2.0, o["clock"]])
+        for n, s in o.get("nar", []):   # talking over somebody?
+            e = s + seconds(os.path.join(NARRATOR, a.narrator, "nar_%d.mp3" % n))
+            for x in [x for x in subs if x[3] == "Say" and x[0] < t + e - 0.05 and x[1] > t + s + 0.05]:
+                print("  narrator %d (%.1f-%.1f) over: %s (%.1f-%.1f)" % (n, t + s, t + e, x[2], x[0], x[1]))
         t += length
     total = t
     subs.sort()

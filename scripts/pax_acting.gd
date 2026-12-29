@@ -203,6 +203,29 @@ const ACTS := {
 		"TALK2_5": {"at": [[0.0, {"R": "heart", "look": "driver", "fwd": 0.2}], [0.55, {"L": "camchest", "R": "camr", "look": "driver", "fwd": 0.38}]]},
 		# (driver) "No.": sinks back
 		"TALK2_6_D": {"at": [[0.0, {"look": "driver", "fwd": 0.2}], [0.55, {"look": Vector2(0.15, 0.42), "slump": 0.08, "shrug": 0.7}]]},
+		# In the smog: "What's that over there?" / "And over there?" / "And the bit with the light in it?"
+		"TALK3_1": {"at": [[0.0, {"R": "tower", "look": Vector2(-0.95, 0.0), "side": 0.5}], [0.75, {"R": "tower", "look": "driver"}]]},
+		"TALK3_2_D": {"at": [[0.0, {"look": "driver", "nod": 0.8}]]},
+		"TALK3_3": {"at": [[0.0, {"R": "tower", "look": Vector2(-0.65, 0.1), "fwd": 0.12}]]},
+		"TALK3_4_D": {"at": [[0.0, {"look": "driver", "nod": 0.8}]]},
+		"TALK3_5": {"at": [[0.0, {"L": "camchest", "R": "tower", "look": Vector2(-0.95, 0.15), "side": 0.7}],
+			[0.7, {"L": "camchest", "R": "tower", "look": "driver"}]]},
+		"TALK3_6_D": {"at": [[0.0, {"L": "camchest", "look": "driver"}], [0.3, {"L": "snap", "R": "camr", "look": Vector2(-0.8, -0.02), "click": true}]]},
+		# "My guidebook says there's a famous view from here." / "I can't see anything." / "Do they sell postcards of it?"
+		"TALK4_1": {"at": [[0.0, {"R": "wag", "look": "driver"}], [0.55, {"R": "tower", "look": "window", "side": 0.4}]]},
+		"TALK4_3": {"at": [[0.0, {"look": BELOW, "side": 0.8}], [0.5, {"R": "arms", "look": "driver", "shrug": 0.9}]]},
+		"TALK4_4_D": {"at": [[0.0, {"L": "camchest", "look": "driver"}], [0.35, {"L": "snap", "R": "camr", "look": Vector2(-0.8, -0.02), "click": true}]]},
+		"TALK4_5": {"at": [[0.0, {"L": "camchest", "R": "camr", "look": "driver", "fwd": 0.3}]]},
+		# The suburbs: "What's that blue thing behind the house?" / "And that one?" / "And the really big one?"
+		"TALK5_1": {"at": [[0.0, {"R": "tower", "look": BELOW, "side": 0.8}], [0.75, {"R": "tower", "look": "driver"}]]},
+		"TALK5_2_D": {"at": [[0.0, {"look": "driver", "nod": 0.8}]]},
+		"TALK5_3": {"at": [[0.0, {"R": "tower", "look": BELOW, "fwd": 0.12}]]},
+		"TALK5_4_D": {"at": [[0.0, {"look": "driver", "nod": 0.8}]]},
+		"TALK5_5": {"at": [[0.0, {"L": "camout", "R": "arms", "look": "window"}], [0.7, {"L": "camout", "R": "arms", "look": "driver"}]]},
+		"TALK5_6_D": {"at": [[0.0, {"L": "camchest", "look": "driver"}], [0.3, {"L": "snap", "R": "camr", "look": Vector2(-0.8, 0.05), "click": true}]]},
+		# "It's so clean! | Who lives here?" / "Do you come here often?"
+		"TALK6_1": {"at": [[0.0, {"L": "camout", "R": "arms", "look": "window"}], [0.45, {"R": "tower", "look": "driver"}]]},
+		"TALK6_3": {"at": [[0.0, {"L": "camchest", "R": "camr", "look": "driver", "fwd": 0.3}]]},
 		# "Whee! Again! | Can you do that again?": both arms up as on a rollercoaster
 		"ROUGH_1": {"at": [[0.0, {"L": "camup", "R": "whee", "look": Vector2(0.1, -0.2)}], [0.5, {"L": "camchest", "R": "camr", "look": "driver", "fwd": 0.2}]]},
 		# "Is the shaking part of the tour? | It's going in my review either way!"
@@ -346,8 +369,10 @@ const ACTS := {
 		"TALK1_1": {"at": [[0.0, {"L": "ear", "look": Vector2(0.2, 0.1)}], [0.15, {"L": "ear", "R": "chop", "look": Vector2(0.2, 0.1)}]]},
 		# (driver) "Busy day?": a finger up, "one moment", then a tap on the earpiece ends the call
 		"TALK1_2_D": {"at": [[0.0, {"L": "finger", "look": "window"}], [0.65, {"L": "ear", "look": "window"}]]},
-		# "...Turn left, I can see the tower": leans forward, points left past the driver's head
-		"TALK1_3": {"at": [[0.0, {"look": "driver"}], [0.55, {"L": "pointleft", "fwd": 0.25, "look": Vector2(0.35, 0.05)}]]},
+		# "Every day is busy...": to the driver
+		"TALK1_3": {"at": [[0.0, {"look": "driver"}]]},
+		# "Turn left, I can see the tower": leans forward, points left past the driver's head
+		"TALK1_3_B": {"at": [[0.0, {"L": "pointleft", "fwd": 0.25, "look": Vector2(0.35, 0.05)}]]},
 		# "The navigator doesn't have a meeting": sits back, taps the watch
 		"TALK1_5": {"at": [[0.0, {"look": "driver", "slump": 0.04}], [0.3, {"L": "watchtap", "slump": 0.04, "look": Vector2(-0.2, 0.55)}]]},
 		# "How much does a cab like this make?": leans in, an open palm towards the driver

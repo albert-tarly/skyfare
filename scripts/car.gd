@@ -4,10 +4,13 @@ extends CharacterBody3D
 ## two taps = into the cross street), so the car flies along the street grid or diagonally across it.
 ## No gravity, auto-levelling. The visible body tilts for feel; the collider stays level.
 
-signal crashed(strength: float)
+signal crashed(strength: float)      # what into: hit_vehicle, hit_wall
+signal hurt(amount: float)           # a crash took this much % off and the car is still in one piece
 signal scraped(strength: float)      # light contact / sliding along a wall (sparks, no damage)
 signal splashed(strength: float)     # the hull hit the sea (car_fx spray, car_audio splash, self-talk)
 
+var hit_vehicle := false             # the last crash was into another car or a cruiser ...
+var hit_wall := false                # ... or into something upright that stands still (self_talk.gd: "Sorry, wall.")
 const WATER_TOUCH := 0.3             # car centre this high over sea level: the hull is in the water (coast.gd surface -0.6)
 const WATER_DEEPEST := -1.3          # the car's centre never goes deeper than this (all but the roof under)
 const WATER_DRAG := 2.2              # per second: forward / sideways speed lost in the water
@@ -368,13 +371,19 @@ func _check_impacts(before: Vector3) -> void:
 			_since_hit = BOUNCE_TIME   # (still pressing against it)
 		# Scraping along a wall shouldn't add damage every frame (250 ms between hits).
 		if impact > 6.0 and now - _last_hit_msec >= 250:
-			damage = minf(100.0, damage + (impact - 6.0) * 1.2)
+			var dealt := (impact - 6.0) * 1.2
+			damage = minf(100.0, damage + dealt)
+			if damage < 100.0:
+				hurt.emit(dealt)
 			var strength := clampf(impact / 40.0, 0.1, 1.0)
 			if strength >= Economy.SONAR_HIT_MIN:
 				sonar_health = maxf(0.0, sonar_health - Economy.SONAR_HIT * strength)
 			_last_hit_msec = now
 			_last_spark_msec = now
 			fx.contact(hit.get_position(), n, before, strength, true)
+			var into := hit.get_collider() as CollisionObject3D
+			hit_vehicle = into != null and into.collision_layer & World.LAYER_TRAFFIC != 0
+			hit_wall = not hit_vehicle and absf(n.y) < 0.5
 			crashed.emit(strength)
 			_wall = n
 			_bounce = clampf(impact * BOUNCE, BOUNCE_MIN, BOUNCE_MAX)

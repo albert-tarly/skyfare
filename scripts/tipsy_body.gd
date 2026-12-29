@@ -139,6 +139,7 @@ const WALK_PACE := [[0.0, 1.25]]
 const RIDE_PACE := [[0.0, 1.25]]
 const DOOR_PACE := [[0.0, 1.25], [1.25, 1.45], [2.5, 1.75], [3.15, 1.4]]
 const HANG_PACE := [[0.0, 1.45], [1.0, 1.5], [2.0, 1.3]]
+const KNOCK := 4.15            # their head hits the doorway's post, s of the walk (as written)
 const FLOOR_PACE := [[0.0, 1.25], [1.35, 1.35], [2.65, 1.65], [3.7, 1.3], [4.15, 1.1], [4.6, 1.35]]
 var _base := 0.0
 var _pace: Array = []
@@ -595,7 +596,7 @@ func alight(start: float, ride: float, off: float, facing: float, a_in: float) -
 	# Head first into the post, faster and faster. It throws them straight back: the head first, then the rest, a
 	# step backwards. Ow: a hand to the head, bent over it. A look at the post, a look at the doorway beside it; then
 	# carefully, the hand still up, a step to the side and in.
-	hit(e + 4.15, {"a": front + 0.33, "b": 0.72, "th": 184.0, "f": 0.34, "s": -0.06})
+	hit(e + KNOCK, {"a": front + 0.33, "b": 0.72, "th": 184.0, "f": 0.34, "s": -0.06})
 	key(e + 4.15, {"sag": 0.03, "hx": 0.0, "hy": 0.1, "wide": 0.2})
 	key(e + 4.27, {"hy": -0.5, "sag": 0.02})
 	key(e + 4.34, {"a": front + 0.44, "f": 0.02})

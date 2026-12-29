@@ -1,6 +1,6 @@
 """Films the 0.7.2 trailer's shots (scripts/trailer_shots.gd), each in its own run of the game.
 
-  python tools/render_trailer.py --project <copy> --out <folder> [--tall] [--draft] [shot ...]
+  python tools/render_trailer.py --project <copy> --out <folder> [--tall] [--draft] [--lang uk] [shot ...]
 
 --project  a copy of the game to film from (its override.cfg is written and removed; saves go to their own folder,
            "SkyfareFilm", never the player's). --draft = small and 15 fps, for checking. Per shot: <shot>.avi, <shot>.log and
@@ -38,7 +38,7 @@ def film(shot, a, size, fps, slots):
 def film_in(shot, a, size, fps, slot):
     base = os.path.join(a.out, shot)
     cmd = [GODOT, "--path", a.project, "--write-movie", base + ".avi", "--fixed-fps", str(fps), "--quit-after", str(150 * fps), "--",
-           "--shot=" + shot, "--new-game", "--auto-traits", "--no-warm-up", "--look=%d" % DRIVER_LOOK, "--test-slot=%d" % slot, "--lang=en", "--pax-seed=%d" % a.seed] + SHOTS[shot]
+           "--shot=" + shot, "--new-game", "--auto-traits", "--no-warm-up", "--look=%d" % DRIVER_LOOK, "--test-slot=%d" % slot, "--lang=" + a.lang, "--pax-seed=%d" % a.seed] + SHOTS[shot]
     t = time.time()
     with open(base + ".log", "w", encoding="utf-8", errors="replace") as log:
         subprocess.run(cmd, stdout=log, stderr=subprocess.STDOUT, timeout=1500)
@@ -68,6 +68,7 @@ def main():
     p.add_argument("--out", required=True)
     p.add_argument("--tall", action="store_true")
     p.add_argument("--draft", action="store_true")
+    p.add_argument("--lang", default="en", choices=["en", "uk", "ru"])
     p.add_argument("--jobs", type=int, default=2)
     p.add_argument("--seed", type=int, default=3)
     p.add_argument("shots", nargs="*")

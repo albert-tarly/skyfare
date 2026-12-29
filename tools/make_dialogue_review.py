@@ -18,7 +18,7 @@ OUT = os.path.join(ROOT, "export", "dialogue_review.html")
 VOICE = os.path.join(ROOT, "assets", "audio", "voice")
 LANGS = ["en", "uk", "ru"]
 GAP = 0.35   # ride_talk.gd GAP
-PARTS = ["BOARD", "TALK1", "TALK2", "ROUGH", "GOOD", "BAD", "POLICE"]
+PARTS = ["BOARD", "TALK1", "TALK2", "TALK3", "TALK4", "TALK5", "TALK6", "ROUGH", "GOOD", "BAD", "POLICE"]
 
 
 def rows():
@@ -39,7 +39,7 @@ def beats(keys, t, part):
     for p in [part]:
         for n in range(1, 13):
             ks = []
-            for letter in ["", "_A", "_B", "_C"]:
+            for letter in ["", "_A", "_B", "_C", "_E"]:
                 for who in ["", "_P2", "_D"]:
                     for to in ["", "_TO_M", "_TO_F"]:
                         k = "PAX_%s_%s_%d%s%s%s" % (t, p, n, letter, who, to)
@@ -64,6 +64,15 @@ def gender(text, female):
     return forms[1] if female and len(forms) > 1 else forms[0]
 
 
+def shared():
+    """Passengers.SHARED_TAKES: driver lines that play another line's take."""
+    src = open(os.path.join(ROOT, "scripts", "passengers.gd"), encoding="utf-8").read()
+    return dict(re.findall(r'"(PAX_\w+)": "(PAX_\w+)"', src[src.index("const SHARED_TAKES"):].split("\n}")[0]))
+
+
+SHARED = shared()
+
+
 def line(key, keys, lang, pax_f, drv_f, couple="mf", same=False):
     """Passengers.line(): couple "mf"/"mm"/"ff" (the speaker of the other sex than in the usual pair has
     <key>_mm / _ff takes, a <KEY>_MM / _FF row = the pair's own words); `same` = a same-sex partner
@@ -74,6 +83,11 @@ def line(key, keys, lang, pax_f, drv_f, couple="mf", same=False):
     voice = key.lower()
     if base.endswith("_D"):
         who, female = "driver", drv_f
+        take = SHARED.get(key, key)
+        if pax_f and take + "_SHE" in keys:
+            take += "_SHE"
+            text_key = take
+        voice = take.lower()
         voice += "_f" if female else "_m"
     elif key.startswith("PAX_COUPLE_"):
         p2 = base.endswith("_P2")
@@ -202,12 +216,14 @@ change it, tick <b>redo</b> on a take that should be recorded again (with a comm
  <button class="ghost" onclick="stopAll()">■ Stop</button>
 </div>
 <div id="list"></div>
-<div id="out"><div style="display:flex;gap:10px;align-items:center"><b>Changes</b><button onclick="copyOut()">Copy</button><span id="copied" style="color:#9aa3b5"></span></div>
+<div id="out"><div style="display:flex;gap:10px;align-items:center"><b>Changes</b><button onclick="copyOut()">Copy</button><button class="ghost" onclick="if (confirm('Remove all marks?')) { localStorage.removeItem('dialogue_review'); location.reload(); }">Start afresh</button><span id="copied" style="color:#9aa3b5"></span></div>
 <textarea id="res" readonly></textarea></div>
 <script>
 const D = __DATA__;
-const gaps = {};      // "lang/voice" -> seconds (changed ones)
-const redo = {};      // "lang/voice" -> comment
+// Kept in the browser, so that a reload doesn't lose the marks; "Start afresh" empties them.
+const KEPT = JSON.parse(localStorage.getItem("dialogue_review") || "{}");
+const gaps = KEPT.gaps || {};      // "lang/voice" -> seconds (changed ones)
+const redo = KEPT.redo || {};      // "lang/voice" -> comment
 let playing = null;
 for (const t of D.types) { const o = document.createElement("option"); o.textContent = t; document.getElementById("type").appendChild(o); }
 for (const id of ["lang","pf","df","type","couple","same"]) document.getElementById(id).onchange = render;
@@ -219,7 +235,7 @@ function render(){
   for (const t of D.types) {
     if (only && t !== only) continue;
     const h = document.createElement("h2"); h.textContent = t; list.appendChild(h);
-    for (const part of ["BOARD","TALK1","TALK2","ROUGH","GOOD","BAD"]) {
+    for (const part of ["BOARD","TALK1","TALK2","TALK3","TALK4","TALK5","TALK6","ROUGH","GOOD","BAD","POLICE"]) {
       const c = t === "COUPLE" ? val("couple") : "mf", p = t === "COUPLE" ? 0 : pf;
       const s = D.seq[`${lang}|${t}|${part}|${p}|${df}|${c}|${val("same")}`] || D.seq[`${lang}|${t}|${part}|${p}|${df}|${c}|0`];
       if (!s) continue;
@@ -300,13 +316,16 @@ function playSeq(rows, from, lang){
   step(from);
 }
 function out(){
+  localStorage.setItem("dialogue_review", JSON.stringify({gaps, redo}));
   const l = [];
   for (const k of Object.keys(gaps).sort()) { const [lang, v] = k.split("/"); l.push(`GAP ${lang} ${v} ${gaps[k].toFixed(2)}`); }
   for (const k of Object.keys(redo).sort()) { const [lang, v] = k.split("/"); l.push(`REDO ${lang} ${v}` + (redo[k] ? `  # ${redo[k]}` : "")); }
   document.getElementById("res").value = l.join("\n");
 }
 function copyOut(){ navigator.clipboard.writeText(document.getElementById("res").value); document.getElementById("copied").textContent = "copied"; }
+if (D.seq && ["en", "uk", "ru"].includes(location.hash.slice(1))) document.getElementById("lang").value = location.hash.slice(1);   // (dialogue_review.html#uk)
 render();
+out();
 </script></body></html>
 """
 

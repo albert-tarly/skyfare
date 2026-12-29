@@ -25,6 +25,11 @@ float hash(vec3 p) {
 
 void vertex() {
 	world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	// No ping: nothing to draw. Every corner in one spot = no pixels, instead of drawing the
+	// whole city a second time for nothing.
+	if (sonar_time < 0.0 || sonar_time > lifetime) {
+		VERTEX = vec3(0.0);   // (not POSITION: writing it anywhere switches the normal placing off, ping or not)
+	}
 }
 
 void fragment() {

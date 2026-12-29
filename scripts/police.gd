@@ -436,6 +436,7 @@ func _chase_in_scene(delta: float) -> void:
 ## They lost you: the fine becomes a warrant. `scene`: show them giving up (a cut-in: in the smog or up here).
 func _lose(scene := false) -> void:
 	lost_them.emit(World.in_smog(car.global_position))
+	CareerStats.count(state.stats, "escaped")
 	warrant += fine
 	var crew: Array[Dictionary] = []
 	for c in _cruisers:
@@ -481,6 +482,7 @@ func _busted() -> void:
 	_clear()
 	_grace = GRACE
 	_verdict = {"owed": owed, "jail": jail}
+	CareerStats.count(state.stats, "arrests")
 	state.save_game()
 	if cutscenes and not arrester.is_empty() and not state.over:
 		_scene_arrest(arrester, _sentence)
@@ -509,6 +511,8 @@ func _impound(owed: float) -> void:
 		needs.set("rage", minf(float(needs.get("rage")), 85.0))   # not at 100: that punches the dashboard
 	var inside := World.garage_xf(World.LEASE_PAD_Y, -1.0, false)
 	car.call("place", inside)
+	if fares:
+		fares.call("moved")   # (rides near the depot, not near the arrest)
 	state.advance_minutes(Economy.BUSTED_HOURS * 60.0)
 	state.say(tr("MSG_POLICE_BUSTED") % [Economy.money(owed), Plural.n(Economy.BUSTED_HOURS, "WORD_HOURS"), tr("LEASE_NAME")], "feed", "police")
 	state.save_game()
@@ -1416,9 +1420,13 @@ func _scene_arrest(c: Dictionary, after: Callable) -> void:
 	if absf(World.street_centre(tp.dot(lat)) - tp.dot(lat)) > TOW_LANE_HALF:
 		along = _snap(right)
 		lat = Vector3(absf(along.z), 0.0, absf(along.x))
-	var to_mid := World.street_centre(spot.dot(lat)) - spot.dot(lat)
-	var tow_turn := spot + lat * to_mid + along * (absf(to_mid) + 4.0)   # a slanted run to the middle line
-	var tow_first := spot.distance_to(tow_turn)
+	# First clear of the taxi without turning, ahead or sideways: turning at once swung the tail through its nose.
+	var tow_clear := spot + (fwd * TOW_CLEAR.y if along.dot(fwd) > 0.6 else right * TOW_CLEAR.x)
+	var tow_free := spot.distance_to(tow_clear)
+	var to_mid := World.street_centre(tow_clear.dot(lat)) - tow_clear.dot(lat)
+	var tow_turn := tow_clear + lat * to_mid + along * (absf(to_mid) + 4.0)   # a slanted run to the middle line
+	var tow_first := tow_clear.distance_to(tow_turn)
+	var over := _way_in(from, spot, from_yaw, c_yaw, tp, t_yaw)
 	# The taxi is on the cruiser's local -s side: that front door opens.
 	var doors := _cruiser_doors(c)
 	var door: Node3D = doors[0] if -s > 0.0 else doors[1]   # [right (+X), left (-X)]
@@ -1468,20 +1476,23 @@ func _scene_arrest(c: Dictionary, after: Callable) -> void:
 		_flash += dt
 		_scene_t = t
 		# The cruiser: alongside (0-2.8 s), waits, pulls away from 8 s.
-		var k := smoothstep(0.0, 2.8, t)
 		var go := maxf(0.0, t - 8.0)
 		var dist := minf(1.4 * go * go, 16.0 * go)
-		var cpos := from.lerp(spot, k)
+		var way := _arrive(from, spot, from_yaw, c_yaw, tp.y, over, t)
+		var cpos: Vector3 = way[0]
 		var heading := along
-		if dist > 0.0:   # towing: the slanted run to the middle of the street, then along it
-			if dist < tow_first:
-				cpos = spot.lerp(tow_turn, dist / tow_first)
-				heading = (tow_turn - spot).normalized()
+		if dist > 0.0:   # towing: clear of the taxi, the slanted run to the middle of the street, then along it
+			if dist < tow_free:
+				cpos = spot.lerp(tow_clear, dist / tow_free)
+				heading = fwd
+			elif dist < tow_free + tow_first:
+				cpos = tow_clear.lerp(tow_turn, (dist - tow_free) / tow_first)
+				heading = (tow_turn - tow_clear).normalized()
 			else:
-				cpos = tow_turn + along * (dist - tow_first)
+				cpos = tow_turn + along * (dist - tow_free - tow_first)
 			st.yaw = lerp_angle(float(st.yaw), atan2(-heading.x, -heading.z), 1.0 - exp(-3.0 * dt))
 		else:
-			st.yaw = lerp_angle(from_yaw, c_yaw, k)
+			st.yaw = way[1]
 		if dist > 0.0:   # the trailing camera swings round with the tow, no jump
 			st.heading = (st.heading as Vector3).lerp(heading, 1.0 - exp(-2.0 * dt)).normalized()
 		node.global_position = cpos
@@ -1587,6 +1598,53 @@ func _scene_arrest(c: Dictionary, after: Callable) -> void:
 		car.call("place", Transform3D(Basis(Vector3.UP, car.rotation.y), car.global_position))
 		after.call()
 	cutscenes.call("play_custom", rights_end + 0.8, cam, frame, done, "police")
+
+
+const TOW_CLEAR := Vector2(1.9, 3.4)     # m the tow goes before it turns: sideways / ahead
+const OVER_TAXI := 2.1                   # m over (or under) the taxi the cruiser passes when it is in the way
+const CRUISER_HALF := Vector2(1.15, 2.3)
+const TAXI_BOX := Vector3(1.2, 2.45, 3.01)   # half width, tail, nose from the taxi's origin
+
+
+## The cruiser's place and heading `t` s into the arrest (there at 2.8 s). `over` 0: straight there; 1 / -1: up (down)
+## first, across over (under) the taxi, then down (up) beside it.
+static func _arrive(from: Vector3, spot: Vector3, from_yaw: float, to_yaw: float, taxi_y: float, over: int, t: float) -> Array:
+	if over == 0:
+		var k := smoothstep(0.0, 2.8, t)
+		return [from.lerp(spot, k), lerp_angle(from_yaw, to_yaw, k)]
+	var across := smoothstep(0.35, 2.0, t)
+	var p := from.lerp(spot, across)
+	p.y = lerpf(lerpf(from.y, taxi_y + OVER_TAXI * over, smoothstep(0.0, 0.8, t)), spot.y, smoothstep(1.95, 2.8, t))
+	return [p, lerp_angle(from_yaw, to_yaw, across)]
+
+
+## Which way in keeps the cruiser out of the taxi (_arrive's `over`): straight if that's clear.
+static func _way_in(from: Vector3, spot: Vector3, from_yaw: float, to_yaw: float, taxi: Vector3, taxi_yaw: float) -> int:
+	for over: int in ([0, -1, 1] if from.y < taxi.y - 1.5 else [0, 1, -1]):
+		var clear := true
+		for i in 57:
+			var w := _arrive(from, spot, from_yaw, to_yaw, taxi.y, over, i * 0.05)
+			if body_gap(w[0], w[1], taxi, taxi_yaw) < 0.02:
+				clear = false
+				break
+		if clear:
+			return over
+	return 1
+
+
+## Metres between the cruiser's and the taxi's bodies as boxes (negative = into each other).
+static func body_gap(c: Vector3, c_yaw: float, taxi: Vector3, taxi_yaw: float) -> float:
+	var high := absf(c.y - taxi.y) - 1.5
+	var tb := Basis(Vector3.UP, taxi_yaw)
+	var cb := Basis(Vector3.UP, c_yaw)
+	var d := c - (taxi + tb.z * (TAXI_BOX.y - TAXI_BOX.z) / 2.0)
+	var t_len := (TAXI_BOX.y + TAXI_BOX.z) / 2.0
+	var flat := -INF
+	for axis: Vector3 in [tb.x, tb.z, cb.x, cb.z]:
+		var reach := TAXI_BOX.x * absf(tb.x.dot(axis)) + t_len * absf(tb.z.dot(axis)) \
+			+ CRUISER_HALF.x * absf(cb.x.dot(axis)) + CRUISER_HALF.y * absf(cb.z.dot(axis))
+		flat = maxf(flat, absf(d.dot(axis)) - reach)
+	return maxf(high, flat)
 
 
 ## The cruiser's front doors, cut out of its own model the first time they're needed (measured on
@@ -2053,6 +2111,7 @@ func _open_stop(again := false) -> void:
 	if needs and not again:
 		needs.call("add_rage", Economy.RAGE_POLICE_STOP)
 	if not again:
+		CareerStats.count(state.stats, "stops")
 		state.save_game()
 	print("[police] stop: %s, owed %s" % [_reason_text(), Economy.money(owed)])
 	if _auto_choose:

@@ -233,6 +233,12 @@ func _next() -> void:
 		now = {}
 		_panel.visible = false
 		return
+	if _line.has("fits") and not (_line.fits as Callable).call():   # no longer makes sense: the exchange ends here
+		print("[talk] left out from: %s" % _line.key)
+		while not _queue.is_empty() and not _queue[0].has("pause"):   # (a goodbye waiting behind it stays)
+			_queue.pop_front()
+		_next()
+		return
 	var take := Sfx.voice_stream(str(_line.voice))
 	_player = Sfx.voice(str(_line.voice), VOLUME_DB) if take else null
 	_len = take.get_length() if take else 1.2 + str(_line.text).length() * 0.055

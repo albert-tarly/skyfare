@@ -41,24 +41,27 @@ const LEASE_PAD_Y := LEASE_FLOOR * FLOOR_HEIGHT
 const LEASE_PAD_Z := -BLOCK / 2.0
 
 # Garages, both open on the east side. Home (south face): a one-car box against the tower face.
-# Leasing depot (north face): a parking hall from the tower face out past the street centre.
-# The car waits inside and leaves to the street centre 40 m east in a cut-in.
+# Leasing depot: two whole floors of the home tower (owner, 2026-12-28), glass on the north and south faces.
+# The car waits inside and leaves in a cut-in: home to the street centre 40 m east, the depot out over the crossing
+# into the street north of the tower.
 const TOWER_FACE := 13.0                     # home tower half size (|z| of its faces)
 const HOME_GARAGE_DEPTH := 5.0               # z from the tower face: 4.4 m inside, the cab is 2.4 m wide
 const HOME_GARAGE_HALF_LEN := 4.5            # x from -4.5 (back wall) to +4.5 (open side); cab is 4.8 m long
 const HOME_GARAGE_HEIGHT := 3.6
-const DEPOT_OUTER := BLOCK / 2.0 + 8.0       # depot outer wall (|z|)
-const DEPOT_HALF_WIDTH := 15.0               # x from -15 (back wall) to +15 (open side)
-const DEPOT_HEIGHT := 7.0
+const DEPOT_HEIGHT := 2.0 * FLOOR_HEIGHT
+const DEPOT_EXIT_X := 60.0                   # where a car leaving the depot ends up
 const GARAGE_EXIT_X := 40.0                  # where the leave-the-garage scene ends
 
 
 ## The car's spot in a garage (`side` 1 = home, -1 = depot), facing east: inside, or out in front.
 static func garage_xf(floor_y: float, side: float, outside: bool) -> Transform3D:
-	var z := side * BLOCK / 2.0
-	if not outside and side > 0.0:
-		z = TOWER_FACE + HOME_GARAGE_DEPTH / 2.0
-	return Transform3D(Basis(Vector3.UP, -PI / 2.0), Vector3(GARAGE_EXIT_X if outside else 0.0, floor_y + 1.5, z))
+	var spot := Vector3(0.0, floor_y + 1.5, 0.0)   # the depot: the middle of the tower
+	if outside:
+		spot.x = GARAGE_EXIT_X if side > 0.0 else DEPOT_EXIT_X
+		spot.z = side * BLOCK / 2.0
+	elif side > 0.0:
+		spot.z = TOWER_FACE + HOME_GARAGE_DEPTH / 2.0
+	return Transform3D(Basis(Vector3.UP, -PI / 2.0), spot)
 
 
 ## In or just in front of the home garage (repairs, refuelling, sleep).
@@ -71,7 +74,7 @@ static func at_home_garage(p: Vector3) -> bool:
 static func in_garage(p: Vector3) -> bool:
 	var home := p.x > -HOME_GARAGE_HALF_LEN and p.x < HOME_GARAGE_HALF_LEN and p.z > TOWER_FACE \
 		and p.z < TOWER_FACE + HOME_GARAGE_DEPTH and absf(p.y - HOME_PAD_Y - HOME_GARAGE_HEIGHT / 2.0) < HOME_GARAGE_HEIGHT
-	var depot := absf(p.x) < DEPOT_HALF_WIDTH and p.z < -TOWER_FACE and p.z > -DEPOT_OUTER \
+	var depot := absf(p.x) < TOWER_FACE and absf(p.z) < TOWER_FACE \
 		and p.y > LEASE_PAD_Y - 1.0 and p.y < LEASE_PAD_Y + DEPOT_HEIGHT
 	return home or depot
 
@@ -122,3 +125,8 @@ static func suburb_cell(cell: Vector2i) -> bool:
 ## Centre coordinate of the street nearest to `v` (streets lie halfway between tower centres).
 static func street_centre(v: float) -> float:
 	return (floorf(v / BLOCK) + 0.5) * BLOCK
+
+
+## The nearest floor line (the slab between two floors of every tower) to height `y`; `down` = the one under it.
+static func floor_line(y: float, down := false) -> float:
+	return (floorf(y / FLOOR_HEIGHT) if down else roundf(y / FLOOR_HEIGHT)) * FLOOR_HEIGHT

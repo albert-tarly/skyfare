@@ -21,6 +21,30 @@ const TIP_MAX := 0.3                 # up to +30% for a very happy passenger
 const TIP_FROM := 61.0               # no tip at this patience or less (a ride of ~0.85 x the estimate)
 
 # Stars (owner, 2026-12-20): on time (the estimate) = 4, a third faster = 5, 3 only when late by well over half.
+# The passenger's own rating (Farewell shows it): a hint at who is calling. Each type rates within its range; the lower
+# the rating, the more the ride pays, for the risk that comes with such riders (a Partier may not pay, a Shady Client
+# brings the police); the lower within a type's range, the less patient and the smaller the tip (owner, 2026-12-28).
+const PAX_RATING := {"ELDER": [4.7, 5.0], "ANDROID": [4.6, 5.0], "WORKER": [4.5, 4.9], "TOURIST": [4.4, 4.9],
+	"VIP": [4.2, 4.8], "EXEC": [4.0, 4.7], "STREAMER": [3.9, 4.6], "COUPLE": [3.7, 4.4], "SHADY": [3.6, 4.3],
+	"PARTIER": [3.4, 4.2]}
+const RATING_PAY_FROM := 4.5         # no extra pay from this rating up ...
+const RATING_PAY_LOW := 3.4          # ... rising to RATING_PAY_MAX at this one
+const RATING_PAY_MAX := 0.15
+const RATING_PATIENCE := 0.1         # patience drains up to 10 % faster / slower at the ends of a type's range
+const RATING_TIP := 0.2              # the tip: up to 20 % smaller / bigger
+
+
+## Extra share of the fare for a passenger rated `rating`.
+static func rating_pay(rating: float) -> float:
+	return RATING_PAY_MAX * clampf((RATING_PAY_FROM - rating) / (RATING_PAY_FROM - RATING_PAY_LOW), 0.0, 1.0)
+
+
+## Where `rating` lies in the type's range: -1 lowest .. 1 highest.
+static func rating_mood(type: String, rating: float) -> float:
+	var r: Array = PAX_RATING[type]
+	return clampf((rating - float(r[0])) / (float(r[1]) - float(r[0])), 0.0, 1.0) * 2.0 - 1.0
+
+
 const PATIENCE_SPAN := 2.2           # patience runs out after this many times the estimated ride time
 const STAR_FROM := [0.0, 5.0, 15.0, 30.0, 70.0]   # patience left for 1, 2, 3, 4, 5 stars
 
@@ -123,6 +147,7 @@ const CROWN_DROPOFF_SHARE := 0.12
 const PAX_TALK_AFTER := 20.0         # seconds of flight before the passenger starts a conversation
 const TALK_QUIET := 10.0            # silence after any spoken line/exchange before a calm line (RideTalk.quiet)
 const TALK_ETA_SHARE := 0.5          # a conversation starts only if the drop-off is at least this share of its length away
+const PAX_NAVIGATOR_ETA := 10.0      # Exec: "Turn left" and the navigator joke only with at least this many seconds to the drop-off
 const PAX_TASK_PAUSE := 1.5          # quiet seconds after the conversation before a passenger's challenge / change of plans
 const PAX_TASK_ETA := 12.0           # no challenge with less than this many seconds of the ride left
 const PAX_ROUGH_GAP := 20.0          # at most one rough-ride reaction per this many seconds

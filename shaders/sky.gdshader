@@ -57,7 +57,7 @@ void sky() {
 		col = mix(horizon_color, top_color, clamp(1.0 - pow(1.0 - c, 1.0 / sky_curve), 0.0, 1.0));
 		if (LIGHT0_ENABLED) {
 			float sun_angle = acos(clamp(dot(LIGHT0_DIRECTION, dir), -1.0, 1.0));
-			vec3 sun = LIGHT0_COLOR * LIGHT0_ENERGY;
+			vec3 sun = max(LIGHT0_COLOR * LIGHT0_ENERGY, col);   // (at night it's dimmer than the sky: it was a dark spot)
 			if (sun_angle < LIGHT0_SIZE) {
 				col = sun;
 			} else if (sun_angle < sun_angle_max) {
@@ -68,6 +68,11 @@ void sky() {
 	} else {
 		float c = (v_angle - PI * 0.5) / (PI * 0.5);
 		col = mix(ground_horizon, ground_bottom, clamp(1.0 - pow(1.0 - c, 1.0 / ground_curve), 0.0, 1.0));
+		// Over the city the far end of a street is haze, not a dark hole. Only what you see: the light and the
+		// reflections the sky gives stay as they were.
+		if (!AT_CUBEMAP_PASS) {
+			col = mix(mix(horizon_color, top_color, 0.6) * 0.85, horizon_color * 0.93, bank_strength);
+		}
 	}
 	// Weather walls over the sky (and over the sun's glow), shaded a little darker at the base.
 	float shade = mix(0.75, 1.05, smoothstep(-0.05, 0.3, dir.y));

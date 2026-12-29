@@ -43,7 +43,7 @@ Owner review of [voice_scripts_review.html](voice_scripts_review.html) (draft 1)
   Passenger keys: the passenger's gender. `_D` and `SELF_` keys: the driver's gender.
 - `_TO_M` / `_TO_F`: a passenger line that depends on the **driver's** gender (bro / sis, young man / young lady).
 - `SELF_<MOMENT>_<n>` for self-talk: CROWN, SUBURBS, BEACH, STORM, SMOG_IN, SMOG_DEEP, SMOG_OUT, IDLE, CRUISE, NIGHT,
-  DAWN, GARAGE, DEPOT, FUEL, HUNGRY, TIRED, SCRAPE, NEAR_CRASH, LOST_COPS, TIP_GOOD, TIP_NONE, MONEY.
+  DAWN, GARAGE, DEPOT, FUEL, HUNGRY, TIRED, SCRAPE (into what stands still; line 3 "Sorry, wall." only to a wall), BUMP (into another car; owner, 2026-12-29), NEAR_CRASH, LOST_COPS, TIP_GOOD, TIP_NONE, MONEY.
 - English changes after the review: `PAX_ELDER_GOOD_2` got a male form ("my late wife") next to "my late husband";
   in proofreading (2026-12-07) the owner rewrote `PAX_ANDROID_TALK2_5`, `PAX_ANDROID_ROUGH_2`, `PAX_STREAMER_GOOD_1`
   ("Can't look too easy to please" instead of "I have a brand to protect"), `SELF_CROWN_1`, `SELF_SUBURBS_6`.

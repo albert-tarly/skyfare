@@ -267,6 +267,7 @@ var _drift := Vector3.ZERO
 var _landed := false
 var _swapped := false
 var _burning: Array[Node] = []
+var _gate_heard := 0.0                    # the building door's and the head knock's sounds: done up to this moment
 var _door_open := false                   # door sounds: open when it starts to swing, shut when it closes
 var _door_prev := 0.0
 var _door_now := 0.0
@@ -361,6 +362,7 @@ func play_stairs(boarding: bool, spot: Vector3, side: Vector3, shirt: Color, ski
 	if boarding:
 		stay_aboard = Callable()
 	_door_open = false   # a skipped scene can leave these mid-swing
+	_gate_heard = 0.0
 	_door_prev = 0.0
 	_door_now = 0.0
 	_passenger_done = false
@@ -2156,12 +2158,30 @@ func _path_length() -> float:
 	return total
 
 
+## The building door's sounds and the drunk's head on its post (owner's picks, 2026-12-29). Each file's clunk falls where the
+## door stops: it comes 0.45 s into the opening one, 0.6 s into the closing one.
+const GATE_CLUNK := 0.12
+func _gate_sounds() -> void:
+	var was := _gate_heard
+	_gate_heard = _t
+	if _t - was > 0.25:   # (skipped: nothing of what was jumped over)
+		return
+	var now := func(at: float) -> bool: return was < at and _t >= at
+	if now.call(float(_times.get("door_open", INF)) + GATE_CLUNK):
+		Sfx.play("el/stop_door_open", -9.0, randf_range(0.97, 1.03))
+	if now.call(float(_times.get("door_close", INF))):
+		Sfx.play("el/stop_door_close", -7.0, randf_range(0.97, 1.03))
+	if _drunk and not _boarding and now.call(float(_times.walk) + TipsyBody.stretch(TipsyBody.KNOCK, TipsyBody.FLOOR_PACE)):
+		Sfx.play("el/head_knock", -3.0)
+
+
 ## The building's sliding door: open between door_open and door_close (DOOR_TIME to slide).
 func _update_door() -> void:
 	if _gate.is_empty() or not is_instance_valid(_gate.door):
 		return
 	var o := _ease(_phase("door_open", DOOR_TIME)) * (1.0 - _ease(_phase("door_close", DOOR_TIME)))
 	(_gate.door as Node3D).global_position = _door_shut + (_gate.slide as Vector3) * o
+	_gate_sounds()
 	if _gate.has("glow"):   # the light through the doorway: shaped and cut by the door
 		(_gate.glow as ShaderMaterial).set_shader_parameter("open", o)
 		(_gate.light as OmniLight3D).light_energy = 1.8 * o
@@ -2222,11 +2242,7 @@ func _build_stairs() -> void:
 	_step_at.clear()
 	_scroll = 0.0
 	_noses.clear()
-	var metal := StandardMaterial3D.new()
-	metal.albedo_color = Color(0.32, 0.33, 0.36)
-	metal.metallic = 0.7
-	metal.roughness = 0.35
-	Sonar.apply(metal)
+	var metal := Deck.material(Deck.Kind.SIDE, Color(0.32, 0.33, 0.36))
 	var d := _foot - _top
 	var hdir := Vector3(d.x, 0, d.z).normalized()          # door -> foot, flat
 	var across := Vector3.UP.cross(hdir)
@@ -2234,13 +2250,14 @@ func _build_stairs() -> void:
 	var depth := STAIR_RUN / STAIR_STEPS * 1.08
 	_pitch = d.length() / STAIR_STEPS
 	_belt_stop = 2.0 * COAST * _pitch / _ride_speed
+	var ribs := Deck.material(Deck.Kind.RIBS, Color(0.3, 0.31, 0.34), Vector3(STAIR_WIDTH, 0.05, depth - STRIP))
 	_build_landing(metal, depth)
 	for i in STAIR_STEPS + 2:
 		var step := Node3D.new()
 		step.basis = tread_basis
 		_stairs.add_child(step)
 		# (the strip has its edge to itself: sharing a face with the metal, the two flickered)
-		_box(step, Vector3(STAIR_WIDTH, 0.05, depth - STRIP), Vector3(0, -0.025, -STRIP / 2.0), metal)
+		_box(step, Vector3(STAIR_WIDTH, 0.05, depth - STRIP), Vector3(0, -0.025, -STRIP / 2.0), ribs)
 		_box(step, Vector3(STAIR_WIDTH - 0.01, 0.032, STRIP), Vector3(0, -0.034, depth / 2.0 - STRIP / 2.0 - 0.005), metal)
 		var nose := StandardMaterial3D.new()
 		nose.albedo_color = Color(0.3, 0.95, 1.0)
@@ -2302,10 +2319,8 @@ func _build_landing(metal: Material, depth: float) -> void:
 	for m: Array in [[0.0, wn - 0.005, z0 + 0.005, z1 - 0.005], [wn - 0.005, w - 0.005, z0 + 0.005, n0 - 0.005],
 			[wn - 0.005, w - 0.005, n1 + 0.005, z1 - 0.005]]:
 		slab.call(m[0], m[1], m[2], m[3], -0.032, 0.028, metal)
-	var dark := StandardMaterial3D.new()   # (the tread mat on top, a shade darker)
-	dark.albedo_color = Color(0.2, 0.21, 0.23)
-	dark.roughness = 0.8
-	Sonar.apply(dark)
+	# (the tread plate on top, a shade darker; one pattern over its two boxes)
+	var dark := Deck.material(Deck.Kind.TREAD_PLATE, Color(0.24, 0.25, 0.28), Vector3.ZERO, 0.0, Deck.Stripes.FRONT, true)
 	slab.call(0.06, wn - 0.05, z0 + 0.06, z1 - 0.06, 0.004, 0.006, dark)
 	slab.call(wn - 0.05, w - 0.06, z0 + 0.06, n0 - 0.05, 0.004, 0.006, dark)
 	var glow := StandardMaterial3D.new()
@@ -2794,7 +2809,7 @@ func play_leave_garage(inside: Transform3D, outside: Transform3D, fade_in: bool,
 	_fade.color.a = 1.0 if fade_in else 0.0
 	var out := (outside.origin - inside.origin)
 	out = Vector3(out.x, 0, out.z).normalized()
-	var away := Vector3(0, 0, signf(inside.origin.z))   # away from the home tower, across the street
+	var away := Vector3(0, 0, signf(outside.origin.z))   # away from the home tower, across the street
 	_look = inside.origin.lerp(outside.origin, 0.6)
 	# Between the garage and where the car stops, a little off to the side: close enough to see the
 	# garage through the smog.
@@ -2804,6 +2819,8 @@ func play_leave_garage(inside: Transform3D, outside: Transform3D, fade_in: bool,
 		# car comes out and veers away to the street centre.
 		cam = Vector3(28.0, inside.origin.y + 3.0, inside.origin.z - away.z * 2.0)
 		_look = inside.origin + Vector3(6.0, 0, 0)
+		if away.z < 0.0:   # the leasing depot: its mouth is the tower's whole east face, further out
+			cam = Vector3(38.0, inside.origin.y + 3.5, 5.0)
 	_place_cam(_free(outside.origin, cam))
 
 

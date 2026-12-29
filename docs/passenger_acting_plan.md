@@ -394,6 +394,7 @@ CC-BY picks need their authors in the game's credits (LICENSES.md).
 
 | Step | Status |
 |---|---|
+| All 10 types | approved 2026-12-28 (owner), acting closed for 0.7.2 |
 | Acting plan (this file) | agreed 2026-12-12 |
 | Prop models found + picker page | done: 10 picked models in assets/models/props; sports bag in code (look to confirm) |
 | Base seated pose + look-at + talking hands | built 2026-12-12 (scripts/pax_acting.gd, every type): hands on the thighs by arm IK, looks at the driver on lines, listens, talking hands, generic idles |

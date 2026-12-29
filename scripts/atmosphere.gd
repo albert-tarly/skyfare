@@ -39,6 +39,8 @@ var storm_color := Color(0.33, 0.34, 0.38)   # the storm band in the sky; set by
 
 const SKY_UPDATE := 0.1
 var _bank: CloudWall                       # billowing smog bank along the city's south edge
+const MIST_DENSITY := 0.0032              # the fog in the bank's skirt, outside the city (~300 m of view)
+var _misty := 0.0
 var _stormy := 0.0                         # 0 inland .. 1 out over the sea (haze turns storm-grey)
 
 const STORM_HAZE := Color(0.42, 0.44, 0.48)
@@ -96,11 +98,16 @@ func _ready() -> void:
 
 	_sun = DirectionalLight3D.new()
 	_sun.light_color = Color(1.0, 0.9, 0.78)
-	_sun.shadow_enabled = true
+	apply_quality()
+	add_to_group("sky")
 	_sun.directional_shadow_max_distance = 500.0
 	add_child(_sun)
 	_build_bank()
 	_update(World.SMOG_TOP + 100.0, 12.0)
+
+
+func apply_quality() -> void:
+	_sun.shadow_enabled = Career.quality() != "low"
 
 
 ## A billowing cloud front just outside the last tower row, the full smog height, seen from the
@@ -113,6 +120,8 @@ func _build_bank() -> void:
 	_bank.top_jitter = 170.0
 	_bank.puff_size = 190.0
 	_bank.salt = 1
+	_bank.skirt = 520.0      # the lower, the further out over the wasteland and the first gardens (owner)
+	_bank.mist = 300.0
 	_bank.target = target
 	add_child(_bank)
 	# Gaps between the puffs show the smog volume behind them (smog_volume.gd), not clear towers.
@@ -178,7 +187,9 @@ func _update(y: float, hour: float, smog := 1.0) -> void:
 	# Clean air out on the coast: much thinner haze than above the city, so the storm and the
 	# smog bank stand out from far away.
 	_env.fog_density = lerpf(0.11, AIR_DENSITY, t) * lerpf(0.4, 1.0, smog)
-	_env.fog_sky_affect = lerpf(1.0, 0.25, t)
+	_misty = _bank.inside(target.global_position) * (1.0 - smog) if target and _bank else 0.0
+	_env.fog_density = maxf(_env.fog_density, MIST_DENSITY * _misty)   # flying through the smog's skirt
+	_env.fog_sky_affect = lerpf(lerpf(1.0, 0.25, t), 1.0, _misty)
 	# Air perspective above the smog: far towers fade into the colour of the sky behind them
 	# (the engine's aerial perspective), plus the cool blue haze below. None inside the smog.
 	_env.fog_aerial_perspective = AIR_AERIAL * t * t
@@ -199,6 +210,7 @@ func _update(y: float, hour: float, smog := 1.0) -> void:
 	var clear_haze := _horizon.lerp(Color(0.62, 0.6, 0.62) * lerpf(0.2, 1.0, daylight), 0.45)
 	# Near the sea the haze turns storm-grey: no pink glow over the water in front of the storm.
 	clear_haze = clear_haze.lerp(STORM_HAZE * lerpf(0.15, 1.0, daylight), _stormy * 0.85)
+	clear_haze = clear_haze.lerp(BANK_COLOR * lerpf(0.12, 1.0, daylight), _misty * 0.7)
 	_env.fog_light_color = smog_light.lerp(clear_haze, 1.0 - smog)
 	# Cloud puffs and haze sheets draw their own fog with these (cloud_puff / haze_sheet shaders).
 	RenderingServer.global_shader_parameter_set("fog_now_density", _env.fog_density)

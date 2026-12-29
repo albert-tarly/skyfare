@@ -34,6 +34,13 @@ $effects = [ordered]@{
                            seconds = 1.3; influence = 0.6 }
     "home_steps"      = @{ prompt = "Four unhurried footsteps of one person in sneakers walking across a small room with a hard plastic floor, realistic, close microphone, dry, no music, no voices, no background noise."
                            seconds = 1.8; influence = 0.7 }
+    # The stops' building door (cutscenes.gd _gate_sounds) and the drunk's head on its post (owner's picks, 2026-12-29; levelled to -3 dB).
+    "stop_door_open" = @{ prompt = "A heavy sci-fi metal door sliding open fast on its rail: a short hiss of air, a low smooth whoosh, a muted clunk at the end. Close, dry, no music, no voices."
+                           seconds = 1.0; influence = 0.6 }
+    "stop_door_close" = @{ prompt = "A quiet glass shop door sliding shut automatically: a light electric motor whirr and rubber seals meeting softly. Realistic recording, close, no music, no voices."
+                           seconds = 1.0; influence = 0.5 }
+    "head_knock" = @{ prompt = "One dull soft thud: a person's forehead bumping into a painted metal door frame, light and comical, not painful. Close, dry, single hit, no voice, no music."
+                           seconds = 0.6; influence = 0.7 }
     # The driver calming down (hold V): quick deep breaths, the inhale and the exhale as separate
     # clips of the same length so both halves take the same time (owner: quick; the one-take
     # version's inhale sounded like a pump; clips that start at full volume sound cut off).

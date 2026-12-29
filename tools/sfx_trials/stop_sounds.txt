@@ -1,0 +1,16 @@
+# The stops' sliding door (0.6 s to slide) and the drunk Partier's head against the door frame. id | seconds | influence | prompt
+## door opens
+= door_open_home | assets/audio/el/home_door_open.mp3 | The door of the driver's room, already in the game
+door_open_a  | 1.0 | 0.6 | An automatic sliding door of an apartment building opening: a soft pneumatic puff and a smooth metal door gliding sideways quickly, ending in a small soft click. Close, dry, no music, no voices.
+door_open_b  | 1.0 | 0.6 | A heavy sci-fi metal door sliding open fast on its rail: a short hiss of air, a low smooth whoosh, a muted clunk at the end. Close, dry, no music, no voices.
+door_open_c  | 1.0 | 0.5 | A quiet glass shop door sliding open automatically: a light electric motor whirr and rubber seals parting. Realistic recording, close, no music, no voices.
+## door closes
+= door_close_home | assets/audio/el/home_door_close.mp3 | The door of the driver's room, already in the game
+door_close_a | 1.0 | 0.6 | An automatic sliding door of an apartment building closing: a smooth metal door gliding sideways quickly, a soft pneumatic puff and a small soft thud as it shuts. Close, dry, no music, no voices.
+door_close_b | 1.0 | 0.6 | A heavy sci-fi metal door sliding shut fast on its rail: a low smooth whoosh, a solid muted clunk and a short hiss of air as it seals. Close, dry, no music, no voices.
+door_close_c | 1.0 | 0.5 | A quiet glass shop door sliding shut automatically: a light electric motor whirr and rubber seals meeting softly. Realistic recording, close, no music, no voices.
+## the drunk hits the door frame
+bump_a | 0.6 | 0.7 | One dull soft thud: a person's forehead bumping into a painted metal door frame, light and comical, not painful. Close, dry, single hit, no voice, no music.
+bump_b | 0.6 | 0.7 | One hollow bonk: a head knocking against a thin metal panel, a short low metallic ring. Close, dry, single hit, no voice, no music.
+bump_c | 0.8 | 0.6 | A soft crash: a clumsy person in a jacket stumbling into a wall, shoulder and head, a muffled body thump with a slight rattle of a metal panel. Close, dry, no voice, no music.
+bump_d | 0.6 | 0.6 | One soft muffled thump of a body against a wooden wall. Close, dry, single hit, no voice, no music.

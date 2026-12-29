@@ -51,6 +51,7 @@ static func at(ix: int, iz: int) -> Dictionary:
 		y = minf(y, h - WALL_BELOW_ROOF)
 		if y < lo:
 			return {}   # the tower is too low for this station
+		y = World.floor_line(y, true)   # the pad's top level with a floor slab (down: never up into a parked taxi)
 		# A ledge on the wall facing the intersection, pushed along it towards the corner.
 		var sx := 1.0 if ox == 0 else -1.0       # from the tower towards the intersection
 		var sz := 1.0 if oz == 0 else -1.0

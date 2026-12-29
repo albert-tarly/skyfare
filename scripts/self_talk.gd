@@ -24,12 +24,17 @@ const NIGHT_HOUR := 21.0
 const MILESTONES := [25000.0, 50000.0, 75000.0]
 const NeedsScript := preload("res://scripts/needs.gd")
 const DUE_AREA := 180.0              # seconds an area line may wait for a quiet moment
-const REACTIONS := ["SCRAPE", "NEAR_CRASH", "TIP_GOOD", "TIP_NONE", "LOST_COPS", "MONEY", "WATER"]
+const REACTIONS := ["SCRAPE", "BUMP", "NEAR_CRASH", "TIP_GOOD", "TIP_NONE", "LOST_COPS", "MONEY", "WATER", "FLEE", "HIDE"]
+const BANGS := ["SCRAPE", "BUMP"]     # into something that stands still / into another car (owner, 2026-12-29)
+const CHASE := ["FLEE", "HIDE"]      # said while the police are after the taxi (owner, 2026-12-28); every other line waits
+const FLEE_KMH := 120.0              # running like hell: this fast ...
+const FLEE_AFTER := 4.0              # ... for this long with the police in sight (the loudspeaker first)
+const HIDE_AFTER := 2.0              # out of their sight in the smog this long
 const DUE_SMOG := 12.0               # same (short: "down into the soup" is wrong once you're deep in it) for going into / coming out of the smog
 const LOW_Y := 50.0 * World.FLOOR_HEIGHT   # suburb / beach / storm lines only this low (floor 50)
 const SMOG_SETTLE := 4.0             # seconds in (or out of) the smog before it counts as a change
 ## Moments the driver mutters even with a passenger in the back (never over the passenger's own line).
-const WITH_PAX := ["NIGHT", "DAWN", "WATER", "SMOG_IN", "SMOG_OUT", "SMOG_DEEP", "STORM", "BEACH", "SUBURBS", "CROWN", "DEPOT"]
+const WITH_PAX := ["NIGHT", "DAWN", "WATER", "SMOG_IN", "SMOG_OUT", "SMOG_DEEP", "STORM", "BEACH", "SUBURBS", "CROWN", "DEPOT", "FLEE", "HIDE"]
 ## Lines about the zone the taxi has just come into: they wait Economy.SELF_ZONE_WAIT (after entering, and after
 ## the last line, cut-in or pause; cut-ins pause the game, so this clock stops with them).
 const ZONES := ["SMOG_IN", "SMOG_OUT", "SMOG_DEEP", "STORM", "BEACH", "SUBURBS", "CROWN", "DEPOT"]
@@ -48,6 +53,9 @@ var _calm_t := 30.0                  # a quiet start: no calm line in the first 
 var _playing := ""                   # the moment of the self-talk line playing now
 var _playing_react := false          # ... and whether it is a reaction
 var _lost_wait := false              # "lost the police" is coming: nothing else before it
+var _flee_t := 0.0                   # seconds of running in their sight / hiding in the smog in this chase
+var _hide_t := 0.0
+var _chase_said := {}                # chase lines said in this chase
 var _area := ""                      # the area the taxi is in (for the area lines)
 var _area_seen := {}                 # area -> time it was last talked about
 var _area_since := 0.0               # _now when the taxi came into _area
@@ -112,6 +120,7 @@ func _process(delta: float) -> void:
 		_flags.erase("NIGHT")
 		return
 	var kmh := float(car.call("speed_kmh"))
+	_chase_lines(kmh, World.in_smog(p))
 
 	# Smog in / deep / out.
 	# Hovering at the smog top flips in/out every second: a change counts after SMOG_SETTLE.
@@ -211,6 +220,22 @@ func _process(delta: float) -> void:
 	_money_seen = money
 
 
+## One line while running from the police in plain sight, one while hiding from them in the smog (only in it), per chase.
+func _chase_lines(kmh: float, smog: bool) -> void:
+	if talk == null or police == null or int(police.get("heat")) < 2:
+		_flee_t = 0.0
+		_hide_t = 0.0
+		_chase_said.clear()
+		return
+	var unseen := float(police.get("_unseen"))
+	_flee_t = _flee_t + CHECK if unseen <= 0.0 and not smog and kmh >= FLEE_KMH else 0.0
+	_hide_t = _hide_t + CHECK if unseen > 0.0 and smog else 0.0
+	for m: Array in [["FLEE", _flee_t, FLEE_AFTER], ["HIDE", _hide_t, HIDE_AFTER]]:
+		if float(m[1]) >= float(m[2]) and not _chase_said.has(m[0]) and float(talk.call("_others_left")) <= 0.0 \
+				and _moment(str(m[0]), true):   # (nobody else talking: the loudspeaker, a passenger)
+			_chase_said[m[0]] = true
+
+
 ## A morning line (SELF_DAWN_n) that's true today: "six hundred, gone" only when the lease was paid, "same lease"
 ## only with a lease; not the one said last (`last`) if there's another.
 static func dawn_line(st: GameState, last := 0) -> int:
@@ -268,6 +293,8 @@ func _moment(moment: String, react := false, delay := 0.0) -> bool:
 		n = 4   # ("another six hundred")
 	if moment == "TIP_NONE" and n == 2 and not _flags.get("low_stars", false):
 		n = 1 if randf() < 0.5 else 3   # "Two stars..." only after a bad rating
+	if moment == "SCRAPE" and n == 3 and not car.get("hit_wall"):
+		n = [1, 2, 4].filter(func(k: int) -> bool: return k != int(_last.get(moment, 0))).pick_random()   # "Sorry, wall." only to a wall
 	if delay > 0.0:
 		if not _may_talk(react, moment):
 			return false
@@ -298,7 +325,7 @@ func _may_talk(react: bool, moment := "") -> bool:
 		return false
 	if int(fares.get("stage")) == 2 and moment not in WITH_PAX:   # a passenger on board (owner, 2026-12-09:
 		return false                                              # night/dawn and zone lines are fine then)
-	if police and int(police.get("heat")) > 0:
+	if police and int(police.get("heat")) > 0 and moment not in CHASE:
 		return false
 	if needs and (float(needs.get("rage")) >= NeedsScript.RAGE_CHATTER or bool(needs.get("at_home"))):
 		return false
@@ -310,8 +337,8 @@ func _may_talk(react: bool, moment := "") -> bool:
 func _cuts_in(moment: String) -> bool:
 	if talk.kind != "self":
 		return false
-	if moment == "SCRAPE":
-		return _playing != "SCRAPE"
+	if moment in BANGS:
+		return _playing not in BANGS
 	return moment in REACTIONS and not _playing_react
 
 
@@ -349,7 +376,7 @@ func _scrape_due() -> void:
 		_scrape_at = _now + others + 0.5
 		return
 	_scrape_at = -1.0
-	if _moment("SCRAPE", true):
+	if _moment("BUMP" if car.get("hit_vehicle") else "SCRAPE", true):   # (the last bang of the burst)
 		_scrape_said = _now
 
 

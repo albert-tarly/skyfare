@@ -115,6 +115,23 @@ func _input(event: InputEvent) -> void:
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_TRANSLATION_CHANGED and _root and _root.visible and _current.is_valid():
 		_show(_current)
+	elif what == NOTIFICATION_APPLICATION_FOCUS_OUT and _pause_unfocused():
+		_open_pause()
+
+
+## Another window came to the front (owner, 2026-12-29): the same pause menu as Esc, a cut-in freezes under it too.
+## Only while somebody plays: tests, bots and films go on in the background (`--test-focus` = pause in a test as well).
+func _pause_unfocused() -> bool:
+	if state == null or state.over or _leaving or _root == null or _root.visible:
+		return false
+	if "--test-focus" in OS.get_cmdline_user_args():
+		return true
+	if Engine.get_write_movie_path() != "" or Career.slot < 1 or Career.slot > Career.TUTORIAL_SLOT:
+		return false
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--test") or a.begins_with("--playtest"):
+			return false
+	return true
 
 
 # ---------------------------------------------------------------- frame and helpers
@@ -443,6 +460,7 @@ func _screen_careers() -> void:
 			_button(tr("MENU_RESTART"), _ask_restart.bind(s, _screen_careers), row)
 			_button(tr("MENU_DELETE"), _confirm.bind(tr("MENU_DELETE_ASK") % who, _delete.bind(s),
 				_show.bind(_screen_careers)), row)
+			_button(tr("MENU_STATS"), _show.bind(_screen_stats.bind(d, _screen_careers)), row)
 	_gap()
 	_back_button(_show.bind(_screen_title))
 
@@ -1045,6 +1063,33 @@ func _screen_settings() -> void:
 		b.pressed.connect(Career.set_fullscreen.bind(full))
 		srow.add_child(b)
 	_gap()
+	_label(tr("SET_QUALITY"), 22, CYAN)
+	var qrow := _row()
+	var qgroup := ButtonGroup.new()
+	var walls: Array[Button] = []
+	for q: String in Career.QUALITIES:
+		var b := Button.new()
+		b.text = tr("SET_QUALITY_" + q.to_upper())
+		b.toggle_mode = true
+		b.button_group = qgroup
+		b.button_pressed = Career.quality() == q
+		b.pressed.connect(_set_quality.bind(q, walls))
+		qrow.add_child(b)
+	_label(tr("SET_QUALITY_HINT"), 16, DIM)
+	_gap()
+	_label(tr("SET_WALLS"), 22, CYAN)
+	var wrow := _row()
+	var wgroup := ButtonGroup.new()
+	for detailed in [true, false]:
+		var b := Button.new()
+		b.text = tr("SET_WALLS_ON" if detailed else "SET_WALLS_OFF")
+		b.toggle_mode = true
+		b.button_group = wgroup
+		b.button_pressed = Career.wall_detail() == detailed
+		b.pressed.connect(_set_walls.bind(detailed))
+		wrow.add_child(b)
+		walls.append(b)
+	_gap()
 	_label(tr("SET_SCENES"), 22, CYAN)
 	var skipped := Career.SCENES.filter(Career.skip_setting).size()
 	_button(tr("SET_SCENES_NONE") if skipped == 0 else tr("SET_SCENES_SOME") % [skipped, Career.SCENES.size()], _show.bind(_screen_scenes))
@@ -1135,6 +1180,19 @@ func _screen_licences() -> void:
 		_space(col, 12)
 	_gap(4)
 	_back_button(back)
+
+
+func _set_walls(detailed: bool) -> void:
+	Career.set_wall_detail(detailed)
+	get_tree().call_group("city", "apply_wall_detail")
+
+
+## Graphics quality; `walls` = the building detail buttons (detailed, plain), which follow it.
+func _set_quality(q: String, walls: Array[Button]) -> void:
+	Career.set_quality(q)
+	Career.apply_quality(get_tree())
+	for i in walls.size():
+		walls[i].set_pressed_no_signal(Career.wall_detail() == (i == 0))
 
 
 func _set_volume(v: float, key: String, pct: Label) -> void:
@@ -1236,9 +1294,82 @@ func _screen_pause() -> void:
 	_button(tr("MENU_CONTROLS"), _show.bind(_screen_controls))
 	_button(tr("MENU_SETTINGS"), _show.bind(_screen_settings))
 	if not Career.tutorial:
+		_button(tr("MENU_STATS"), _show_live_stats.bind(_screen_pause))
 		_button(tr("PAUSE_RESTART"), _ask_restart.bind(Career.slot, _screen_pause))
 	_button(tr("PAUSE_TUT_LEAVE") if Career.tutorial else tr("PAUSE_EXIT"), _exit_to_menu)
 	_button(tr("PAUSE_QUIT"), _quit_game)
+
+
+# ---------------------------------------------------------------- career stats (career_stats.gd)
+
+func _show_live_stats(from: Callable) -> void:
+	_show(_screen_stats.bind(state.summary(), from))
+
+
+## `d`: a save, or the running career in the same shape (GameState.summary). `from`: the screen Back goes to.
+func _screen_stats(d: Dictionary, from: Callable) -> void:
+	var back := _show.bind(from)
+	_back = back
+	_title(tr("STAT_TITLE") % Career.shown_name(str(d.get("name", ""))))
+	var s := CareerStats.from_save(d, Career.day_of(d))
+	if int(s.from) > 1:
+		_label(tr("STAT_SINCE") % int(s.from), 17, DIM)
+	var col := _scroll_column()
+	_stat_head(tr("STAT_RIDES"), col)
+	_stat(tr("STAT_DAY"), str(Career.day_of(d)), col)
+	_stat(tr("STAT_DONE"), str(int(d.get("completed", d.get("rides", 0)))), col)
+	_stat(tr("STAT_RATING"), "★%.1f" % Career.rating_of(d), col)
+	_stat(tr("STAT_STARS"), "★%.2f" % (float(s.stars) / float(s.rated)) if float(s.rated) > 0.0 else "-", col)
+	_stat(tr("STAT_DISTANCE"), Economy.distance(float(s.metres)), col)
+	_stat(tr("STAT_BEST_FARE"), Economy.money(float(s.best_fare)), col)
+	_stat(tr("STAT_BEST_TIP"), Economy.money(float(s.best_tip)), col)
+	_stat(tr("STAT_BEST_DAY"), tr("STAT_BEST_DAY_V") % [Economy.money(float(s.best_day)), int(s.best_day_no)] if int(s.best_day_no) > 0 else "-", col)
+	_stat_head(tr("STAT_DAMAGE"), col)
+	_stat(tr("STAT_WRECKS"), str(int(s.wrecks)), col)
+	_stat(tr("STAT_CRASHES"), "%d %%" % roundi(float(s.damage)), col)
+	var avg := CareerStats.per_ten(s)
+	_stat(tr("STAT_PER_TEN"), "%d %%" % roundi(avg) if avg >= 0.0 else tr("STAT_LATER"), col)
+	_stat(tr("STAT_LAST_TEN"), "%d %%" % roundi(CareerStats.last_ten(s)) if avg >= 0.0 else tr("STAT_LATER"), col)
+	_stat(tr("STAT_REPAIRED"), "%d %%" % roundi(float(s.repaired)), col)
+	_stat(tr("STAT_REPAIR_COST"), Economy.money(float(s.out.get("BANK_REPAIR", 0.0))), col)
+	_stat_head(tr("STAT_POLICE"), col)
+	_stat(tr("STAT_STOPS"), str(int(s.stops)), col)
+	_stat(tr("STAT_FINES"), Economy.money(float(s.out.get("BANK_FINES", 0.0))), col)
+	_stat(tr("STAT_ESCAPED"), str(int(s.escaped)), col)
+	_stat(tr("STAT_ARRESTS"), str(int(s.arrests)), col)
+	_stat_head(tr("STAT_PAX"), col)
+	_stat_list(s.types, func(k: String) -> String: return tr("STAT_PAX_" + k), func(v: float) -> String: return str(int(v)), col)
+	for side: String in ["in", "out"]:
+		_stat_head(tr("STAT_MONEY_" + side.to_upper()) % Economy.money(CareerStats.total(s[side])), col)
+		_stat_list(s[side], func(k: String) -> String: return tr(k), func(v: float) -> String: return Economy.money(v), col)
+	_gap(4)
+	_back_button(back)
+
+
+func _stat_head(text: String, col: Node) -> void:
+	if col.get_child_count() > 0:
+		_space(col, 10)
+	_label(text, 20, CYAN, col)
+
+
+func _stat(what: String, value: String, col: Node) -> void:
+	var r := _row(col)
+	_label(what, 18, DIM, r)
+	var v := _label(value, 18, TEXT, r)
+	v.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	v.size_flags_horizontal = Control.SIZE_SHRINK_END
+	_space(r, 0)
+	r.get_child(-1).custom_minimum_size.x = 10.0   # clear of the scroll bar
+
+
+## Rows for a {key: number}, the biggest first.
+func _stat_list(values: Dictionary, name_of: Callable, text_of: Callable, col: Node) -> void:
+	var keys := values.keys()
+	keys.sort_custom(func(a: String, b: String) -> bool: return float(values[a]) > float(values[b]))
+	for k: String in keys:
+		_stat(name_of.call(k), text_of.call(float(values[k])), col)
+	if keys.is_empty():
+		_stat("-", "", col)
 
 
 func _tutorial_skip() -> void:
@@ -1278,6 +1409,8 @@ func _screen_over() -> void:
 		_button(tr("OVER_START_CAREER"), _career_after_tutorial)
 	if Career.slot > 0 and not Career.tutorial:
 		_button(tr("OVER_RESTART"), _restart.bind(Career.slot))   # (it's over: nothing to lose, nothing to ask)
+	if not Career.tutorial:
+		_button(tr("MENU_STATS"), _show_live_stats.bind(_screen_over))
 	_button(tr("OVER_MENU"), _exit_to_menu)
 	if Career.slot > 0 and not Career.tutorial:
 		_button(tr("OVER_NEW"), _new_in_this_slot)

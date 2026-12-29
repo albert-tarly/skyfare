@@ -1,9 +1,9 @@
-"""Alternatives for one ElevenLabs sound effect, and a page to listen and pick.
+"""Alternatives for one ElevenLabs sound effect (or several: "## <group>" lines, one pick in each), and a page to listen and pick.
 
     python tools/sfx_trials.py neon_buzz [--force]
 reads tools/sfx_trials/<name>.txt (id | seconds | influence | prompt), makes the missing takes in
 export/sfx_ab/<name>/<id>.mp3 (key: ELEVENLABS_API_KEY, process or Windows user variable; never typed here),
-then writes export/sfx_trials_<name>.html: the current assets/audio/el/<name>.mp3 first, then every take with
+("= id | file | note" = a sound we have already), then writes export/sfx_trials_<name>.html: the current assets/audio/el/<name>.mp3 first, then every take with
 its prompt, a pick button and a comment box; the page builds a line to paste back to Claude.
 """
 import html
@@ -11,6 +11,7 @@ import json
 import os
 import sys
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -32,20 +33,29 @@ def api_key():
 def main():
     name = sys.argv[1]
     force = "--force" in sys.argv
-    plan = []
+    plan, rows, group = [], [], name
+    if os.path.exists(os.path.join(ROOT, "assets", "audio", "el", name + ".mp3")):
+        rows.append((name, "current", "assets/audio/el/%s.mp3" % name, "the take in the game now", 0, 0))
     with open(os.path.join(ROOT, "tools", "sfx_trials", name + ".txt"), encoding="utf-8") as f:
         for line in f:
-            if line.strip() and not line.startswith("#"):
+            if line.startswith("## "):
+                group = line[3:].strip()
+            elif line.startswith("= "):
+                i, src, note = [p.strip() for p in line[2:].split("|", 2)]
+                rows.append((group, i, src, note, 0, 0))
+            elif line.strip() and not line.startswith("#"):
                 i, sec, infl, prompt = [p.strip() for p in line.split("|", 3)]
                 plan.append((i, float(sec), float(infl), prompt))
+                rows.append((group, i, "export/sfx_ab/%s/%s.mp3" % (name, i), prompt, float(sec), float(infl)))
     out_dir = os.path.join(ROOT, "export", "sfx_ab", name)
     os.makedirs(out_dir, exist_ok=True)
-    key = None
-    for i, sec, infl, prompt in plan:
+    key = api_key() if any(force or not os.path.exists(os.path.join(out_dir, p[0] + ".mp3")) for p in plan) else None
+
+    def make(p):
+        i, sec, infl, prompt = p
         out = os.path.join(out_dir, i + ".mp3")
         if os.path.exists(out) and not force:
-            continue
-        key = key or api_key()
+            return
         body = json.dumps({"text": prompt, "duration_seconds": sec, "prompt_influence": infl}).encode()
         req = urllib.request.Request("https://api.elevenlabs.io/v1/sound-generation?output_format=mp3_44100_128",
                                      data=body, method="POST",
@@ -53,14 +63,19 @@ def main():
         with urllib.request.urlopen(req) as r, open(out, "wb") as f:
             f.write(r.read())
         print("made", i)
-    rows = [("current", "assets/audio/el/%s.mp3" % name, "the take in the game now", 0, 0)]
-    rows += [(i, "export/sfx_ab/%s/%s.mp3" % (name, i), p, s, inf) for i, s, inf, p in plan]
+
+    with ThreadPoolExecutor(4) as ex:
+        list(ex.map(make, plan))
     page = os.path.join(ROOT, "export", "sfx_trials_%s.html" % name)
     items = []
-    for i, src, prompt, sec, inf in rows:
+    last = None
+    for group, i, src, prompt, sec, inf in rows:
+        if group != last and group != name:
+            items.append("<h3>%s</h3>" % html.escape(group))
+        last = group
         rel = os.path.relpath(os.path.join(ROOT, src), os.path.dirname(page)).replace(os.sep, "/")
-        meta = "" if i == "current" else " <small>%gs, follows the text %d %%</small>" % (sec, inf * 100)
-        items.append(f"""<div class="t"><label><input type="radio" name="pick" value="{i}"> <b>{i}</b></label>{meta}
+        meta = "" if not sec else " <small>%gs, follows the text %d %%</small>" % (sec, inf * 100)
+        items.append(f"""<div class="t"><label><input type="radio" name="{html.escape(group)}" value="{i}"> <b>{i}</b></label>{meta}
 <audio controls preload="auto" src="{html.escape(rel)}"></audio><p>{html.escape(prompt)}</p>
 <input class="c" data-id="{i}" placeholder="comment (optional)"></div>""")
     with open(page, "w", encoding="utf-8", newline="\n") as f:
@@ -72,15 +87,17 @@ body {{ background: #0b0f24; color: #dfe6ff; font: 15px/1.4 system-ui, sans-seri
 #out {{ background: #0b1030; border: 1px solid #2a3470; padding: 10px; border-radius: 6px; font-family: Consolas, monospace; white-space: pre-wrap; }}
 small {{ color: #6f7aa0; }}
 </style></head><body><h2>{name}: alternatives</h2>
-<p>Play each one (the logo blink takes about 0.7 s; the game plays it quietly). Pick one, add comments if you like, then copy the
+<p>Play each one. Pick one in each group, add comments if you like, then copy the
 box at the bottom and paste it to Claude.</p>
 {"".join(items)}
 <button onclick="navigator.clipboard.writeText(document.getElementById('out').textContent)">Copy</button>
 <div id="out"></div>
 <script>
 function upd() {{
-  const p = document.querySelector('input[name=pick]:checked');
-  let s = "{name} pick = " + (p ? p.value : "(none)");
+  let s = "{name}";
+  new Set([...document.querySelectorAll('input[type=radio]')].map(e => e.name)).forEach(g => {{
+    const p = [...document.querySelectorAll('input[type=radio]')].find(e => e.name === g && e.checked);
+    s += "\\n" + g + " pick = " + (p ? p.value : "(none)"); }});
   document.querySelectorAll('.c').forEach(c => {{ if (c.value.trim()) s += "\\n" + c.dataset.id + ": " + c.value.trim(); }});
   document.getElementById('out').textContent = s;
 }}

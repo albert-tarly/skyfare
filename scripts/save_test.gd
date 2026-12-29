@@ -9,7 +9,8 @@ const LANES := Vector3(35.0, 1300.0, 35.0)
 const TYPES := ["EXEC", "VIP", "PARTIER", "SHADY", "TOURIST", "COUPLE", "ELDER", "ANDROID", "STREAMER", "WORKER"]
 const CASES := ["offers", "pickup", "called_off", "boarding", "hello", "types", "getting_off", "window_closed", "corner",
 	"pull_over", "stop", "stop_pax", "stop_line", "chase", "manhunt", "smog_chase", "arrest", "receipt", "jail", "nap", "wreck", "wreck_chase",
-	"empty_tank", "tow", "fuel", "food", "pod", "arriving", "leaving", "room", "repair", "breathe", "restart", "no_twice"]
+	"empty_tank", "tow", "fuel", "food", "pod", "arriving", "leaving", "room", "repair", "breathe", "restart", "no_twice",
+	"fresh_rides", "talks", "floors"]
 
 static var started := false
 
@@ -230,6 +231,133 @@ func _case_offers() -> void:
 	_check(float(fares.get("offer_timer")) > 5.0, "they stay as long as they would have")
 
 
+## Bust, wreck, tow: the rides on offer afterwards start near where the taxi is now (owner, 2026-12-28).
+func _case_fresh_rides() -> void:
+	for how: String in ["bust", "wreck", "tow"]:
+		await _start(Vector3(1435.0, 1300.0, 35.0))
+		await _until(func() -> bool: return not (fares.get("offers") as Array).is_empty())
+		var old: Array = (fares.get("offers") as Array).map(func(o: Dictionary) -> Vector3: return o.pickup)
+		fares.set("offer_timer", 1000.0)
+		var navi: Node = main.find_children("*", "", true, false).filter(func(n: Node) -> bool: return n.has_method("navi_on"))[0]
+		navi.call("route_to", "home" if how == "bust" else "food")
+		_check(navi.call("navi_on"), how + ": a Navi route is on")
+		match how:
+			"bust": police.call("_impound", 500.0)
+			"wreck": needs.call("_replace_car")
+			"tow": needs.call("_tow")
+		if how == "bust":
+			await _until(func() -> bool: return police.get("_receipt") != null)
+			state.paused = false
+		cut.set("_t", 1000.0)
+		await _until(func() -> bool: return not (fares.get("offers") as Array).is_empty())
+		_check(not navi.call("navi_on"), how + ": the Navi route is gone")
+		var here := car.global_position
+		var far := 0.0
+		for o: Dictionary in fares.get("offers"):
+			far = maxf(far, Vector2(o.pickup.x - here.x, o.pickup.z - here.z).length())
+			_check(not old.has(o.pickup), how + ": a new ride")
+		_check(far < 600.0, how + ": all near the taxi (%.0f m at most)" % far)
+
+
+## The Tourist's talk fits the place; the driver's chase lines come once a chase, the smog ones only in the smog.
+func _case_talks() -> void:
+	await _start()
+	_on_board("TOURIST")
+	for at: Array in [   # place, facing (0 = the city, 180 = the sea, 90 = along the coast), talks
+			[Vector3(35, 1300, 35), 0, ["TALK1", "TALK2"]], [Vector3(35, 700, 35), 180, ["TALK3", "TALK4"]],
+			[Vector3(35, 1300, 2400), 180, ["TALK2"]],
+			[Vector3(35, 60, 3400), 180, ["TALK5", "TALK6"]], [Vector3(35, 60, 3400), 90, ["TALK5", "TALK6"]],
+			[Vector3(35, 60, 3400), 0, ["TALK6"]], [Vector3(35, 60, 4150), 180, ["TALK5", "TALK6"]],
+			[Vector3(35, 320, 3400), 180, ["TALK6"]], [Vector3(35, 1140, 3400), 180, []],
+			[Vector3(35, 1000, 2700), 0, ["TALK1", "TALK2"]], [Vector3(35, 1140, 3400), 0, ["TALK1", "TALK2"]],
+			[Vector3(35, 500, 2700), 0, ["TALK2", "TALK3"]], [Vector3(35, 100, 2720), 0, ["TALK2", "TALK3"]]]:
+		car.global_position = at[0]
+		car.global_rotation = Vector3(0, deg_to_rad(at[1]), 0)
+		_check((fares.call("_talks_here") as Array).is_typed(), "a list the ride can use")
+		_same(Array(fares.call("_talks_here")), at[2], "the Tourist at %s facing %d" % [at[0], at[1]])
+	for part: String in ["TALK3", "TALK4", "TALK5", "TALK6"]:
+		_same((fares.call("_part_lines", part) as Array).size(), 4 if part == "TALK6" else 6, part + ": every line")
+	var st: Node = main.find_children("*", "", true, false).filter(func(n: Node) -> bool: return n is SelfTalk)[0]
+	st.set_process(false)
+	var talk: Node = st.get("talk")
+	police.set("heat", 2)
+	var said := func(unseen: float, kmh: float, smog: bool) -> String:
+		talk.call("stop")
+		for p: AudioStreamPlayer in Sfx._voice_pool:
+			p.stop()
+		police.set("_unseen", unseen)
+		for i in 12:
+			st.call("_chase_lines", kmh, smog)
+		return str(st.get("_playing")) if talk.call("busy") else ""
+	_same(said.call(0.0, 60.0, false), "", "slow: nothing")
+	_same(said.call(3.0, 180.0, false), "", "out of sight but not in the smog: nothing")
+	_same(said.call(0.0, 180.0, false), "FLEE", "running")
+	_same(said.call(0.0, 180.0, false), "", "once a chase")
+	_same(said.call(0.0, 180.0, true), "", "seen in the smog: nothing")
+	_same(said.call(3.0, 40.0, true), "HIDE", "hidden in the smog")
+	_same(said.call(3.0, 40.0, true), "", "once a chase too")
+
+
+## What the driver says after a bang: "Sorry, wall." to walls only, its own lines to other cars.
+func _case_bumps() -> void:
+	await _start()
+	var st: Node = main.find_children("*", "", true, false).filter(func(n: Node) -> bool: return n is SelfTalk)[0]
+	var talk: Node = st.get("talk")
+	for what: Array in [["a car", World.LAYER_TRAFFIC, "BUMP", false], ["a wall", World.LAYER_WORLD, "SCRAPE", true]]:
+		var body := AnimatableBody3D.new()
+		body.collision_layer = what[1]
+		var shape := CollisionShape3D.new()
+		shape.shape = BoxShape3D.new()
+		(shape.shape as BoxShape3D).size = Vector3(4, 8, 8)
+		body.add_child(shape)
+		main.add_child(body)
+		var hits := [0]
+		var count := func(_s: float) -> void: hits[0] += 1
+		car.connect("crashed", count)
+		body.global_position = car.global_position + Vector3.RIGHT * 9.0
+		car.velocity = Vector3.RIGHT * 25.0
+		await _until(func() -> bool: return hits[0] > 0, 5.0)
+		_same(car.get("hit_vehicle"), what[2] == "BUMP", "%s: another car?" % what[0])
+		_same(car.get("hit_wall"), what[3], "%s: a wall?" % what[0])
+		body.queue_free()
+		car.disconnect("crashed", count)
+		car.velocity = Vector3.ZERO
+		await _until(func() -> bool: return str(st.get("_playing")) == what[2] and talk.call("busy"), 8.0)
+		_same(st.get("_playing"), what[2], "%s: whose lines" % what[0])
+		talk.call("stop")
+		await _frames(30)
+		st.set("_scrape_said", -1e9)
+	car.set("hit_wall", false)   # (a roof)
+	var walls := 0
+	for i in 60:
+		talk.call("stop")
+		st.set("_playing", "")
+		if st.call("_moment", "SCRAPE", true) and int((st.get("_last") as Dictionary).SCRAPE) == 3:
+			walls += 1
+	_same(walls, 0, "a roof is never called a wall")
+	talk.call("stop")
+
+
+## Pads on the towers' walls lie level with a floor slab.
+func _case_floors() -> void:
+	await _start()
+	var off := 0.0
+	var n := 0
+	for x in range(-12, 13):
+		for z in range(-12, 13):
+			var stop: Dictionary = fares.call("_wall_stop", Vector2i(x, z))
+			if not stop.is_empty():
+				var y := (float(stop.pos.y) - 2.5) / World.FLOOR_HEIGHT
+				off = maxf(off, absf(y - roundf(y)))
+				n += 1
+			var st := Stations.at(x, z)
+			if not st.is_empty() and st.kind == "wall":
+				var sy := float(st.pos.y) / World.FLOOR_HEIGHT
+				off = maxf(off, absf(sy - roundf(sy)))
+				n += 1
+	_check(n > 100 and off < 0.01, "%d pads on the floor lines (off by %.3f floors at most)" % [n, off])
+
+
 func _case_pickup() -> void:
 	await _start()
 	_order()
@@ -237,7 +365,7 @@ func _case_pickup() -> void:
 	_same_ride(await _again())
 	_check((fares.get("offers") as Array).is_empty(), "no new offers")
 	var zones: Array = (main.get("_state") as GameState).fares.get("city").get("keep_clear")
-	_same(zones.size(), 4, "the stops are kept clear")
+	_same(zones.size(), 5, "the stops are kept clear")   # (two stops + the three in front of the garages: main.gd runway)
 
 
 func _case_called_off() -> void:
@@ -388,7 +516,7 @@ func _case_stop_pax() -> void:
 
 ## The passenger's word on the police over the choice, when they are there at once; choosing doesn't cut it.
 func _case_stop_line() -> void:
-	for type: String in ["SHADY", "EXEC", "COUPLE"]:
+	for type: String in ["SHADY", "EXEC", "COUPLE"]:   # (when the Shady one says which: _case_tail)
 		await _start()
 		_on_board(type)
 		police.call("_offend", "POLICE_SPEEDING", Economy.FINE_SPEEDING)
@@ -400,6 +528,38 @@ func _case_stop_line() -> void:
 		police.call("_choose", 0)
 		await _frames(5)
 		_check("POLICE" in str(said.call()), "goes on after it")
+
+
+## "I told you to lose the tail!" only after the Shady Client has said "Lose it." on this ride, and while it is there.
+func _case_tail() -> void:
+	await _start()
+	_on_board("SHADY")
+	var fare: Dictionary = fares.get("fare")
+	var talk: Node = fares.get("talk")
+	var lines := func(stopped: bool) -> Array:
+		fares.set("_pulled_over", stopped)
+		var out: Array = fares.call("_true_beats", "POLICE").map(func(b: Array) -> int: return int(str(b[0]).right(1)))
+		fares.set("_pulled_over", false)
+		return out
+	fare.tail = "on"
+	_same(lines.call(false), [2], "never asked, flying")
+	_same(lines.call(true), [3], "never asked, stopped")
+	fare.t = Economy.PAX_TALK_AFTER
+	for i in 40:   # until it's the talk about the grey car
+		talk.call("stop")
+		talk.set("_quiet", 0.0)
+		fare.talked = false
+		await _until(func() -> bool: return fare.talked, 20.0)
+		if str(RideTalk.now.get("key", "")).begins_with("PAX_SHADY_TALK1"):
+			break
+	_check(not fare.get("told_tail", false), "not asked yet as the talk begins")
+	await _until(func() -> bool: return RideTalk.now.get("key", "") == "PAX_SHADY_TALK1_5", 40.0)
+	_check(fare.get("told_tail", false), "asked out loud")
+	_same(lines.call(false), [1], "asked, flying")
+	_same(lines.call(true), [1], "asked, stopped")
+	fare.tail = "lost"
+	_same(lines.call(false), [2], "the tail is lost already, flying")
+	_same(lines.call(true), [3], "the tail is lost already, stopped")
 
 
 ## Never the same type twice in a row, after loading either.
@@ -642,6 +802,28 @@ func _case_room() -> void:
 
 
 ## The garage's two repairs, in the room and on the pad.
+## The career's counted-up numbers (career_stats.gd), the Stats screen, and a save from before they existed.
+func _case_stats() -> void:
+	await _start(LANES, {})
+	car.emit_signal("hurt", 12.0)
+	CareerStats.ride(state.stats, "PARTIER", 120.0, 14.0)
+	state.earn(134.0, "BANK_FARE")
+	state.charge(75.0, "BANK_REPAIR")
+	CareerStats.count(state.stats, "wrecks")
+	var before := state.stats.duplicate(true)
+	await _again()
+	for k: String in before:
+		if k != "metres":
+			_same(JSON.parse_string(JSON.stringify(before[k])), JSON.parse_string(JSON.stringify(state.stats[k])), "stats: " + k)
+	_check(is_equal_approx(float(state.stats.damage), 12.0) and int(state.stats.types.get("PARTIER", 0)) == 1, "counted once")
+	menu.call("_open_pause")
+	menu.call("_show_live_stats", menu.get("_screen_pause"))
+	await _frames(3)
+	menu.call("_resume")
+	var old := CareerStats.from_save({"rides": 40}, 9)
+	_check(int(old.from) == 9 and int(old.rides) == 0 and CareerStats.per_ten(old) < 0.0, "an older career counts from today")
+
+
 func _case_repair() -> void:
 	await _start(LANES, {"where": "home", "damage": 70.0, "sonar": 50.0})
 	await _until(func() -> bool: return bool(home.get("inside")) and not cut.get("busy"))

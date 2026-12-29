@@ -393,7 +393,8 @@ func _refresh() -> void:
 		var fare: Dictionary = fares.get("fare")
 		if not fare.is_empty():
 			out += "\n\n[font_size=20][color=%s][b]%s[/b][/color][/font_size]" % [job, _esc(tr("PHONE_ON_RIDE"))]
-			out += "\n[font_size=22]%s[/font_size]" % _esc(Passengers.name_text(fare.get("name", {})))
+			out += "\n[font_size=22]%s[/font_size]   [color=%s]★%.1f[/color]" % [_esc(Passengers.name_text(fare.get("name", {}))),
+				dim, float(fare.get("passenger_rating", 5.0))]
 			out += "\n" + _esc(StopNames.display_name(fare.pickup_info) + "  →  " + StopNames.display_name(fare.dropoff_info))
 			out += "\n" + _esc(Economy.money(float(fare.price)))
 		out += "\n\n[color=%s]%s[/color]" % [dim, _esc(tr("PHONE_ON_RIDE_NOTE"))]

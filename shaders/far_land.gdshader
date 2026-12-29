@@ -10,9 +10,9 @@ uniform float suburb_z = 2695.0;
 uniform float beach_z = 4025.0;
 
 const vec3 LAWN = vec3(0.32, 0.5, 0.24);
-const vec3 ROAD = vec3(0.16, 0.16, 0.17);
+const vec3 ROAD = vec3(0.18, 0.18, 0.19);
 const vec3 WALK = vec3(0.62, 0.6, 0.56);
-const vec3 POOL = vec3(0.25, 0.75, 0.9);
+const vec3 POOL = vec3(0.16, 0.66, 0.82);
 const vec3 SAND = vec3(0.86, 0.78, 0.6);
 const vec3 DIRT = vec3(0.36, 0.31, 0.24);
 

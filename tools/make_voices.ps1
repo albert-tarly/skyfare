@@ -153,8 +153,10 @@ $HAND = @("en/driver_yawn_m", "en/driver_yawn_f", "uk/driver_yawn_m", "uk/driver
     "uk/pax_couple_talk2_4_d_m", "uk/pax_streamer_talk1_4_d_m", "uk/pax_tourist_talk1_6_d_m", "ru/pax_exec_talk2_1_m",
     "uk/self_fuel_2_m", "uk/self_fuel_2_f", "uk/self_idle_5_m", "uk/self_idle_5_f",
     "uk/pax_partier_talk2_5_m", "uk/pax_partier_talk2_5_f", "ru/pax_partier_talk2_5_m", "ru/pax_partier_talk2_5_f",   # retching by hand (2026-12-11)
+    "uk/pax_exec_talk1_2_d_m",   # owner by hand 2026-12-29 (weight on "den")
     "uk/pax_exec_talk1_2_d_f",   # owner by hand 2026-12-12 (accent; tools/redo/exec_uk_f*.txt)
     "uk/pax_android_board_3_b_d_f", "uk/pax_android_board_3_b_d_m", "uk/pax_tourist_board_1_b_d_m",   # by hand 2026-12-18 (tools/redo/board_redo3.txt)
+    "uk/pax_tourist_talk3_2_d_f", "uk/pax_tourist_talk3_2_d_m", "uk/pax_tourist_talk3_4_d_f", "uk/pax_tourist_talk3_4_d_m",   # by hand 2026-12-29 (a real soft g in "smog")
     "ru/pax_partier_bad_3_f",   # by hand 2026-12-25, breath cut off the end
     # Joined from pieces 2026-12-25: first sentence + the recorded hiccup (hiccup_m/_f) + second sentence; raw takes in export/voice_ab/settled/police
     "en/pax_partier_police_1_m", "ru/pax_partier_police_1_m", "uk/pax_partier_police_1_m", "uk/pax_partier_police_1_f")
@@ -162,11 +164,26 @@ $HAND = @("en/driver_yawn_m", "en/driver_yawn_f", "uk/driver_yawn_m", "uk/driver
 $FAREWELL_UK = "Farewell>$(Cyr 0x424, 0x44d, 0x440, 0x432, 0x435, 0x43b)"
 $SKARHU_UK = "$(Cyr 0x421, 0x43a, 0x430, 0x440, 0x433, 0x443)>$(Cyr 0x421, 0x43a, 0x430)+$(Cyr 0x440, 0x445, 0x433, 0x443)"
 $OVER = @{
+    # Bump lines, "minus vibe", the engine that does not hum (owner's picks, 2026-12-29). ru self_bump_1_m: denoised afterwards (voice_round.py, strong).
+    "self_bump_1_f" = @{ en = @{ tags = "[wincing] [apologetic] "; after = " [short pause]" }; ru = @{ tags = "[embarrassed] [quick] "; after = " [short pause]" }; uk = @{ tags = "[embarrassed] [quick] "; after = " [short pause]" } }
+    "self_bump_1_m" = @{ en = @{ tags = "[embarrassed] [quick] "; after = " [short pause]" }; ru = @{ tags = "[embarrassed] [quick] "; after = " [short pause]" }; uk = @{ tags = "[startled] "; after = " [short pause]" } }
+    "self_bump_2_f" = @{ en = @{ tags = "[indignant] [loud] "; after = " [short pause]" }; ru = @{ tags = "[startled] [angry] "; after = " [short pause]" }; uk = @{ tags = "[furious] [snarling] "; after = " [short pause]"; stability = 0.0 } }
+    "self_bump_2_m" = @{ en = @{ tags = "[startled] [angry] "; after = " [short pause]" }; ru = @{ tags = "[startled] [angry] "; after = " [short pause]" }; uk = @{ tags = "[indignant] [loud] "; after = " [short pause]" } }
+    "self_bump_3_f" = @{ en = @{ tags = "[sarcastic] [shouting] "; after = " [short pause]" }; ru = @{ tags = "[sarcastic] [shouting] "; after = " [short pause]" }; uk = @{ tags = "[sarcastic] [shouting] "; after = " [short pause]" } }
+    "self_bump_3_m" = @{ en = @{ tags = "[sarcastic] [shouting] "; after = " [short pause]" }; ru = @{ tags = "[sarcastic] [shouting] "; after = " [short pause]" }; uk = @{ tags = "[sarcastic] [shouting] "; after = " [short pause]" } }
+    "pax_streamer_talk1_5_f" = @{ ru = @{ tags = "[confused] [laughing] [talking to a camera] "; after = " [short pause]" }; uk = @{ tags = "[confused] [laughing] [talking to a camera] "; after = " [short pause]" } }
+    "pax_streamer_talk1_5_m" = @{ ru = @{ tags = "[laughing] [puzzled] "; after = " [short pause]" }; uk = @{ tags = "[bubbly] [loud] [talking to a camera] "; after = " [short pause]" } }
+    "pax_tourist_talk2_4_d_f" = @{ en = @{ tags = "[deadpan] "; after = " [short pause]" }; ru = @{ tags = "[wry] [shrugging] "; after = " [short pause]" }; uk = @{ tags = "[wry] [shrugging] "; after = " [short pause]" } }
+    "pax_tourist_talk2_4_d_m" = @{ en = @{ tags = "[deadpan] "; after = " [short pause]" } }
+    # "Every day is busy" (2026-12-28). ru: denoised (ffmpeg highpass=f=70,afftdn=nr=12:nf=-25). "Turn left" (talk1_3_b_*) = cut out of the older, longer takes: do not regenerate.
+    "pax_exec_talk1_3_m" = @{ uk = @{ tags = "[sarcastic] [amused] [smug] [businesslike] " } }
     # The Farewell takes: "[exhales]" keeps the last word whole; the breath was then cut off with a 70-100 ms fade.
     "cop_rights_2" = @{ en = @{ after = " [exhales]" }; uk = @{ after = " [exhales]"; tags = "[mocking, calm] " } }
     "driver_rage_7_f" = @{ en = @{ after = " [growls angrily] {ARGH}" }; uk = @{ after = " [angry shout] {ARGH}"; stability = 0.5; swap = $FAREWELL_UK }
                             ru = @{ tags = "[furious, speaking clearly] "; after = " [growls furiously] [angry shout] {ARGH}"; stability = 0.5 } }
     "driver_rage_7_m" = @{ en = @{ after = " [growls angrily] {ARGH}" }; uk = @{ after = " [growls angrily] {ARGH}"; swap = $FAREWELL_UK } }
+    "pax_tourist_talk3_5_m" = @{ uk = @{ langtag = "accent"; stability = 1.0 } }
+    "pax_tourist_talk5_4_d_f" = @{ en = @{ after = " [pause]" } }
     "self_idle_1_m" = @{ en = @{ after = " [exhales]"; stability = 0.5 } }
     "pax_exec_board_3_m" = @{ en = @{ after = " [exhales]"; stability = 1.0 } }   # ru: denoised (ffmpeg afftdn nr=20)
     "pax_exec_board_3_f" = @{ ru = @{ after = " [exhales]"; stability = 1.0 } }
@@ -200,6 +217,19 @@ $OVER = @{
     # Police / tip lines (2026-12-24, plans tools/redo/police_*.txt): a breath after takes the cut (+ a 70 ms fade after:
     # tools/denoise.py --fade-only; most of the first takes got that fade too, owner's picks).
     "pax_couple_police_1_p2_mm" = @{ en = @{ after = " [exhales]"; swap = "police?>police?!" }; uk = @{ after = " [exhales]"; swap = "$POLICE_UK>$POLICE_UK!" } }
+    # Driver's answers and retakes from the Ukrainian dialogue page (owner's picks, 2026-12-29)
+    "pax_partier_board_1_e_d_f" = @{ en = @{ tags = "[muttering to self] [ironic] " }; ru = @{ tags = "[muttering to self] [ironic] " }; uk = @{ tags = "[muttering to self] [ironic] " } }
+    "pax_partier_board_1_e_d_m" = @{ en = @{ tags = "[muttering to self] [ironic] " }; ru = @{ tags = "[laughing] [ironic] " }; uk = @{ tags = "[sighs] [amused] " } }
+    "pax_tourist_board_2_e_d_f" = @{ en = @{ tags = "[scoffs] [annoyed] " }; ru = @{ tags = "[sarcastic] [dry] " }; uk = @{ tags = "[sarcastic] [dry] " } }
+    "pax_tourist_board_2_e_d_m" = @{ en = @{ tags = "[scoffs] [annoyed] " }; ru = @{ tags = "[scoffs] [annoyed] " }; uk = @{ tags = "[scoffs] [annoyed] " } }
+    "pax_partier_board_1_e_d_she_f" = @{ ru = @{ tags = "[sighs] [amused] " }; uk = @{ tags = "[wry] [casual] " } }   # (en = the same take as without _she)
+    "pax_partier_board_1_e_d_she_m" = @{ ru = @{ tags = "[impressed] [playful] " }; uk = @{ tags = "[very ironic] [amused] " } }
+    "pax_exec_talk1_4_d_m" = @{ uk = @{ tags = "[irritated] [raising voice] "; swap = (Cyr 0x43A, 0x430, 0x436, 0x435, 0x20, 0x2014, 0x20, 0x43F, 0x440, 0x44F, 0x43C, 0x43E) + ">" + (Cyr 0x43A, 0x430, 0x436, 0x435, 0x20, 0x43F, 0x440, 0x44F, 0x43C, 0x43E) } }   # no pause at the dash
+    "pax_exec_talk2_2_d_m" = @{ uk = @{ tags = "[wry] [conversational] " } }
+    "pax_partier_talk1_2_d_m" = @{ uk = @{ tags = "[conversational] [slightly annoyed] " } }
+    "pax_vip_board_1_m" = @{ uk = @{ swap = (Cyr 0x41E, 0x431, 0x435, 0x440, 0x435, 0x436, 0x43D, 0x43E) + ">" + (Cyr 0x41E, 0x431, 0x435, 0x440, 0x415, 0x436, 0x43D, 0x43E) } }
+    "pax_shady_police_3_f" = @{ en = @{ tags = "[whispering] [tense] " }; ru = @{ tags = "[whispering] [tense] " }; uk = @{ tags = "[cold] [threatening] [quiet] " } }   # owner's picks, 2026-12-29
+    "pax_shady_police_3_m" = @{ en = @{ tags = "[whispering] [tense] " }; ru = @{ tags = "[whispering] [tense] " }; uk = @{ tags = "[cold] [threatening] [quiet] " } }   # owner's picks, 2026-12-29
     "pax_shady_police_2_m" = @{ uk = @{ after = " [exhales]"; swap = $KOPY_UK }; en = @{ after = " [exhales]" } }
     "pax_exec_police_1_f" = @{ en = @{ after = " [exhales]" } }
     "pax_exec_talk2_4_d_m" = @{ en = @{ after = " [exhales]" } }
@@ -294,8 +324,9 @@ $SELF_ACT = @{
     STORM = "[nervous] "; SMOG_IN = "[bracing] [muttering to self] "; SMOG_DEEP = "[uneasy] [quiet] "
     SMOG_OUT = "[relieved] "; IDLE = "[bored] [impatient] "; CRUISE = "[bored] [musing] "; NIGHT = "[tired] [wry] "
     DAWN = "[sighs] [resigned] "; GARAGE = "[sighs] [resigned] "; DEPOT = "[bitter] [muttering] "; FUEL = "[worried] "
-    HUNGRY = "[groaning] [hungry] "; TIRED = "[very sleepy] [yawning] "; SCRAPE = "[wincing] "; NEAR_CRASH = "[startled] "
+    HUNGRY = "[groaning] [hungry] "; TIRED = "[very sleepy] [yawning] "; SCRAPE = "[wincing] "; BUMP = "[startled] "; NEAR_CRASH = "[startled] "
     WATER = "[shivering] [wry] "
+    FLEE = "[panicked] [shouting] [fast] "; HIDE = "[whispering] [nervous] "
     LOST_COPS = "[relieved] [out of breath] "; TIP_GOOD = "[delighted] "; TIP_NONE = "[sarcastic] "; MONEY = "[proud] [wry] "
 }
 # Lines that play another line's takes (Passengers.SHARED_TAKES in scripts/passengers.gd): no takes of their own.
@@ -323,7 +354,7 @@ foreach ($row in (Import-Csv -Path (Join-Path $root "i18n/strings.csv") -Encodin
     if ($k -notmatch '^PAX_([A-Z]+)_([A-Z]+\d?)_') { continue }
     $type = $Matches[1]; $part = $Matches[2]; $act = $PAX_ACT[$type]
     $st = if ($act.Contains("stability")) { $act.stability } else { 0.5 }
-    if ($k -match '_D(_HE)?$') {   # _HE = the reply when the rider's partner is a husband (Passengers.line)
+    if ($k -match '_D(_HE|_SHE)?$') {   # _HE = the reply when the rider's partner is a husband, _SHE = about a woman rider (Passengers.line)
         foreach ($g in @(@("m", $DRIVER_M), @("f", $DRIVER_F))) {
             $lines["$($k.ToLower())_$($g[0])"] = @{ key = $k; voice = $g[1]; form = $g[0]; style = 0.4; model = "eleven_v3"
                 stability = 0.5; tags = $(if ($ASIDE_KEYS -contains $k) { $DRIVER_ASIDE } else { $DRIVER_REPLY }) }
@@ -448,7 +479,7 @@ foreach ($id in $lines.Keys) {
             voice_settings = $settings
         } | ConvertTo-Json -Compress
         $voice = if ($spec.role) { PaxVoice $spec.voices[$lang] $spec.role $lang } else { VoiceFor $spec.voice $lang }
-        if ($DryRun) { "$lang/$id [$model, $voice]: $full"; continue }
+        if ($DryRun) { "$lang/$id [$model, $voice, stability $($settings.stability)]: $full"; continue }
         $url = "https://api.elevenlabs.io/v1/text-to-speech/$($voice)?output_format=mp3_44100_128"
         Invoke-WebRequest -Uri $url -Method Post -Headers $headers -ContentType "application/json; charset=utf-8" `
             -Body ([Text.Encoding]::UTF8.GetBytes($body)) -OutFile $out -UseBasicParsing

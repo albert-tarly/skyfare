@@ -54,11 +54,11 @@ static func build(parent: Node3D, exterior: Node3D, skyfare := false) -> void:
 		_build_shell(parent, exterior)
 		_build_glass(parent, exterior)
 
-	var leather := _mat(Color(0.34, 0.12, 0.1), 0.45)
-	var leather_dark := _mat(Color(0.2, 0.07, 0.06), 0.5)
+	var leather := _seat_mat(Color(0.34, 0.12, 0.1))
+	var leather_dark := _seat_mat(Color(0.2, 0.07, 0.06))
 	if skyfare:   # gray, like the taxi's front seats (owner)
-		leather = _mat(Color(0.2, 0.2, 0.21), 0.5)
-		leather_dark = _mat(Color(0.12, 0.12, 0.13), 0.55)
+		leather = _seat_mat(Color(0.2, 0.2, 0.21))
+		leather_dark = _seat_mat(Color(0.12, 0.12, 0.13))
 	# the Skyfare cab is narrower: seats 10 cm narrower each, closer together, clear of the doors (owner)
 	var seat_x := 0.34 if skyfare else 0.37
 	var seat_w := 0.29 if skyfare else 0.34
@@ -147,6 +147,9 @@ static func build(parent: Node3D, exterior: Node3D, skyfare := false) -> void:
 		var post := _cyl(screen, 0.018, 0.53 + low, Vector3(side * 0.71 * k, 0.32 - low * 0.5, 0.35), Vector3.UP, chrome)
 		post.rotation.z = side * 0.12   # follows the inward lean of the doors
 	_box(screen, Vector3(1.38 * k, 0.5 + low, 0.01), Vector3(0, 0.32 - low * 0.5, 0.35), plexi)
+	var carving := GlassCarving.new()
+	carving.position = Vector3(0, -low, 0.357)   # (on the passengers' side)
+	screen.add_child(carving)
 
 
 ## The Skyfare taxi's windows seen from inside (the mirror): its outer glass is nearly black and hidden
@@ -383,6 +386,15 @@ static func _add(parent: Node3D, mesh: Mesh, pos: Vector3) -> MeshInstance3D:
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	parent.add_child(mi)
 	return mi
+
+
+## Old, slightly dirty leather (shaders/cab_seat.gdshader).
+static func _seat_mat(color: Color) -> ShaderMaterial:
+	var m := ShaderMaterial.new()
+	m.shader = preload("res://shaders/cab_seat.gdshader")
+	m.set_shader_parameter("color", color)
+	m.set_shader_parameter("dirt_tex", Deck.dirt())
+	return m
 
 
 static func _mat(color: Color, rough: float, metal := 0.0) -> StandardMaterial3D:

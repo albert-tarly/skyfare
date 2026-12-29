@@ -183,6 +183,52 @@ static func set_fullscreen(on: bool) -> void:
 	apply_window()
 
 
+## Windows, panels and dirt on the towers by day (tower_wall.gdshader); off = plain walls, for weaker computers. On by default.
+static func wall_detail() -> bool:
+	return bool(_read(SETTINGS).get("wall_detail", true))
+
+
+static func set_wall_detail(on: bool) -> void:
+	var s := _read(SETTINGS)
+	s["wall_detail"] = on
+	_write(SETTINGS, s)
+
+
+## Graphics quality (owner, 2026-12-29): how large the city is drawn before it's scaled up to the screen; panels stay sharp.
+## Medium = 67 %, sharpened (FSR 1): ~10.6 ms a frame instead of 17.5 on a GTX 1050 Ti, room for weather.
+## Low = that without the sharpening, no shadows, plain walls (wall_detail).
+const QUALITIES := ["high", "medium", "low"]
+
+
+## The saved level; "" = none yet (quality_pick.gd measures and picks one). Films, tests and tools are always "high",
+## unless they say `--quality=medium`.
+static func quality() -> String:
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--quality="):
+			return a.get_slice("=", 1)
+	if DisplayServer.get_name() == "headless" or Engine.get_write_movie_path() != "" or not OS.get_cmdline_user_args().is_empty():
+		return "high"
+	var q := str(_read(SETTINGS).get("quality", ""))
+	return q if q in QUALITIES else ""
+
+
+static func set_quality(q: String) -> void:
+	var s := _read(SETTINGS)
+	s["quality"] = q
+	s["wall_detail"] = q != "low"   # (can be changed on its own afterwards)
+	_write(SETTINGS, s)
+
+
+## Puts the level to work: the window here, the sun and the walls through their groups.
+static func apply_quality(tree: SceneTree) -> void:
+	var q := quality()
+	var full := q == "high" or q == ""
+	tree.root.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR if q == "medium" else Viewport.SCALING_3D_MODE_BILINEAR
+	tree.root.scaling_3d_scale = 1.0 if full else 0.67
+	tree.call_group("sky", "apply_quality")
+	tree.call_group("city", "apply_wall_detail")
+
+
 ## Puts the window in the saved mode. Not in headless runs or while recording a movie (tests, reels).
 static func apply_window() -> void:
 	# (--write-movie is not in OS.get_cmdline_args(): the engine eats it; ask the Engine instead)

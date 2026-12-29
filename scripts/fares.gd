@@ -15,6 +15,7 @@ extends Node3D
 ## and each type has its own pay / patience / tip rules and events (economy.gd PAX_*).
 
 signal offers_changed
+signal taxi_moved          # bust, wreck, tow: Navi drops its route (navigator.gd)
 signal ride_done(stars: int, tip: float, paid: bool)   # after the passenger got off (self_talk.gd)
 
 enum Stage { NONE, TO_PICKUP, ON_BOARD }
@@ -66,6 +67,7 @@ var auto_talk := true                    # false: lines only when someone else p
 
 
 func _ready() -> void:
+	_close_doorway()
 	_rng.randomize()
 	for a in OS.get_cmdline_user_args():   # (tests: the same stops and people every run)
 		if a.begins_with("--pax-seed="):
@@ -357,12 +359,17 @@ func _make_offer() -> Dictionary:
 			price = roundf(price * Economy.PAX_ELDER_PAY)
 		"SHADY":
 			price = roundf(price * Economy.PAX_SHADY_PAY)
+	var range_of: Array = Economy.PAX_RATING[type]
+	var rated := snappedf(_rng.randf_range(range_of[0], range_of[1]), 0.1)
+	var mood := Economy.rating_mood(type, rated)
+	price = roundf(price * (1.0 + Economy.rating_pay(rated)))
+	drain *= 1.0 - Economy.RATING_PATIENCE * mood
 	return {
 		"pickup": a, "dropoff": b, "pickup_info": pickup, "dropoff_info": dropoff,
 		"line": str(dropoff.get("line", "")),   # the hello that names this drop-off (_line_stop)
 		"price": price, "trip": trip, "est": est,
 		"patience_rate": 100.0 / (est * Economy.PATIENCE_SPAN) * drain,
-		"passenger_rating": snappedf(_rng.randf_range(3.6, 5.0), 0.1),
+		"passenger_rating": rated, "tip_rate": 1.0 + Economy.RATING_TIP * mood,
 		"shirt": shirt,
 		"skin": Color.from_hsv(_rng.randf_range(0.03, 0.1), _rng.randf_range(0.25, 0.6), _rng.randf_range(0.35, 0.95)),
 		"type": type, "female": female, "couple": couple,
@@ -464,7 +471,8 @@ func _wall_stop(cell: Vector2i, at_y := -1.0) -> Dictionary:
 	var t := CityGen.tower_spec(cell)
 	if t.is_empty():
 		return {}
-	var y := at_y if at_y > 0.0 else _random_height()
+	# The pad (HOVER below the taxi) lies level with a floor slab, never halfway up a window (owner, 2026-12-28).
+	var y := CityGen.off_ledge(cell, t, World.floor_line((at_y if at_y > 0.0 else _random_height()) - HOVER)) + HOVER
 	if y > float(t.h) - 10.0:
 		return {}
 	var faces := [[Vector3.RIGHT, Vector3.BACK, t.w, t.d], [Vector3.LEFT, Vector3.BACK, t.w, t.d],
@@ -732,6 +740,7 @@ func _complete() -> void:
 	if fare.sick:
 		state.charge(Economy.PAX_CLEANING_FEE, "BANK_CLEANING")
 	state.completed += 1
+	CareerStats.ride(state.stats, str(fare.type), pay, tip)
 	state.add_rating(stars)
 	if needs:
 		needs.call("on_ride_result", stars, tip)
@@ -765,7 +774,7 @@ func _settle() -> Dictionary:
 	var stars := stars_for(patience)
 	var pay := float(fare.price)
 	var dmg: float = car.get("damage")
-	var tip := pay * Economy.TIP_MAX * clampf((patience - Economy.TIP_FROM) / (100.0 - Economy.TIP_FROM), 0.0, 1.0) * (1.0 - dmg / 200.0)
+	var tip := pay * Economy.TIP_MAX * clampf((patience - Economy.TIP_FROM) / (100.0 - Economy.TIP_FROM), 0.0, 1.0) * (1.0 - dmg / 200.0) * float(fare.get("tip_rate", 1.0))
 	var bumps: int = fare.bumps
 	var hard: int = fare.hard
 	match str(fare.type):
@@ -833,6 +842,40 @@ func _say_part(part: String, what: String, interrupt := false, after := -1.0, ke
 		talk.react(lines, what, lead)
 	else:
 		talk.play(lines, what, interrupt, after)
+
+
+## The conversations that make sense where the taxi is now. The Tourist asks about what they see: towers in the clear
+## air, no view in the smog, pools and the sea in the suburbs (owner, 2026-12-28); past the city's edge it goes by what is
+## ahead and how high they are (owner, 2026-12-29: pools came up while climbing along the smog wall, facing the city).
+## [] = nothing to ask about just now (high over the suburbs, looking out to sea): the talk waits.
+const POOLS_FROM := 260.0        # m up: higher than that nobody makes out a pool
+const HOUSES_FROM := 400.0       # ...or how clean the streets are
+const LOOK_AHEAD := 250.0        # m: what lies this far ahead is what they see
+const WALL_NEAR := 450.0         # m from the edge: this close and below its top, the smog wall hides the towers
+func _talks_here() -> Array[String]:
+	if str(fare.type) != "TOURIST":
+		return ["TALK1", "TALK2"]
+	var p := car.global_position
+	var south := -car.global_basis.z.z   # 1 = facing the sea, -1 = the city
+	var ahead := p.z + south * LOOK_AHEAD
+	if World.in_smog(p):
+		return ["TALK3", "TALK4"]
+	if p.z < World.CITY_EDGE_Z:
+		if ahead > World.CITY_EDGE_Z:   # (the last towers are behind them)
+			return ["TALK2"]
+		return ["TALK1", "TALK2"]
+	if ahead > World.SUBURB_Z and p.z > World.SUBURB_Z:
+		if p.y < POOLS_FROM:
+			if south < -0.3:   # (TALK5 ends with the sea: not with their back to it)
+				return ["TALK6"]
+			return ["TALK5", "TALK6"]
+		if p.y < HOUSES_FROM:
+			return ["TALK6"]
+	if south < -0.3:   # towards the city: its towers, over the smog or from far enough away, else the wall of smog
+		if p.y > World.SMOG_TOP - 100.0 or p.z > World.CITY_EDGE_Z + WALL_NEAR:
+			return ["TALK1", "TALK2"]
+		return ["TALK2", "TALK3"]
+	return []
 
 
 ## The lines of one exchange of `part` (a random true one, or `keys`), or [] if there is none.
@@ -978,9 +1021,11 @@ func _is_true(key: String) -> bool:
 		"SHADY_BAD_1":
 			return fare.shady_seen and fare.tail != "lost"
 		"SHADY_POLICE_1":   # "I told you to lose the tail!"
-			return fare.tail == "on" or _pulled_over
+			return _told_tail()
 		"SHADY_POLICE_2":
-			return fare.tail != "on" and not _pulled_over   # "Don't you dare stop!"
+			return not _told_tail() and not _pulled_over   # "Don't you dare stop!"
+		"SHADY_POLICE_3":
+			return not _told_tail() and _pulled_over   # "Not a word about the bag."
 	return true
 
 
@@ -1015,6 +1060,25 @@ func _couple() -> String:
 
 
 
+## The Exec's "Turn left, I can see the tower" and the navigator joke after it make no sense once there or nearly
+## there: the talk then ends on the line before (owner, 2026-12-28). RideTalk asks as the line is about to begin.
+const NAVIGATOR_LINE := "PAX_EXEC_TALK1_3_B"
+func _way_to_go() -> bool:
+	return stage == Stage.ON_BOARD and not fare.is_empty() and _eta() >= Economy.PAX_NAVIGATOR_ETA
+
+
+## The Shady Client's "Lose it. In the smog." Only once it has been said out loud on this ride (and the tail is still
+## there) may they shout "I told you to lose the tail!" at the police (owner, 2026-12-29).
+const TAIL_LINE := "PAX_SHADY_TALK1_5"
+func _tells_tail() -> bool:   # (RideTalk asks as the line begins)
+	fare["told_tail"] = true
+	return true
+
+
+func _told_tail() -> bool:
+	return bool(fare.get("told_tail", false)) and fare.tail != "lost"
+
+
 ## On board, every flying frame: the conversation and the type's events.
 func _ride_events(delta: float) -> void:
 	fare.t = float(fare.t) + delta
@@ -1022,15 +1086,21 @@ func _ride_events(delta: float) -> void:
 	fare.flown = float(fare.flown) + (absf(v.x) + absf(v.z) + absf(v.y) * 0.5) * delta
 	var t: float = fare.t
 	if auto_talk and not fare.talked and t >= Economy.PAX_TALK_AFTER and talk and not talk.busy() and not talk.quiet() \
-			and not _pax_asleep():
+			and not _pax_asleep() and not _talks_here().is_empty():
 		fare.talked = true
 		# No conversation the ride is too short for: the time left must be at least TALK_ETA_SHARE of it
 		# (owner, 2026-12-21).
-		var lines := _part_lines("TALK1" if _rng.randf() < 0.5 else "TALK2")
+		var talks := _talks_here()
+		var lines := _part_lines(talks[_rng.randi() % talks.size()])
 		var length := RideTalk.duration(lines)
 		if _eta() < length * Economy.TALK_ETA_SHARE:
 			print("[talk] skipped: %.0f s to go, the talk takes %.0f s" % [_eta(), length])
 		elif not lines.is_empty():
+			for l: Dictionary in lines:
+				if l.key == NAVIGATOR_LINE:
+					l["fits"] = _way_to_go
+				elif l.key == TAIL_LINE:
+					l["fits"] = _tells_tail
 			talk.play(lines, "talk")
 	var kmh := float(car.call("speed_kmh"))
 	var p := car.global_position
@@ -1120,6 +1190,17 @@ func abort_ride() -> void:
 	_finish()
 
 
+## The game has moved the taxi (bust, wreck, tow): the rides on offer were picked round the old place, so new ones,
+## and a Navi route led from the old place, so it ends.
+func moved() -> void:
+	taxi_moved.emit()
+	if stage != Stage.NONE:
+		return
+	offers.clear()
+	offer_timer = 0.0
+	offers_changed.emit()
+
+
 ## Key 0 on the way to a pickup: the driver drops the ride for a fee (no star lost).
 func _call_off() -> void:
 	state.charge(Economy.CALL_OFF_FEE, "BANK_CALL_OFF")
@@ -1149,6 +1230,7 @@ func _finish() -> void:
 	if _marker:
 		_marker.queue_free()
 		_marker = null
+	_close_doorway()
 	var zones: Array[AABB] = city.get("keep_clear")
 	for z in _clear_zones:
 		zones.erase(z)
@@ -1291,6 +1373,13 @@ func _unshaded(color: Color, alpha := 1.0) -> StandardMaterial3D:
 	return m
 
 
+## The walls' opening for the stop's doorway goes with the door: a house was left with a hole in its wall after the ride
+## (owner, 2026-12-29). Also at the start: the shaders keep it through a reload of the scene.
+func _close_doorway() -> void:
+	_gate = {}
+	RenderingServer.global_shader_parameter_set("doorway_pos", Vector3(0, -10000, 0))
+
+
 ## Glowing beam (visible through the smog), a ring where to stop, the landing pad for wall stops,
 ## and a waiting passenger at pickups.
 func _show_marker(stop: Dictionary, color: Color, with_person: bool) -> void:
@@ -1340,10 +1429,7 @@ func _show_marker(stop: Dictionary, color: Color, with_person: bool) -> void:
 			body.add_child(col)
 			var pad_mesh := BoxMesh.new()
 			pad_mesh.size = pad_size
-			var pad_mat := StandardMaterial3D.new()
-			pad_mat.albedo_color = Color(0.22, 0.22, 0.25)
-			Sonar.apply(pad_mat)
-			pad_mesh.material = pad_mat
+			pad_mesh.material = Deck.material(Deck.Kind.PAD, Color(0.24, 0.24, 0.27), pad_size, 0.5)
 			var pad_mi := MeshInstance3D.new()
 			pad_mi.mesh = pad_mesh
 			body.add_child(pad_mi)
@@ -1361,7 +1447,7 @@ func _show_marker(stop: Dictionary, color: Color, with_person: bool) -> void:
 			hover_pad.top_radius = 2.2
 			hover_pad.bottom_radius = 2.2
 			hover_pad.height = 0.3
-			hover_pad.material = _unshaded(Color(0.3, 0.3, 0.35))
+			hover_pad.material = Deck.material(Deck.Kind.PAD, Color(0.3, 0.3, 0.35), Vector3(4.4, 0.3, 4.4), 0.3, Deck.Stripes.ROUND_PAD)
 			var hp := MeshInstance3D.new()
 			hp.mesh = hover_pad
 			# Its top at the passenger's feet (_person_spot), not its middle (they stood ankle-deep in it).
@@ -1373,8 +1459,7 @@ func _show_marker(stop: Dictionary, color: Color, with_person: bool) -> void:
 
 	# Buildings get a doorway with a sliding door: the passenger comes out of it (or goes in) in the
 	# stairs cut-in, so nobody waits outside. Air stops keep a passenger waiting on the pad.
-	_gate = {}
-	RenderingServer.global_shader_parameter_set("doorway_pos", Vector3(0, -10000, 0))
+	_close_doorway()
 	match stop.kind:
 		"wall":
 			# The walls' shaders read this: no windows behind a tower's doorway, a real opening in a house's wall.
@@ -1436,11 +1521,7 @@ func _build_gate(base: Vector3, out: Vector3, color: Color, hut: bool, house := 
 	var gate := Node3D.new()
 	_marker.add_child(gate)
 	gate.global_transform = Transform3D(Basis(Vector3.UP.cross(out), Vector3.UP, out), base)
-	var metal := StandardMaterial3D.new()
-	metal.albedo_color = Color(0.36, 0.37, 0.4)
-	metal.metallic = 0.6
-	metal.roughness = 0.4
-	Sonar.apply(metal)
+	var metal := Deck.material(Deck.Kind.PANELS, Color(0.36, 0.37, 0.4))
 	var dark := StandardMaterial3D.new()
 	dark.albedo_color = Color(0.1, 0.1, 0.12)
 	Sonar.apply(dark)
@@ -1478,19 +1559,37 @@ func _build_gate(base: Vector3, out: Vector3, color: Color, hut: bool, house := 
 	var door := Node3D.new()
 	door.position = Vector3(0, 0, d + 0.12)
 	gate.add_child(door)
-	var leaf := metal
+	var leaf: Material = Deck.material(Deck.Kind.SHUTTER, Color(0.4, 0.41, 0.44))
 	if house:
 		_gate_box(gate, Vector3(1.8, 0.04, d), Vector3(0, -0.01, d / 2.0), dark)   # the floor inside
-		leaf = StandardMaterial3D.new()
-		leaf.albedo_color = SuburbGen.DOOR_COLOR
-		leaf.roughness = 0.85
-		Sonar.apply(leaf)
+		var painted := StandardMaterial3D.new()
+		painted.albedo_color = SuburbGen.door_color_at(base)
+		painted.roughness = 0.85
+		Sonar.apply(painted)
+		leaf = painted
 	_gate_box(door, Vector3(1.86, 2.62, 0.06), Vector3(0, 1.31, 0), leaf)
 	_gate_box(door, Vector3(0.06, 1.4, 0.08), Vector3(0.75, 1.3, 0), _unshaded(color))   # handle strip
+	_graffiti(gate, door, hut, house, absi(hash(Vector3i(base))))
 	var glow := _door_glow(gate)
 	# The door slides to the left as you face it from outside (owner).
 	return {"door": door, "slide": gate.global_transform.basis.x * -2.05, "inside": gate.global_transform * Vector3(0, 0, 0.1),
 		"glow": glow[0], "light": glow[1]}
+
+
+## Tags on a rooftop hut's sides and back and across its door; on some doors down in the walls too (not on houses).
+func _graffiti(gate: Node3D, door: Node3D, hut: bool, house: bool, pick: int) -> void:
+	if house or (not hut and pick % 5 > 1):
+		return
+	var leaf := Deck.graffiti(pick % 16, 1.6)
+	leaf.position = Vector3(-0.08, 1.15, 0.045)
+	door.add_child(leaf)
+	if hut:
+		for i in 3:
+			var turn := [PI / 2.0, -PI / 2.0, PI][i] as float
+			var tag := Deck.graffiti((pick / 16 + i * 5 + 1) % 16, 2.2 if i < 2 else 2.6)
+			tag.rotation.y = turn
+			tag.position = [Vector3(1.42, 1.6, -1.2), Vector3(-1.42, 1.6, -1.2), Vector3(0, 1.6, -2.42)][i]
+			gate.add_child(tag)
 
 
 const DOOR_HAZE := preload("res://shaders/door_haze.gdshader")

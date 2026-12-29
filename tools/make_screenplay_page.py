@@ -83,21 +83,22 @@ QUESTIONS = [
 ]
 
 
-def caption_table():
+def caption_table(lang="en"):
     with open(os.path.join(ROOT, "i18n", "strings.csv"), encoding="utf-8-sig") as f:
-        return {r[0].lower(): r[1] for r in csv.reader(f) if len(r) > 1}
+        k = ["en", "uk", "ru"].index(lang) + 1
+        return {r[0].lower(): r[k] or r[1] for r in csv.reader(f) if len(r) > k}
 
 
 def caption(take, table):
     """The CSV text of a take: its key without the speaker / couple suffix."""
     fixed = {"cop_smog": "cut_cop_smog", "driver_yawn_f": None}
     if take in fixed:
-        return table[fixed[take]] if fixed[take] else "(yawns)"
+        return table[fixed[take]] if fixed[take] else "(...)"
     names = [take, take[:-2]]
     names += ["home_say_" + n[5:] for n in names if n.startswith("home_")]
     for n in names:
-        if n in table:
-            return table[n]
+        if n in table:   # ("man|woman" in one cell: the take's suffix says who speaks)
+            return table[n].split("|")[-1 if take.endswith("_f") else 0]
     raise SystemExit("no text in strings.csv for take " + take)
 
 

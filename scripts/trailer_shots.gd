@@ -9,6 +9,8 @@ extends Node
 
 const LANES := World.SMOG_TOP + 90.0
 const STREET := -35.0
+const FILM_TOWERS := 14     # cells each way built for the film (the game: 9) ...
+const FILM_DETAILS := 5     # ... and their obstacles, signs and small things (the game: 3)
 
 var shot := ""
 var tall := false
@@ -33,6 +35,8 @@ var _own: CanvasLayer
 var _quiet_room := false
 var _frame0 := 0
 var _hold_line := true
+var _city: Node
+var _pads: Node
 
 
 func _ready() -> void:
@@ -160,6 +164,43 @@ func _tap(action: String) -> void:
 	Input.action_release(action)
 
 
+## The city round the taxi, whole before the frame is drawn (owner, 2026-12-29: houses appeared after each jump): towers,
+## obstacles and stations, further out than in the game, so that nothing swaps in close by either.
+func _fill() -> void:
+	if _city == null:
+		for c in get_tree().current_scene.get_children():   # (they have no names of their own)
+			if c.has_method("build_all_now"):
+				_city = c
+			elif c.get_script() and str(c.get_script().resource_path).ends_with("/services.gd"):
+				_pads = c
+	var city := _city
+	if city == null or city.get("target") == null:
+		return
+	if int(city.get("load_radius")) != FILM_TOWERS:
+		city.set("load_radius", FILM_TOWERS)
+		city.set("detail_radius", FILM_DETAILS)
+		city.set("max_jobs", 16)
+		city.set("max_instances_per_frame", 64)
+		city.call("_refresh", city.call("_centre_cell"))
+	var centre: Vector2i = city.call("_centre_cell")
+	if centre != (city.get("_centre") as Vector2i):
+		city.call("_refresh", centre)
+	var from := Time.get_ticks_msec()
+	while Time.get_ticks_msec() - from < 60000:
+		city.call("_collect_jobs")
+		city.call("_start_jobs")
+		if (city.get("_jobs") as Array).is_empty():
+			break
+		OS.delay_msec(1)
+	if _pads:
+		_pads.set("radius", 4)
+		_pads.call("_process", 0.0)
+		while not (_pads.get("_queue") as Array).is_empty():
+			_pads.call("_process", 0.0)
+	if Time.get_ticks_msec() - from > 1500:
+		print("[fill] frame %d: %d ms" % [_frame(), Time.get_ticks_msec() - from])
+
+
 ## The taxi at `at` flying along `dir`; the city round it gets time to be built.
 func _place(at: Vector3, dir: Vector3, speed: float, settle := 2.5) -> void:
 	var car := _car()
@@ -172,15 +213,22 @@ func _place(at: Vector3, dir: Vector3, speed: float, settle := 2.5) -> void:
 	_hold_line = true
 	_n("ChaseCamera").call("snap")
 	if settle > 0.0:
-		var from := Time.get_ticks_msec()
 		var t := _throttle
 		_throttle = 0.0
-		while Time.get_ticks_msec() - from < settle * 1000.0:   # real time: worker threads build the towers
+		for i in 30:   # (_fill has built everything by the first of them; traffic and the camera settle)
 			await get_tree().process_frame
 		_throttle = t
 		car.call("place", Transform3D(Basis(Vector3.UP, atan2(-dir.x, -dir.z)), at))
 		car.velocity = dir * speed
 		_n("ChaseCamera").call("snap")
+
+
+## `t` s, or as long as the line takes (other languages run longer) and a breath.
+func _spoken(t: float) -> void:
+	await _s(t)
+	if _talk().busy():
+		await _until(func() -> bool: return not _talk().busy(), 8.0)
+		await _s(0.5)
 
 
 ## The driver's own line, seen on their mouth too (Talker reads the voice pool).
@@ -330,10 +378,14 @@ func _process(_delta: float) -> void:
 	_n("Needs").set("_chatter_t", 999.0)
 	if _quiet_room:
 		_n("Home").set("_silence", -999.0)
+	if _n("Home"):   # the room's own coming-home and 06:00 lines wait for their moment by themselves: never in the trailer
+		_n("Home").set("_enter_due", -1)
+		_n("Home").set("_dawn", false)
 	if _cover.is_valid():
 		_cover.call()
 	var nav: Node = (_cuts().get("overlays") as Array)[3]   # no route line, arrows or beam
 	nav.set("visible", false)
+	_fill()
 	_show_layers()
 	_show_mirror()
 	if not _cam.current and _busy() and tall:   # the game's own cut-in cameras: keep the width in a tall picture
@@ -416,7 +468,7 @@ func _phone_card() -> void:
 	var box := HudKit.panel(Color(0.04, 0.05, 0.08, 0.94), Color(1, 1, 1, 0.16), 2, 18.0)
 	var v := HudKit.vbox(6, box)
 	HudKit.label(int(17 * k), Color(0.7, 0.76, 0.86), v).text = "SMOGBANK  ·  06:00"
-	HudKit.label(int(24 * k), HudKit.INFO, v).text = "Fly-By-Night Leasing"
+	HudKit.label(int(24 * k), HudKit.INFO, v).text = tr("LEASE_NAME")
 	HudKit.label(int(38 * k), HudKit.DANGER, v).text = "-$600"
 	_own.add_child(box)
 	box.reset_size()
@@ -473,7 +525,7 @@ func _shot_room() -> void:
 	_phone_card()
 	await _s(3.0)
 	_driver("SELF_DAWN_1")
-	await _s(5.8)
+	await _spoken(5.8)
 	_out("room")
 
 
@@ -486,7 +538,7 @@ func _shot_again() -> void:
 	_phone_card()
 	await _s(2.6)
 	_driver("SELF_DAWN_2")
-	await _s(3.3)
+	await _spoken(3.3)
 	_out("again")
 	_cover = Callable()
 	for c in _own.get_children():
@@ -828,7 +880,7 @@ func _shot_police() -> void:
 	_in("cops_cab")
 	await _s(0.3)
 	_say(["PAX_SHADY_POLICE_2"])
-	await _s(4.6)
+	await _spoken(4.6)
 	_out("cops_cab")
 	_cover = func() -> void:
 		var p := _car().global_position
@@ -858,6 +910,7 @@ func _shot_police() -> void:
 	_boost = true
 	await _place(Vector3(World.street_centre(-1400.0), LANES, World.street_centre(35.0)), Vector3.RIGHT, 62.0, 2.0)
 	pol.call("_offend", "POLICE_EVADING", Economy.FINE_EVADING, 3)
+	pol.set("_head_start", 0.0)   # (the game lets you get away from a stop first: here they stay on the tail)
 	_line_up(pol, 1.3)
 	_cover = func() -> void:
 		var p := _car().global_position
@@ -929,11 +982,12 @@ func _shot_lost() -> void:
 	_calm = true
 	_throttle = 0.0
 	_mirror_full = true
+	await _place(Vector3(World.street_centre(-1050.0), 900.0, World.street_centre(STREET)), Vector3.RIGHT, 0.0, 1.0)   # (a sign hung in the rear window where the scene ends)
 	await _s(0.6)
 	_in("lost_driver")
 	await _s(0.4)
 	_driver("SELF_LOST_COPS_1")
-	await _s(3.4)
+	await _spoken(3.4)
 	_out("lost_driver")
 
 
@@ -999,7 +1053,7 @@ func _shot_bed() -> void:
 	_seed_for(3)
 	home.call("_play_sleep")
 	_in("bed")
-	await _s(5.2)
+	await _spoken(5.2)
 	_out("bed")
 
 
@@ -1021,7 +1075,7 @@ func _shot_logo() -> void:
 	logo.material = mat
 	_own.add_child(logo)
 	var l := Label.new()
-	l.text = "UPDATE 0.7.2"
+	l.text = {"uk": "ОНОВЛЕННЯ", "ru": "ОБНОВЛЕНИЕ"}.get(TranslationServer.get_locale().left(2), "UPDATE") + " 0.7.3"
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	l.size = Vector2(vs.x, 80.0)
 	l.position = Vector2(0.0, logo.position.y + logo.size.y + 20.0)

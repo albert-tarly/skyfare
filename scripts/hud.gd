@@ -638,10 +638,11 @@ func _update_job() -> bool:
 	return true
 
 
-## "  ·  Olena K.": the rider's name from the Farewell offer (the caller's, for a couple), after the job card's head.
+## "  ·  Olena K.": the rider's name from the Farewell offer (the caller's, for a couple), after the job card's head,
+## with their rating.
 func _rider(fare: Dictionary) -> String:
 	var n := Passengers.name_text(fare.get("name", {})) if fare.has("name") else ""
-	return "  ·  " + n if n != "" else ""
+	return "  ·  %s  ★%.1f" % [n, float(fare.get("passenger_rating", 5.0))] if n != "" else ""
 
 
 func _floors_arrow(t: Vector3, p: Vector3) -> String:

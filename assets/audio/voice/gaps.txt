@@ -15,7 +15,7 @@ GAP en pax_elder_talk2_3_m 0.65
 GAP en pax_elder_talk2_5_m 2.00
 GAP en pax_exec_talk1_1_m 0.80
 GAP en pax_exec_talk1_2_d_m 0.00
-GAP en pax_exec_talk1_3_m -0.85
+GAP en pax_exec_talk1_3_b_m -0.85
 GAP en pax_exec_talk2_1_m 1.05
 GAP en pax_partier_talk1_1_to_m_m -0.75
 GAP en pax_partier_talk1_2_d_m 0.35
@@ -31,3 +31,5 @@ GAP en pax_worker_talk2_1_m 0.95
 GAP ru pax_vip_talk2_4_d_m 0.80
 GAP ru pax_vip_talk2_4_d_f 0.60
 GAP ru pax_vip_talk2_3_f 0.35
+# Owner, 2026-12-29, dialogue page (Ukrainian)
+GAP uk pax_elder_talk2_5_m 1.80

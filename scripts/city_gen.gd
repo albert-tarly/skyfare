@@ -25,9 +25,15 @@ const FACE_AXES := [
 ]
 
 
+const PAINTED := ["roof", "door", "plant", "bloom", "trunk"]   # besides the walls and signs: their material reads the colour
+
+
 class Accum:
 	var verts := PackedVector3Array()
 	var normals := PackedVector3Array()
+	var colors := PackedColorArray()        # walls, houses, roofs, signs: white = the material's own, see TRIM
+	var uvs := PackedVector2Array()         # signs only
+	var uv2s := PackedVector2Array()
 
 
 class CellData:
@@ -35,20 +41,24 @@ class CellData:
 	var kind: int
 	var surfaces := {}                      # material key -> Accum
 	var faces := PackedVector3Array()       # collision triangles
-	var labels: Array = []                  # [Transform3D, brand data (StopNames.brand), width, height]
+	var labels: Array = []                  # [Transform3D, brand data (StopNames.brand), width, height, neon colour, letters: a number in CityStreamer.SIGN_FONTS]
 	var keep_clear: Array[AABB] = []
 	var rng := RandomNumberGenerator.new()
 
-	func box(xform: Transform3D, size: Vector3, key: String, solid := true) -> void:
+	## `color`: for the wall and roof materials, which read it (TRIM).
+	## False if something keeps the place clear.
+	func box(xform: Transform3D, size: Vector3, key: String, solid := true, color := Color.WHITE) -> bool:
 		var aabb := xform * AABB(-size / 2.0, size)
 		for zone in keep_clear:
 			if zone.intersects(aabb):
-				return
+				return false
 		var acc: Accum = surfaces.get(key)
 		if acc == null:
 			acc = Accum.new()
 			surfaces[key] = acc
 		var h := size / 2.0
+		var board := key == "sign"
+		var painted := board or key.begins_with("wall") or key.begins_with("house") or key in PAINTED
 		for f in FACE_AXES:
 			var n: Vector3 = f[0]
 			var u: Vector3 = f[1]
@@ -65,7 +75,93 @@ class CellData:
 			for p in [p0, p2, p1, p0, p3, p2]:
 				acc.verts.append(p)
 				acc.normals.append(wn)
+				if painted:
+					acc.colors.append(color)
+				if board:   # metres from the middle of this face, and half its size
+					var q: Vector3 = xform.affine_inverse() * p
+					acc.uvs.append(Vector2(q.z if absf(n.x) > 0.5 else q.x, q.z if absf(n.y) > 0.5 else q.y))
+					acc.uv2s.append(Vector2(h.z if absf(n.x) > 0.5 else h.x, h.z if absf(n.y) > 0.5 else h.y))
 				if solid:
+					faces.append(p)
+		return true
+
+	## A flat many-cornered face, its corners in order round it, seen from the side `normal` points to.
+	func face(points: Array, normal: Vector3, key: String, solid := false, color := Color.WHITE, uvs := []) -> void:
+		var acc: Accum = _acc(key)
+		var turned := ((points[1] as Vector3) - (points[0] as Vector3)).cross((points[2] as Vector3) - (points[0] as Vector3)).dot(normal) > 0.0
+		for i in range(1, points.size() - 1):
+			for k: int in ([0, i + 1, i] if turned else [0, i, i + 1]):
+				acc.verts.append(points[k])
+				acc.normals.append(normal)
+				acc.colors.append(color)
+				if not uvs.is_empty():
+					acc.uvs.append(uvs[k])
+					acc.uv2s.append(Vector2.ZERO)
+				if solid:
+					faces.append(points[k])
+
+	## A lumpy ball (bushes, tree crowns): `radii` each way, `lumps` = how uneven (0 = smooth).
+	func blob(at: Vector3, radii: Vector3, key: String, color: Color, lumps := 0.15, sides := 8, rings := 5) -> void:
+		var acc: Accum = _acc(key)
+		var spot := func(i: int, j: int) -> Array:
+			var a := TAU * float(i % sides) / sides + (0.4 if j % 2 == 1 else 0.0)
+			var b := PI * float(j) / rings
+			var n := Vector3(sin(b) * cos(a), cos(b), sin(b) * sin(a))
+			var bump := 1.0
+			if j > 0 and j < rings:
+				bump += lumps * (float(hash(Vector3i(roundi(at.x * 10.0) + i % sides, j, roundi(at.z * 10.0))) % 1000) / 500.0 - 1.0)
+			return [at + n * radii * bump, (n / radii).normalized()]
+		for j in rings:
+			for i in sides:
+				var p := [spot.call(i, j), spot.call(i + 1, j), spot.call(i + 1, j + 1), spot.call(i, j + 1)]
+				for t: Array in [[0, 1, 2], [0, 2, 3]]:
+					if (j == 0 and t[1] == 1) or (j == rings - 1 and t[1] == 2):
+						continue
+					for k: int in t:
+						acc.verts.append(p[k][0])
+						acc.normals.append(p[k][1])
+						acc.colors.append(color)
+
+	## A round upright shape: [radius, height] from the bottom up (columns, turrets, vases, cones).
+	func turned(at: Vector3, profile: Array, key: String, color: Color, sides := 10, solid := false) -> void:
+		var acc: Accum = _acc(key)
+		for j in profile.size() - 1:
+			var lo: Vector2 = Vector2(profile[j][0], profile[j][1])
+			var hi: Vector2 = Vector2(profile[j + 1][0], profile[j + 1][1])
+			var slope := (lo.x - hi.x) / maxf(absf(hi.y - lo.y), 0.001)
+			for i in sides:
+				var d0 := Vector3(cos(TAU * i / sides), 0, sin(TAU * i / sides))
+				var d1 := Vector3(cos(TAU * (i + 1) / sides), 0, sin(TAU * (i + 1) / sides))
+				var n0 := (d0 + Vector3.UP * slope).normalized()
+				var n1 := (d1 + Vector3.UP * slope).normalized()
+				var p := [at + d0 * lo.x + Vector3.UP * lo.y, at + d1 * lo.x + Vector3.UP * lo.y, at + d1 * hi.x + Vector3.UP * hi.y, at + d0 * hi.x + Vector3.UP * hi.y]
+				var n := [n0, n1, n1, n0]
+				for k: int in [0, 1, 2, 0, 2, 3]:
+					acc.verts.append(p[k])
+					acc.normals.append(n[k])
+					acc.colors.append(color)
+					if solid:
+						faces.append(p[k])
+
+	func _acc(key: String) -> Accum:
+		if not surfaces.has(key):
+			surfaces[key] = Accum.new()
+		return surfaces[key]
+
+	## An upright drum (water tanks): `sides` flat walls, a lid and a bottom.
+	func drum(at: Vector3, radius: float, height: float, key: String, color: Color, sides := 10) -> void:
+		var acc: Accum = surfaces[key]
+		var up := Vector3.UP * height
+		for i in sides:
+			var a := Vector3(radius, 0, 0).rotated(Vector3.UP, TAU * i / sides)
+			var b := Vector3(radius, 0, 0).rotated(Vector3.UP, TAU * (i + 1) / sides)
+			var out := (a + b).normalized()
+			for tri: Array in [[a, b + up, b, out], [a, a + up, b + up, out], [up, b + up, a + up, Vector3.UP], [Vector3.ZERO, a, b, Vector3.DOWN]]:
+				for k in 3:
+					var p: Vector3 = at + tri[k]
+					acc.verts.append(p)
+					acc.normals.append(tri[3])
+					acc.colors.append(color)
 					faces.append(p)
 
 
@@ -130,6 +226,160 @@ static func _shell(data: CellData, t: Dictionary) -> void:
 	data.box(Transform3D(Basis(), c + Vector3(0, h / 2.0, 0)), Vector3(w, h, d), t.wall)
 	if tier > 0.0:
 		data.box(Transform3D(Basis(), c + Vector3(0, h + tier / 2.0, 0)), Vector3(w * 0.6, tier, d * 0.6), t.wall)
+	_trimmings(data, t)
+
+
+## Ledges and corner columns stick out this far; nothing collides with them (climbing along a wall must not snag).
+const LEDGE_OUT := 0.4
+const LEDGE_H := 0.9
+const LEDGE_EVERY := [16, 26]            # floors between two ledges
+const PARAPET_H := 0.9
+## Colours of what stands on the walls and roofs. They're part of the tower's own mesh and material (no extra draw
+## calls): alpha 0 tells tower_wall.gdshader "this colour as it is, no windows".
+const TRIM := {"steel": Color(0.34, 0.36, 0.4), "tank": Color(0.45, 0.27, 0.17), "tank2": Color(0.5, 0.5, 0.47), "dark": Color(0.13, 0.13, 0.15)}
+
+
+static func trim(name: String) -> Color:
+	return Color((TRIM[name] as Color).srgb_to_linear(), 0.0)
+
+
+## Heights of a tower's ledges, above the smog. Pure: Fares keeps doorways off them (`off_ledge`).
+static func ledges(cell: Vector2i, t: Dictionary) -> PackedFloat32Array:
+	var out := PackedFloat32Array()
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash(cell) ^ 5151
+	if rng.randf() < 0.3:
+		return out   # a smooth tower
+	var step: float = rng.randi_range(LEDGE_EVERY[0], LEDGE_EVERY[1]) * World.FLOOR_HEIGHT
+	var y := ceilf(World.SMOG_TOP / World.FLOOR_HEIGHT + rng.randi_range(3, 14)) * World.FLOOR_HEIGHT
+	while y < float(t.h) - 15.0:
+		out.append(y)
+		y += step
+	return out
+
+
+## A taxi stop whose floor is at `y` (a floor line), one floor up if a ledge would cross its doorway or stairs.
+static func off_ledge(cell: Vector2i, t: Dictionary, y: float) -> float:
+	for l in ledges(cell, t):
+		if l > y - 1.5 and l < y + 4.1:
+			return l + World.FLOOR_HEIGHT
+	return y
+
+
+## Ledges, corner columns, roof edges, and on the roofs: lift houses, water tanks, vents, aerials.
+static func _trimmings(data: CellData, t: Dictionary) -> void:
+	var rng := data.rng
+	rng.seed = hash(data.cell) ^ 6262
+	var c: Vector3 = t.centre
+	var w: float = t.w
+	var d: float = t.d
+	var h: float = t.h
+	var tier: float = t.tier
+	var key: String = t.wall
+	var stations := Stations.zones_for_cell(data.cell)
+	var stone := Color(1.0, 1.0, 1.0, 0.25)   # (alpha 0.25: the tower's own colour, lighter, no windows)
+	for y in ledges(data.cell, t):
+		var size := Vector3(w + LEDGE_OUT * 2.0, LEDGE_H, d + LEDGE_OUT * 2.0)
+		if _free_of(stations, AABB(c + Vector3(0, y, 0) - size / 2.0, size)):
+			data.box(Transform3D(Basis(), c + Vector3(0, y, 0)), size, key, false, stone)
+	if rng.randf() < 0.4:   # corner columns
+		var lo := World.SMOG_TOP - 40.0
+		for sx in [-1.0, 1.0]:
+			for sz in [-1.0, 1.0]:
+				data.box(Transform3D(Basis(), c + Vector3(sx * (w / 2.0 - 0.45), (lo + h) / 2.0, sz * (d / 2.0 - 0.45))),
+					Vector3(1.4, h - lo, 1.4), key, false, stone)
+	_roof_edge(data, c + Vector3(0, h, 0), w, d, key, stone)
+	if tier > 0.0:
+		_roof_edge(data, c + Vector3(0, h + tier, 0), w * 0.6, d * 0.6, key, stone)
+		# The step round the narrower top is free of stops and stations' pads: machines along its sides.
+		for sx in [-1.0, 1.0]:
+			for sz in [-1.0, 1.0]:
+				if rng.randf() < 0.9:
+					_roof_thing(data, rng, stations, c + Vector3(sx * w * 0.4, h, sz * d * 0.4), minf(w, d) * 0.2 - 1.2, key)
+	# The top roof: only the corners of a big one, clear of the taxi stops (Fares puts them within 0.2 of the middle).
+	var k := 0.6 if tier > 0.0 else 1.0
+	var top := c + Vector3(0, h + tier, 0)
+	if minf(w, d) * k >= 27.0:
+		for sx in [-1.0, 1.0]:
+			for sz in [-1.0, 1.0]:
+				if rng.randf() < 0.6:
+					_roof_thing(data, rng, stations, top + Vector3(sx * (w * k / 2.0 - 3.0), 0, sz * (d * k / 2.0 - 3.0)), 3.6, key)
+	var lamps := rng.randf() < 0.35 or top.y > World.CROWN_BOTTOM   # warning lamps on the roof's corners
+	if lamps:
+		for sx in [-1.0, 1.0]:
+			for sz in [-1.0, 1.0]:
+				_beacon(data, top + Vector3(sx * (w * k / 2.0 - 0.15), PARAPET_H + 0.3, sz * (d * k / 2.0 - 0.15)))
+	if rng.randf() < 0.45:   # an aerial on a corner
+		var foot := top + Vector3((w * k / 2.0 - 0.8) * (1.0 if rng.randf() < 0.5 else -1.0), 0, (d * k / 2.0 - 0.8) * (1.0 if rng.randf() < 0.5 else -1.0))
+		var tall := rng.randf_range(8.0, 20.0)
+		if _free_of(stations, AABB(foot - Vector3(1, 0, 1), Vector3(2, tall, 2))):
+			data.box(Transform3D(Basis(), foot + Vector3(0, tall / 2.0, 0)), Vector3(0.22, tall, 0.22), key, false, trim("dark"))
+			_beacon(data, foot + Vector3(0, tall + 0.25, 0))
+			for i in 3:
+				data.box(Transform3D(Basis(Vector3.UP, i * 0.9), foot + Vector3(0, tall * (0.55 + 0.17 * i), 0)), Vector3(2.0 - i * 0.5, 0.1, 0.1), key, false, trim("dark"))
+
+
+## A red warning lamp (beacon.gdshader makes it blink).
+static func _beacon(data: CellData, at: Vector3) -> void:
+	data.box(Transform3D(Basis(), at), Vector3(0.5, 0.6, 0.5), "beacon", false)
+
+
+static func _free_of(zones: Array[AABB], box: AABB) -> bool:
+	for z in zones:
+		if z.intersects(box):
+			return false
+	return true
+
+
+## A cornice just under the roof and a low wall along its edge.
+static func _roof_edge(data: CellData, at: Vector3, w: float, d: float, key: String, color: Color) -> void:
+	data.box(Transform3D(Basis(), at - Vector3(0, 0.62, 0)), Vector3(w + 1.0, 1.2, d + 1.0), key, false, color)
+	for s in [-1.0, 1.0]:
+		data.box(Transform3D(Basis(), at + Vector3(0, PARAPET_H / 2.0, s * (d / 2.0 - 0.15))), Vector3(w, PARAPET_H, 0.3), key, true, color)
+		data.box(Transform3D(Basis(), at + Vector3(s * (w / 2.0 - 0.15), PARAPET_H / 2.0, 0)), Vector3(0.3, PARAPET_H, d - 0.6), key, true, color)
+
+
+## One machine on a roof, `room` metres wide at most: a water tank on legs, a lift house, or a row of vents.
+static func _roof_thing(data: CellData, rng: RandomNumberGenerator, zones: Array[AABB], at: Vector3, room: float, key: String) -> void:
+	var s := clampf(room, 1.2, 4.0)
+	if not _free_of(zones, AABB(at - Vector3(s / 2.0, 0, s / 2.0), Vector3(s, 7.0, s))):
+		return
+	match rng.randi() % 3:
+		0:
+			var legs := 1.6
+			for x in [-1.0, 1.0]:
+				for z in [-1.0, 1.0]:
+					data.box(Transform3D(Basis(), at + Vector3(x * s * 0.28, legs / 2.0, z * s * 0.28)), Vector3(0.18, legs, 0.18), key, false, trim("dark"))
+			data.drum(at + Vector3(0, legs, 0), s * 0.45, s * 0.9, key, trim("tank" if rng.randf() < 0.6 else "tank2"))
+			data.drum(at + Vector3(0, legs + s * 0.9, 0), s * 0.5, 0.18, key, trim("dark"))
+		1:
+			var tall := rng.randf_range(2.4, 3.4)
+			data.box(Transform3D(Basis(), at + Vector3(0, tall / 2.0, 0)), Vector3(s, tall, s * 0.8), key, true, Color(1.0, 1.0, 1.0, 0.25))
+			data.box(Transform3D(Basis(), at + Vector3(0, tall + 0.1, 0)), Vector3(s + 0.3, 0.2, s * 0.8 + 0.3), key, false, trim("dark"))
+			for out: Vector3 in [Vector3.RIGHT, Vector3.LEFT, Vector3.BACK, Vector3.FORWARD]:
+				if rng.randf() < 0.6:
+					var room_w := (s * 0.8 if out.x != 0.0 else s) - 0.2
+					var deep := (s if out.x != 0.0 else s * 0.8) / 2.0
+					_spray(data, at + out * (deep + 0.02) + Vector3.UP * minf(tall * 0.5, 1.5), out, minf(room_w, tall * 1.8), rng.randi() % 16, key)
+		_:
+			for i in 2:
+				var x := (i - 0.5) * s * 0.52
+				data.box(Transform3D(Basis(), at + Vector3(x, 0.65, 0)), Vector3(s * 0.44, 1.3, s * 0.7), key, true, trim("steel"))
+				data.box(Transform3D(Basis(), at + Vector3(x, 1.34, 0)), Vector3(s * 0.3, 0.1, s * 0.5), key, false, trim("dark"))
+
+
+## Graffiti `wide` m across on something in a tower's mesh, facing `out`. The spot on the picture and its number go in the
+## colour (alpha 0.35 = a tag, tower_wall.gdshader); around the tag it looks like the wall behind.
+static func _spray(data: CellData, at: Vector3, out: Vector3, wide: float, tag: int, key: String) -> void:
+	var side := Vector3.UP.cross(out) * wide / 2.0
+	var up := Vector3.UP * wide / 4.0
+	var acc := data._acc(key)
+	var points := [at - side + up, at + side + up, at + side - up, at - side - up]
+	var uvs := [Vector2(0, 0), Vector2(1, 0), Vector2(1, 1), Vector2(0, 1)]
+	for k: int in [0, 1, 2, 0, 2, 3]:
+		acc.verts.append(points[k])
+		acc.normals.append(out)
+		acc.colors.append(Color(uvs[k].x, uvs[k].y, (tag + 0.5) / 16.0, 0.35))
 
 
 static func _neon(rng: RandomNumberGenerator) -> String:
@@ -195,19 +445,18 @@ static func _face_obstacle(data: CellData, t: Dictionary, y: float, smog: bool) 
 		0:  # big banner on brackets, parallel to the face
 			var out := minf(rng.randf_range(1.0, 8.0), max_reach - 0.5)
 			var size := Vector3(rng.randf_range(10.0, 26.0), rng.randf_range(6.0, 16.0), 0.5)
-			data.box(Transform3D(rot, fp + n * (out + 0.25)), size, _neon(rng))
 			for s in [-0.4, 0.4]:
 				data.box(Transform3D(rot, fp + n * (out / 2.0) + tng * size.x * s), Vector3(0.4, 0.4, out), "metal")
-			# Text on the outward face (local +Z of `rot` points away from the wall).
-			_label(data, Transform3D(rot, fp + n * (out + 0.6)), size.x, size.y, smog)
+			# Words on the outward face (local +Z of `rot` points away from the wall).
+			_sign(data, Transform3D(rot, fp + n * (out + 0.25)), size, [Transform3D(rot, fp + n * (out + 0.6))], smog)
 		1:  # blade sign, perpendicular to the face
 			var depth := minf(rng.randf_range(6.0, 16.0), max_reach)
 			var tall := rng.randf_range(10.0, 26.0)
-			data.box(Transform3D(rot, fp + n * depth / 2.0), Vector3(0.8, tall, depth), _neon(rng))
-			# Text on both sides of the blade, running along its depth.
+			# Words on both sides of the blade, running along its depth.
+			var sides: Array = []
 			for side in [1.0, -1.0]:
-				var side_basis := Basis.looking_at(-tng * side)
-				_label(data, Transform3D(side_basis, fp + n * depth / 2.0 + tng * side * 0.55), depth, tall, smog)
+				sides.append(Transform3D(Basis.looking_at(-tng * side), fp + n * depth / 2.0 + tng * side * 0.55))
+			_sign(data, Transform3D(rot, fp + n * depth / 2.0), Vector3(0.8, tall, depth), sides, smog)
 		2:  # ledge / balcony slab
 			var depth2 := minf(rng.randf_range(4.0, 12.0), max_reach)
 			data.box(Transform3D(rot, fp + n * depth2 / 2.0), Vector3(rng.randf_range(10.0, 30.0), 1.0, depth2), t.wall)
@@ -238,29 +487,48 @@ static func _face_obstacle(data: CellData, t: Dictionary, y: float, smog: bool) 
 			data.box(Transform3D(rot, fp + n * arm - Vector3(0, 3.0, 0)), Vector3(4.0, 5.0, 4.0), "rust")
 
 
-## A sign panel (`width` x `height`) that gets a brand name. Most signs above the smog get text; few
-## in the smog (you can't see them there anyway, and it keeps the label count low). The name is
-## stored as data (StopNames.brand_text) and written out by CityStreamer in the current language.
-static func _label(data: CellData, xform: Transform3D, width: float, height: float, smog: bool) -> void:
+## Neon colours of the signs (the same five as the plain neon tubes, city_streamer.gd).
+const NEON := [Color(1.0, 0.2, 0.6), Color(0.2, 0.9, 1.0), Color(1.0, 0.6, 0.1), Color(0.5, 1.0, 0.3), Color(0.7, 0.3, 1.0)]
+const PICTURE_SHARE := 0.6
+
+
+## A neon sign: a shining board `size` in its neon colour with tubes on it, drawn by neon_board.gdshader (frame style, picture, two colours) and a
+## brand name on each of `sides` (transforms of its broad faces, their middle). Above the smog most signs get words;
+## few in the smog (you can't see them there anyway, and it keeps the label count low). The name is stored as data
+## (StopNames.brand_text) and written out by CityStreamer in the current language.
+static func _sign(data: CellData, xform: Transform3D, size: Vector3, sides: Array, smog: bool) -> void:
 	var rng := data.rng
-	if rng.randf() > (0.12 if smog else 0.9):
+	var worded := rng.randf() <= (0.12 if smog else 0.9)
+	var half := Vector2(size.x if size.x > size.z else size.z, size.y) / 2.0
+	var wide := half.x > half.y
+	var roomy := maxf(half.x, half.y) > minf(half.x, half.y) * 1.6   # room for a picture next to the words
+	var frame := rng.randi() % 4
+	var picture := 1 + rng.randi() % 7 if (not worded or (roomy and rng.randf() < PICTURE_SHARE)) else 0
+	var color: Color = NEON[rng.randi() % NEON.size()]
+	var design := frame + 4 * picture + 32 * (rng.randi() % 3) + (0 if worded else 96)
+	var paint := color.srgb_to_linear()
+	paint.a = design / 255.0
+	if not data.box(xform, size, "sign", true, paint) or not worded:
 		return
-	data.labels.append([xform, StopNames.brand(rng), width, height])
+	# Where the words go: inside the frame, beside or under the picture (the same numbers as `spot` in the shader).
+	var small := minf(half.x, half.y)
+	var pad := small * 0.28 + 0.2
+	var room := half * 2.0 - Vector2(pad, pad) * 2.0 - Vector2(1.6 if frame == 3 and wide else 0.0, 0.0)
+	var shift := Vector2.ZERO
+	if picture > 0:
+		if wide:
+			shift.x = 0.62 * half.y
+			room.x -= 1.24 * half.y
+		else:
+			shift.y = -0.62 * half.x
+			room.y -= 1.24 * half.x
+	var letters := int(rng.randf() * SIGN_LETTERS) % SIGN_LETTERS
+	var brand := StopNames.brand(rng)
+	for side: Transform3D in sides:
+		data.labels.append([side.translated_local(Vector3(shift.x, shift.y, 0.0)), brand, room.x, room.y, color, letters])
 
 
-## Text and Label3D pixel size that fit `text` on a `width` x `height` panel: one line, or one word
-## per line, whichever gives bigger letters.
-static func fit_label(text: String, width: float, height: float) -> Array:
-	# Label3D at font size 64: a character is ~0.62 x 1.25 (line height) of the font size in pixels.
-	var one_line := minf(height * 0.6 / 64.0, width * 0.9 / (text.length() * 0.62 * 64.0))
-	var words := text.split(" ")
-	var longest := 0
-	for w in words:
-		longest = maxi(longest, w.length())
-	var stacked := minf(height * 0.8 / (words.size() * 1.25 * 64.0), width * 0.9 / (longest * 0.62 * 64.0))
-	if words.size() > 1 and stacked > one_line:
-		return ["\n".join(words), stacked]
-	return [text, one_line]
+const SIGN_LETTERS := 8   # how many fonts the signs have (CityStreamer.SIGN_FONTS)
 
 
 static func _scaffold(data: CellData, rot: Basis, fp: Vector3, n: Vector3, tng: Vector3) -> void:

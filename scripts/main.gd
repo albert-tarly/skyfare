@@ -55,6 +55,7 @@ const MENU_HOUR := 19.2              # ... at dusk, windows and neon coming on
 func _ready() -> void:
 	InputSetup.register()
 	Career.apply_window()   # full screen (Settings, F11 / Alt+Enter)
+	Career.apply_quality(get_tree())
 	Career.check_args()   # test flags skip the menu (and play in a hidden test slot)
 	if Career.reel and not Reel.started:   # `-- --reel`: scripted gameplay reel (reel.gd), outlives scene reloads
 		Reel.started = true
@@ -67,6 +68,7 @@ func _ready() -> void:
 			get_tree().root.add_child.call_deferred(SaveTest.new())
 	if Career.menu:
 		_build_menu_mode()
+		QualityPick.start(self)   # first launch: High, Medium or Low?
 		return
 	var args := OS.get_cmdline_user_args()
 	_autopilot = "--autopilot" in args
@@ -92,6 +94,7 @@ func _ready() -> void:
 	_state = GameState.new()
 	_state.name = "GameState"
 	_state.car = car
+	car.connect("hurt", _state.on_hurt)
 	add_child(_state)
 	# Test runs move the car themselves; a normal game starts in the driver's room, or where the
 	# car was left out in the city when the career was saved.
@@ -131,7 +134,8 @@ func _ready() -> void:
 	# Keep the garage and the first 250 m of street east of it free of obstacles.
 	# Same for the leasing depot on the north side, in the Lanes.
 	var runway: Array[AABB] = [AABB(Vector3(-40, World.HOME_PAD_Y - 15.0, World.TOWER_FACE), Vector3(290, 45, World.HOME_PAD_Z + 12.0 - World.TOWER_FACE)),
-		AABB(Vector3(-40, World.LEASE_PAD_Y - 15.0, World.LEASE_PAD_Z - 12.0), Vector3(290, 45, 24))]
+		AABB(Vector3(-40, World.LEASE_PAD_Y - 15.0, World.LEASE_PAD_Z - 12.0), Vector3(290, 45, 24)),
+		AABB(Vector3(World.TOWER_FACE, World.LEASE_PAD_Y - 10.0, World.LEASE_PAD_Z), Vector3(World.DEPOT_EXIT_X - 24.0 - World.TOWER_FACE, 30, -World.LEASE_PAD_Z + World.TOWER_FACE))]
 	runway.append_array(FaresScript.saved_zones(_state.loaded.get("ride", {})))   # a saved ride's stops stay clear too
 	city.set("keep_clear", runway)
 	add_child(city)
@@ -399,7 +403,9 @@ func _garage(_delta: float) -> void:
 			prompts.append({"key": "4" if critical else "G", "enabled": can, "note": "" if can else tr("MSG_NO_MONEY"), "prio": 1,
 				"text": tr("HUD_REPAIR_CRITICAL") % [int(Economy.CRITICAL_LEFT), Economy.money(cost)] if critical else tr("HUD_REPAIR") % Economy.money(cost)})
 			if Input.is_action_just_pressed("patch_up" if critical else "use") and _state.spend(cost, "BANK_REPAIR"):
+				var was: float = _car.get("damage")
 				_car.call("patch_up" if critical else "repair")
+				CareerStats.count(_state.stats, "repaired", was - float(_car.get("damage")))
 				Sfx.play("fs/repair_wrench", -6.0, 1.0, "Effects", 0.2, 3.0)
 				_state.say(tr("MSG_PATCHED" if critical else "MSG_REPAIRED") % Economy.money(cost))
 				_state.save_game()
@@ -501,7 +507,11 @@ func _build_ground() -> void:
 func _build_home(city: Node3D) -> void:
 	var tower_h := World.CROWN_BOTTOM - 200.0
 	var wall: Material = city.call("material", 1)
-	_add_box(Vector3(0, tower_h / 2.0, 0), Vector3(26, tower_h, 26), wall)
+	# The tower stands in two parts: the leasing depot's two floors are open between them.
+	var width := World.TOWER_FACE * 2.0
+	var depot_top := World.LEASE_PAD_Y + World.DEPOT_HEIGHT
+	_add_box(Vector3(0, World.LEASE_PAD_Y / 2.0, 0), Vector3(width, World.LEASE_PAD_Y, width), wall)
+	_add_box(Vector3(0, (depot_top + tower_h) / 2.0, 0), Vector3(width, tower_h - depot_top, width), wall)
 
 	_build_home_garage(city, wall)
 	# The leasing company's depot, where a replacement car waits after a total loss.
@@ -584,34 +594,54 @@ func _build_home_garage(city: Node3D, tower_wall: Material) -> void:
 	_lamp(Vector3(0, y + h - 0.8, zc), Color(1.0, 0.75, 0.4), 2.2, 9.0)
 
 
-## The leasing company's depot on the north face: a parking hall open to the east, with marked
-## bays along the tower wall and the outer wall, a few cars on lease waiting, an office booth.
-## The replacement car waits in the lane between the rows (World.garage_xf).
+## The leasing company's depot: floors 400 and 401 of the tower, one high parking hall. The east face is its open
+## mouth, the north and south faces are glass, the west one is wall. Marked bays along both glass walls, a few cars on
+## lease waiting, an office booth at the back. The replacement car waits in the lane between the rows (World.garage_xf).
 func _build_depot(city: Node3D) -> void:
-	var s := -1.0   # north face
 	var y := World.LEASE_PAD_Y
 	var h := World.DEPOT_HEIGHT
-	var zi := World.TOWER_FACE
-	var zo_abs := World.DEPOT_OUTER
-	var depth := zo_abs - zi
-	var zc := s * (zi + depth / 2.0)
-	var half := World.DEPOT_HALF_WIDTH
+	var half := World.TOWER_FACE
+	var tower_wall := city.call("material", 1) as ShaderMaterial
+	var band_mat := _plain_mat(tower_wall.get_shader_parameter("wall_color"))
 	var floor_mat := _plain_mat(Color(0.2, 0.2, 0.22))
 	var wall_mat := _plain_mat(Color(0.32, 0.31, 0.3))
-	_add_box(Vector3(0, y - 0.5, zc), Vector3(half * 2.0, 1.0, depth), floor_mat)                  # floor
-	_add_box(Vector3(0, y + h + 0.3, zc), Vector3(half * 2.0, 0.6, depth), wall_mat)               # ceiling
-	_add_box(Vector3(0, y + h / 2.0, s * (zo_abs - 0.3)), Vector3(half * 2.0, h, 0.6), wall_mat)   # outer wall
-	_add_box(Vector3(-half + 0.3, y + h / 2.0, zc), Vector3(0.6, h, depth), wall_mat)             # west wall
-	_add_box(Vector3(0, y + h / 2.0, s * (zi + 0.15)), Vector3(half * 2.0, h, 0.3), wall_mat)      # tower-side wall
-	_add_box(Vector3(half - 0.4, y + h + 1.4, zc), Vector3(0.8, 1.6, depth + 0.6), wall_mat)       # sign board
+	_add_box(Vector3(0, y + 0.02, 0), Vector3(half * 2.0, 0.04, half * 2.0), floor_mat)
+	_add_box(Vector3(0, y + h - 0.1, 0), Vector3(half * 2.0, 0.2, half * 2.0), wall_mat)
+	_add_box(Vector3(-half + 0.25, y + h / 2.0, 0), Vector3(0.5, h, half * 2.0), band_mat)   # west wall
+	# Windowless bands round the tower below and above the hall: the upper one carries the signs.
+	var ring := half * 2.0 + 0.3
+	_add_box(Vector3(0, y - 0.6, 0), Vector3(ring, 1.2, ring), band_mat, false)
+	_add_box(Vector3(0, y + h + 1.5, 0), Vector3(ring, 3.0, ring), band_mat, false)
 
+	# The glass faces: a sill, a beam between the two floors, posts between the bays, corner columns.
+	var pane := StandardMaterial3D.new()
+	pane.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	pane.albedo_color = Color(0.55, 0.75, 0.9, 0.16)
+	pane.roughness = 0.1
+	for side: float in [-1.0, 1.0]:
+		var z := side * (half - 0.2)
+		_add_box(Vector3(0, y + h / 2.0, z), Vector3(half * 2.0, h, 0.1), pane)
+		_add_box(Vector3(0, y + 0.45, z), Vector3(half * 2.0, 0.9, 0.4), band_mat, false)
+		_add_box(Vector3(0, y + World.FLOOR_HEIGHT, z), Vector3(half * 2.0, 0.35, 0.4), band_mat, false)
+		for i in range(1, 8):
+			_add_box(Vector3(-half + 0.6 + i * 3.0, y + h / 2.0, z), Vector3(0.16, h, 0.4), band_mat, false)
+		_add_box(Vector3(half - 0.5, y + h / 2.0, side * (half - 0.5)), Vector3(1.0, h, 1.0), band_mat)
+
+	# Neon round the mouth.
 	var edge := _garage_neon(city, 4)
-	_add_box(Vector3(half, y + 0.1, zc), Vector3(0.3, 0.2, depth), edge, false)
-	_add_box(Vector3(half, y + h - 0.1, zc), Vector3(0.3, 0.2, depth), edge, false)
-	_add_box(Vector3(half, y + h / 2.0, s * (zo_abs - 0.65)), Vector3(0.3, h, 0.2), edge, false)
-	_garage_sign("SIGN_LEASE", Vector3(half + 0.02, y + h + 1.4, zc), PI / 2.0, edge.emission, 0.012)
+	var mouth := half * 2.0 - 2.0
+	_add_box(Vector3(half + 0.05, y + 0.1, 0), Vector3(0.3, 0.2, mouth), edge, false)
+	_add_box(Vector3(half + 0.05, y + h - 0.1, 0), Vector3(0.3, 0.2, mouth), edge, false)
+	for side: float in [-1.0, 1.0]:
+		_add_box(Vector3(half + 0.05, y + h / 2.0, side * (mouth / 2.0 - 0.1)), Vector3(0.3, h, 0.2), edge, false)
+	for turn: float in [PI / 2.0, PI]:   # over the mouth and on the street (north) face
+		var neon := DepotSign.new()
+		neon.rotation.y = turn
+		neon.position = Vector3(0, y + h + 0.5 + DepotSign.SIZE.y / 2.0, 0) + neon.basis.z * (half + 0.75)
+		add_child(neon)
+		_lamp(neon.position + neon.basis.z * 3.0, Color(1.0, 0.35, 0.75), 1.6, 12.0)
 
-	# Parking bays: a row along the tower wall and a row along the outer wall, numbered A1-A8 / B1-B8.
+	# Parking bays: a row along the north glass and one along the south glass, numbered A1-A8 / B1-B8.
 	var white := _plain_mat(Color(0.82, 0.82, 0.76), 0.7)
 	var yellow := _plain_mat(Color(0.9, 0.72, 0.15), 0.7)
 	var curb := _plain_mat(Color(0.55, 0.5, 0.2))
@@ -620,35 +650,35 @@ func _build_depot(city: Node3D) -> void:
 	const BAY_L := 5.2
 	const BAYS := 8
 	var x0 := -half + 0.6
+	var back := half - 0.6      # |z| of the edge the bays back onto
 	var strip := StandardMaterial3D.new()   # ceiling light tubes
 	strip.albedo_color = Color(0.85, 0.92, 1.0)
 	strip.emission_enabled = true
 	strip.emission = Color(0.85, 0.92, 1.0)
 	strip.emission_energy_multiplier = 2.5
 	for row in 2:
-		var wall_abs := zi + 0.3 if row == 0 else zo_abs - 0.6   # the wall the bays back onto
-		var into := 1.0 if row == 0 else -1.0                       # from that wall towards the lane (in |z|)
-		var mid_abs := wall_abs + into * BAY_L / 2.0
-		var front_abs := wall_abs + into * BAY_L
-		var y_paint := y + 0.01
+		var s := -1.0 if row == 0 else 1.0   # north / south
+		var mid_abs := back - BAY_L / 2.0
+		var front_abs := back - BAY_L
+		var y_paint := y + 0.05
 		for i in BAYS + 1:   # separators
 			_add_box(Vector3(x0 + i * BAY_W, y_paint, s * mid_abs), Vector3(0.1, 0.02, BAY_L), white, false)
 		_add_box(Vector3(x0 + BAYS * BAY_W / 2.0, y_paint, s * front_abs), Vector3(BAYS * BAY_W + 0.1, 0.02, 0.14), yellow, false)
-		_add_box(Vector3(x0 + BAYS * BAY_W / 2.0, y + h - 0.06, s * mid_abs), Vector3(BAYS * BAY_W, 0.08, 0.25), strip, false)
+		_add_box(Vector3(x0 + BAYS * BAY_W / 2.0, y + h - 0.24, s * mid_abs), Vector3(BAYS * BAY_W, 0.08, 0.25), strip, false)
 		for i in BAYS:
 			var bx := x0 + (i + 0.5) * BAY_W
-			_add_box(Vector3(bx, y + 0.08, s * (wall_abs + into * 0.5)), Vector3(1.8, 0.16, 0.25), curb)   # bumper block
+			_add_box(Vector3(bx, y + 0.08, s * (back - 0.5)), Vector3(1.8, 0.16, 0.25), curb)   # bumper block
 			var num := Label3D.new()
 			num.text = "%s%d" % ["AB"[row], i + 1]
 			num.font_size = 96
 			num.pixel_size = 0.009
 			num.modulate = Color(0.85, 0.85, 0.8, 0.85)
 			num.outline_size = 0
-			num.position = Vector3(bx, y + 0.03, s * (front_abs - into * 0.7))
+			num.position = Vector3(bx, y + 0.07, s * (front_abs + 0.7))
 			# Lying flat, readable from the lane (its top towards the wall).
-			num.rotation = Vector3(-PI / 2.0, 0.0 if s * -into < 0.0 else PI, 0.0)
+			num.rotation = Vector3(-PI / 2.0, 0.0 if s < 0.0 else PI, 0.0)
 			add_child(num)
-		_lamp(Vector3(x0 + BAYS * BAY_W / 2.0, y + h - 1.2, s * mid_abs), Color(0.85, 0.92, 1.0), 0.8, 14.0)
+		_lamp(Vector3(x0 + BAYS * BAY_W / 2.0, y + h - 1.2, s * mid_abs), Color(0.85, 0.92, 1.0), 2.0, 14.0)
 
 	# Cars on lease, some nosed in, some backed in: [row, bay, model, paint (null = its own), backed in].
 	var parked := [
@@ -658,21 +688,19 @@ func _build_depot(city: Node3D) -> void:
 	]
 	for p: Array in parked:
 		var row: int = p[0]
-		var wall_abs := zi + 0.3 if row == 0 else zo_abs - 0.6
-		var into := 1.0 if row == 0 else -1.0
-		var pos := Vector3(x0 + (int(p[1]) + 0.5) * BAY_W, y + 0.95, s * (wall_abs + into * BAY_L / 2.0))
-		var nose_z := s * -into   # world z direction from the lane towards the wall
+		var s := -1.0 if row == 0 else 1.0
+		var pos := Vector3(x0 + (int(p[1]) + 0.5) * BAY_W, y + 0.95, s * (back - BAY_L / 2.0))
+		var nose_z := s   # world z direction from the lane towards the wall
 		if p[4]:
 			nose_z = -nose_z
 		_parked_car(pos, nose_z, p[2], p[3])
 	for b: Array in [[1, 1], [0, 6], [1, 5]]:   # oil stains in empty bays
-		var wall_abs := zi + 0.3 if b[0] == 0 else zo_abs - 0.6
-		var into := 1.0 if b[0] == 0 else -1.0
-		_add_box(Vector3(x0 + (int(b[1]) + 0.4) * BAY_W, y + 0.012, s * (wall_abs + into * BAY_L * 0.55)),
+		var s := -1.0 if b[0] == 0 else 1.0
+		_add_box(Vector3(x0 + (int(b[1]) + 0.4) * BAY_W, y + 0.052, s * (back - BAY_L * 0.55)),
 			Vector3(1.1, 0.01, 1.6), stain, false)
 
 	# Office booth at the back of the lane: a lit window facing the opening.
-	var booth_z := s * (zi + depth / 2.0)
+	var booth_z := 0.0
 	var bx0 := -half + 0.6
 	_add_box(Vector3(bx0 + 1.75, y + 1.4, booth_z), Vector3(3.5, 2.8, 6.0), wall_mat)
 	var glass := StandardMaterial3D.new()
@@ -684,7 +712,7 @@ func _build_depot(city: Node3D) -> void:
 	_add_box(Vector3(bx0 + 3.6, y + 1.0, booth_z), Vector3(0.25, 0.06, 4.6), wall_mat, false)   # counter
 	_add_box(Vector3(bx0 + 1.75, y + 2.95, booth_z), Vector3(3.7, 0.3, 6.2), edge, false)       # neon trim
 
-	_lamp(Vector3(0, y + h - 1.5, zc), Color(0.6, 0.8, 1.0), 2.0, 28.0)
+	_lamp(Vector3(0, y + h - 1.5, 0), Color(0.6, 0.8, 1.0), 3.0, 28.0)
 
 
 ## A powered-down car in a bay (hover pads glowing, sitting low), solid. `nose_z`: +1 or -1.

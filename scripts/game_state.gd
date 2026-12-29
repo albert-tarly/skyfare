@@ -34,6 +34,7 @@ var completed := 0                   # rides taken to the drop-off (the Farewell
 ## The bank statement, newest last: {m: game minute, a: amount (+ in, - out), k: CSV key of what it was,
 ## b: balance after, d: debt added (a totalled car: no money moves, the debt grows)}.
 var ledger: Array[Dictionary] = []
+var stats := CareerStats.fresh(1)    # career_stats.gd
 var over := false
 var time_scale := 1.0
 var locale := "en"
@@ -104,6 +105,8 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	if over or paused:
 		return
+	if car and not car.get("scripted"):
+		stats.metres = float(stats.metres) + (car.get("velocity") as Vector3).length() * delta
 	advance_minutes(delta * time_scale * Economy.GAME_MINUTES_PER_SECOND)
 
 
@@ -185,6 +188,7 @@ func book(amount: float, what: String) -> void:
 	if absf(amount) < 0.005:
 		return
 	moved.emit(amount, what)
+	CareerStats.money(stats, amount, what, day())
 	if not ledger.is_empty():
 		var last: Dictionary = ledger[-1]
 		if str(last.k) == what and what in ["BANK_FUEL", "BANK_TOLL"] \
@@ -213,7 +217,15 @@ static func when_text(minutes: float) -> String:
 	return TranslationServer.translate("BANK_WHEN") % [d, m / 60, m % 60]
 
 
+## A crash that didn't wreck the car (car.gd `hurt`).
+func on_hurt(amount: float) -> void:
+	if rule("damage"):
+		CareerStats.crash(stats, amount)
+
+
 func add_rating(stars: float) -> void:
+	CareerStats.count(stats, "stars", stars)
+	CareerStats.count(stats, "rated")
 	ratings.append(stars)
 	while ratings.size() > Economy.RATING_WINDOW:
 		ratings.pop_front()
@@ -295,6 +307,7 @@ func _write_save(extra: Dictionary) -> void:
 		"rides": rides,
 		"completed": completed,
 		"ledger": ledger,
+		"stats": stats,
 		"damage": car.get("damage") if car else 0.0,
 		"sonar": car.get("sonar_health") if car else 100.0,
 		"plate": car.get("plate") if car else "",
@@ -330,6 +343,12 @@ func _write_save(extra: Dictionary) -> void:
 	Career._write(save_path(), data)
 
 
+## What the Stats screen reads (the same keys as a save).
+func summary() -> Dictionary:
+	return {"name": driver_name, "total_minutes": total_minutes, "money": money, "debt": debt, "ratings": ratings,
+		"completed": completed, "rides": rides, "stats": stats}
+
+
 func load_game() -> bool:
 	var d := Career.summary(Career.slot)
 	if d.is_empty():
@@ -341,6 +360,7 @@ func load_game() -> bool:
 	debt = float(d.get("debt", 0.0))
 	total_minutes = float(d.get("total_minutes", 0.0))
 	strikes = int(d.get("strikes", 0))
+	stats = CareerStats.from_save(d, day())
 	rides = int(d.get("rides", 0))
 	lease_paid = bool(d.get("lease_paid", false))
 	completed = int(d.get("completed", rides))   # (older saves only counted all of them)

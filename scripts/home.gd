@@ -875,7 +875,9 @@ func _play_repair(cost: float, then := Callable(), critical := false) -> void:
 				fx.call("sparks", to_global(_weld.position), Vector3(0, 0.3, -1).normalized(), 18),
 		2.9, func() -> void:
 			if state.spend(cost, "BANK_REPAIR"):
+				var was: float = car.get("damage")
 				car.call("patch_up" if critical else "repair")
+				CareerStats.count(state.stats, "repaired", was - float(car.get("damage")))
 				state.say(tr("MSG_PATCHED" if critical else "MSG_REPAIRED") % Economy.money(cost)), then)
 
 

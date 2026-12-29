@@ -12,6 +12,10 @@ var target: Node3D
 var skip_cells: Array[Vector2i] = [Vector2i.ZERO]   # (0,0) is the home tower, built by main
 var keep_clear: Array[AABB] = []                    # no obstacles may intrude here (e.g. the garage runway)
 
+var _far: FarCity                    # the towers past load_radius (far_city.gd)
+var _wall_colors: Array[Color] = []
+var _far_wall: ShaderMaterial
+var _house_walls: Array[ShaderMaterial] = []   # suburb houses: walls, doors, roofs
 var _materials := {}                 # material key -> Material
 var _stores := [{}, {}]              # per kind: Vector2i -> Node3D
 var _jobs: Array[Job] = []
@@ -32,14 +36,81 @@ class Job:
 
 
 const SIGN_GROUP := "neon_sign"
+## The signs' letters, the owner's picks (2026-12-29); CityGen gives each sign a number. Photos: tools/sign_fonts.gd.
+const SIGN_FONTS := [preload("res://assets/ui/fonts/neon_font.tres"), preload("res://assets/ui/fonts/sign_lobster.tres"),
+	preload("res://assets/ui/fonts/sign_pacifico.tres"), preload("res://assets/ui/fonts/sign_comfortaa.tres"),
+	preload("res://assets/ui/fonts/sign_unbounded.tres"), preload("res://assets/ui/fonts/sign_pressstart2p.tres"),
+	preload("res://assets/ui/fonts/sign_poiretone.tres"), preload("res://assets/ui/fonts/ui_font.tres")]
+const TALL := 1.9                        # words run down a board this many times taller than wide
+const STACK_FROM := 0.6                  # letters stacked upright may be this much smaller than turned words
+const STACK_STEP := 0.9                  # ... and stand this far apart, in letter sizes; the pixel font's are taller
+const STACK_STEP_PIXELS := 1.12
+const SIGN_PIXELS := 5
+const SIGN_SCRIPTS := [1, 2]             # joined handwriting: only the first letter of a word is big
+
+
+## The letters' rim: a deep shade of the sign's own colour (owner: not just black). Yellow and orange go towards brown-red.
+static func sign_rim(color: Color) -> Color:
+	var h := color.h
+	if h > 0.05 and h < 0.2:
+		h = lerpf(h, 0.03, 0.6)
+	return Color.from_hsv(h, 1.0, 0.42)
+
+
+static func sign_text(text: String, font: int) -> String:
+	if not font in SIGN_SCRIPTS:
+		return text
+	var out := ""
+	var first := true
+	for c in text:
+		out += c.to_upper() if first else c.to_lower()
+		first = c in " «-"
+	return out
 
 
 ## Neon sign text in the current language, sized to its panel.
 static func _write_sign(label: Label3D) -> void:
 	var panel: Vector2 = label.get_meta("panel")
-	var fit := CityGen.fit_label(StopNames.brand_text(label.get_meta("brand")), panel.x, panel.y)
-	label.text = fit[0]
-	label.pixel_size = fit[1]
+	var home: Transform3D = label.get_meta("home")
+	var font := SIGN_FONTS.find(label.font)
+	var brand := StopNames.brand_text(label.get_meta("brand"))
+	var text := sign_text(brand, font)
+	var measure := func(t: String) -> Vector2: return label.font.get_multiline_string_size(t, HORIZONTAL_ALIGNMENT_CENTER, -1, label.font_size)
+	# One line, or one word per line, whichever gives bigger letters.
+	var best := 0.0
+	label.line_spacing = 0.0
+	label.autowrap_trim_flags = 0   # keeps the line that is only a space
+	label.transform = home
+	for t: String in [text, text.replace(" ", "\n")]:
+		var need: Vector2 = measure.call(t)
+		var px := minf(panel.x / need.x, panel.y / need.y)
+		if px > best:
+			best = px
+			label.text = t
+	if panel.y > panel.x * TALL:
+		# A tall board (owner, 2026-12-29): the words turned to run down it ...
+		for t: String in [text, text.replace(" ", "\n")]:
+			var need: Vector2 = measure.call(t)
+			var px := minf(panel.y / need.x, panel.x / need.y)
+			if px > best:
+				best = px
+				label.text = t
+				label.transform = home * Transform3D(Basis(Vector3.BACK, -PI / 2.0), Vector3.ZERO)
+		# ... or upright capitals one under another, an empty place between words (owner, 2026-12-29), unless they
+		# come out much smaller. (Joined handwriting can't.)
+		if not font in SIGN_SCRIPTS:
+			var plain := brand.to_upper().replace("«", "").replace("»", "")
+			var stack := "\n".join(plain.replace(" ", "\u00a0").split(""))
+			var step := (STACK_STEP_PIXELS if font == SIGN_PIXELS else STACK_STEP) * label.font_size
+			var tight := step - label.font.get_height(label.font_size)
+			var need: Vector2 = measure.call(stack)
+			var px := minf(panel.x / need.x, panel.y / (step * plain.length()))
+			if px > best * STACK_FROM:
+				best = px
+				label.text = stack
+				label.line_spacing = tight
+				label.transform = home
+	label.pixel_size = best
 
 
 func _notification(what: int) -> void:
@@ -50,6 +121,7 @@ func _notification(what: int) -> void:
 
 func _ready() -> void:
 	var wall_shader: Shader = load("res://shaders/tower_wall.gdshader")
+	var dirt := Deck.dirt()
 	for i in 5:
 		var shade: float = [0.25, 0.32, 0.4, 0.48, 0.55][i]
 		var m := ShaderMaterial.new()   # walls with procedural night windows
@@ -60,7 +132,10 @@ func _ready() -> void:
 				Color(0.55, 0.47, 0.37), Color(0.64, 0.5, 0.56)][i]
 		m.set_shader_parameter("wall_color", wall_col)
 		m.set_shader_parameter("smog_top", World.SMOG_TOP)
+		m.set_shader_parameter("dirt_tex", dirt)
+		m.set_shader_parameter("tags_tex", Deck.TAGS)
 		_materials["wall%d" % i] = m
+		_wall_colors.append(wall_col)
 	var neon_colors := [Color(1, 0.2, 0.6), Color(0.2, 0.9, 1), Color(1, 0.6, 0.1), Color(0.5, 1, 0.3), Color(0.7, 0.3, 1)]
 	for i in 5:
 		var n := StandardMaterial3D.new()
@@ -69,6 +144,10 @@ func _ready() -> void:
 		n.emission = neon_colors[i]
 		n.emission_energy_multiplier = 3.0
 		_materials["neon%d" % i] = n
+	for key: String in ["sign", "beacon"]:
+		var lit := ShaderMaterial.new()
+		lit.shader = load("res://shaders/neon_board.gdshader" if key == "sign" else "res://shaders/beacon.gdshader")
+		_materials[key] = lit
 	var metal := StandardMaterial3D.new()
 	metal.albedo_color = Color(0.35, 0.36, 0.38)
 	metal.metallic = 0.7
@@ -81,19 +160,40 @@ func _ready() -> void:
 	var warning := StandardMaterial3D.new()
 	warning.albedo_color = Color(0.9, 0.7, 0.1)
 	_materials["warning"] = warning
-	_suburb_materials()
+	_suburb_materials(dirt)
+	_far = FarCity.new()
+	_far_wall = (_materials["wall0"] as ShaderMaterial).duplicate() as ShaderMaterial
+	_far_wall.set_shader_parameter("wall_color", Color.WHITE)   # (each box has its own colour)
+	_far.colors = _wall_colors
+	_far.built = func(cell: Vector2i) -> bool: return cell in skip_cells or _stores[CityGen.Kind.SHELL].has(cell)
+	_far.target = target
+	_far.setup(_far_wall)
+	add_child(_far)
+	add_to_group("city")
+	apply_wall_detail()
 	for key in _materials:
 		Sonar.apply(_materials[key])
 
 
+## The player's setting (menu Settings): every tower and house with its own walls, or plain ones.
+func apply_wall_detail() -> void:
+	var style := -1 if Career.wall_detail() else -2
+	_far_wall.set_shader_parameter("force_style", style)
+	for m in _house_walls:
+		m.set_shader_parameter("detail", 1.0 if style == -1 else 0.0)
+	for i in 5:
+		(_materials["wall%d" % i] as ShaderMaterial).set_shader_parameter("force_style", style)
+
+
 ## Materials for SuburbGen's keys (houses, gardens, roads, the wasteland).
-func _suburb_materials() -> void:
+func _suburb_materials(dirt: Texture2D) -> void:
 	var plain := {
-		"lawn": Color(0.32, 0.5, 0.24), "road": Color(0.16, 0.16, 0.17), "walk": Color(0.62, 0.6, 0.56),
-		"drive": Color(0.7, 0.68, 0.63), "house0": Color(0.93, 0.92, 0.88), "house1": Color(0.93, 0.85, 0.7),
-		"house2": Color(0.95, 0.76, 0.73), "house3": Color(0.62, 0.83, 0.8), "trim": Color(0.3, 0.29, 0.28),
-		"door": SuburbGen.DOOR_COLOR, "hedge": Color(0.16, 0.33, 0.14), "pole": Color(0.25, 0.26, 0.28),
-		"trunk": Color(0.45, 0.35, 0.24), "leaf": Color(0.22, 0.45, 0.16), "mark": Color(0.9, 0.88, 0.8),
+		"lawn": Color(0.32, 0.5, 0.24), "road": Color(0.2, 0.2, 0.215), "walk": Color(0.62, 0.6, 0.56),
+		"drive": Color(0.76, 0.66, 0.58), "house0": Color(0.93, 0.92, 0.88), "house1": Color(0.66, 0.42, 0.35),
+		"house2": Color(0.95, 0.76, 0.73), "house3": Color(0.62, 0.83, 0.8), "house4": Color(0.55, 0.42, 0.31),
+		"house5": Color(0.8, 0.75, 0.66), "roof": Color.WHITE, "trim": Color(0.3, 0.29, 0.28),
+		"door": SuburbGen.DOOR_COLOR, "plant": Color(0.2, 0.42, 0.15), "pole": Color(0.25, 0.26, 0.28),
+		"trunk": Color(0.45, 0.35, 0.24), "frond": Color(0.24, 0.48, 0.16), "pool": Color(0.12, 0.62, 0.78), "mark": Color(0.9, 0.88, 0.8),
 		"dirt": Color(0.36, 0.31, 0.24), "sand": Color(0.86, 0.78, 0.6),
 	}
 	for key in plain:
@@ -102,20 +202,28 @@ func _suburb_materials() -> void:
 		m.roughness = 0.85
 		_materials[key] = m
 	# House walls and front doors open up where a stop's doorway is (Fares: doorway_pos).
-	for key: String in ["house0", "house1", "house2", "house3", "door"]:
+	# The number = the wall's pattern (house_wall.gdshader).
+	var patterns := {"house0": 1, "house1": 2, "house2": 1, "house3": 3, "house4": 3, "house5": 4, "door": 0, "roof": 5}
+	for key: String in patterns:
 		var wall := ShaderMaterial.new()
 		wall.shader = load("res://shaders/house_wall.gdshader")
 		wall.set_shader_parameter("wall_color", plain[key])
+		wall.set_shader_parameter("pattern", patterns[key])
+		wall.set_shader_parameter("dirt_tex", dirt)
+		_house_walls.append(wall)
 		_materials[key] = wall
-	(_materials["leaf"] as StandardMaterial3D).cull_mode = BaseMaterial3D.CULL_DISABLED
-	var pool := StandardMaterial3D.new()
-	pool.albedo_color = Color(0.25, 0.75, 0.9)
-	pool.roughness = 0.05
-	pool.metallic = 0.2
-	pool.emission_enabled = true
-	pool.emission = Color(0.1, 0.45, 0.6)
-	pool.emission_energy_multiplier = 0.6
-	_materials["pool"] = pool
+	# The ground and the plants (garden.gdshader `kind`).
+	var garden := {"lawn": 0, "road": 1, "walk": 2, "drive": 3, "plant": 4, "trunk": 5, "frond": 6, "pool": 7}
+	for key: String in garden:
+		var m := ShaderMaterial.new()
+		m.shader = load("res://shaders/garden.gdshader")
+		m.set_shader_parameter("kind", garden[key])
+		m.set_shader_parameter("color", plain[key])
+		m.set_shader_parameter("dirt_tex", dirt)
+		m.set_shader_parameter("suburb_z", World.SUBURB_Z)
+		m.set_shader_parameter("beach_z", World.BEACH_Z)
+		_materials[key] = m
+	_materials["bloom"] = _materials["plant"]
 	var lamp := StandardMaterial3D.new()
 	lamp.albedo_color = Color(1.0, 0.85, 0.6)
 	lamp.emission_enabled = true
@@ -177,6 +285,7 @@ func _centre_cell() -> Vector2i:
 
 func _refresh(centre: Vector2i) -> void:
 	_centre = centre
+	_far.move_to(centre)
 	for kind in 2:
 		var radius := load_radius if kind == CityGen.Kind.SHELL else detail_radius
 		if kind == CityGen.Kind.DETAIL and centre.y > World.EDGE_ROW + 1:
@@ -209,6 +318,8 @@ func _refresh(centre: Vector2i) -> void:
 			if not lookup.has(c2) and (absi(c2.x - centre.x) > keep or absi(c2.y - centre.y) > keep):
 				(store[c2] as Node).queue_free()
 				store.erase(c2)
+				if kind == CityGen.Kind.SHELL:
+					_far.show_cell(c2)
 
 
 func _is_pending(cell: Vector2i, kind: int) -> bool:
@@ -264,11 +375,19 @@ func _instantiate(data: CityGen.CellData) -> void:
 		arrays.resize(Mesh.ARRAY_MAX)
 		arrays[Mesh.ARRAY_VERTEX] = acc.verts
 		arrays[Mesh.ARRAY_NORMAL] = acc.normals
+		if not acc.colors.is_empty():
+			arrays[Mesh.ARRAY_COLOR] = acc.colors
+		if not acc.uvs.is_empty():
+			arrays[Mesh.ARRAY_TEX_UV] = acc.uvs
+			arrays[Mesh.ARRAY_TEX_UV2] = acc.uv2s
 		var mesh := ArrayMesh.new()
 		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 		mesh.surface_set_material(0, _materials[key])
 		var mi := MeshInstance3D.new()
 		mi.mesh = mesh
+		if key == "bloom":   # flower beds and grass tufts: small, so only near ones, no shadows
+			mi.visibility_range_end = 230.0
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		root.add_child(mi)
 	if not data.faces.is_empty():
 		var shape := ConcavePolygonShape3D.new()
@@ -285,16 +404,19 @@ func _instantiate(data: CityGen.CellData) -> void:
 		label.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED   # we write the text ourselves
 		label.set_meta("brand", l[1])
 		label.set_meta("panel", Vector2(l[2], l[3]))
+		label.set_meta("home", l[0])
 		label.add_to_group(SIGN_GROUP)
-		_write_sign(label)
+		label.font = SIGN_FONTS[l[5]]
 		label.font_size = 64
-		label.outline_size = 14
+		label.outline_size = 14   # a white-hot letter with a deep-coloured rim, to read on the shining board
 		label.modulate = Color(1.0, 1.0, 0.95)
-		label.outline_modulate = Color(0.05, 0.02, 0.08)
+		label.outline_modulate = sign_rim(l[4])
+		_write_sign(label)
 		label.double_sided = false
-		label.transform = l[0]
 		label.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		root.add_child(label)
 	add_child(root)
 	var store: Dictionary = _stores[data.kind]
 	store[data.cell] = root
+	if data.kind == CityGen.Kind.SHELL:
+		_far.show_cell(data.cell)
