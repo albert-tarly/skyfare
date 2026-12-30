@@ -38,6 +38,7 @@ const KEYS := {
 	"radio_1": [KEY_1],        # the phone's Radio app: the assigned channels, off, the scanner (held / a tap)
 	"radio_2": [KEY_2],
 	"radio_off": [KEY_3],
+	"radio_mp3": [KEY_4],
 	"radio_down": [KEY_COMMA],
 	"radio_up": [KEY_PERIOD],
 	"radio_quieter": [KEY_MINUS, KEY_KP_SUBTRACT],   # while the radio is on, phone open or not (radio.gd)

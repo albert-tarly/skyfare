@@ -6,6 +6,10 @@
 - **When capitals fail** (Родина, Окафорів, дихати, легеня: two rounds rejected, 2026-12-30): real stress marks (U+0301 after the vowel = "+" in a `uk!` row) only on the words
   heard wrong, with stability 1. Both picks were that one, over marks at 0.5, marks on every word, marks + capitals, and multilingual_v2.
 - «Новини» at the start of a line: only "Новы́ны" (Russian ы + a real stress mark) with stability 1 passed, after two rounds (2026-12-30). "гх" for г turns «години» into «ходини»: use it for «головні» only.
+- **"поверх" keeps going wrong** (owner, 2026-12-30: "регулярно глючить"): what worked = capital AND stress mark, "пО́верх", with stability 1 (over the mark alone, "по́вэрх" and the capital alone). A `uk!` row now; stability 1 must be set by hand.
+- "цю пісню" came out as a hard "цу" (Partier, slurring): the spelling "цьу" passed (owner, 2026-12-30).
+- "Чате" (vocative): "Ча́тэ" passed, "Чатэ" didn't. A word to lean on ("це ТОБІ подобається"): the word in capitals, no pause before it. "Скільки?!" amazed: "[shocked] СКІІІЛЬКИ?! [long pause] [deadpan] ...".
+- "Лети" as a one-word sentence (Shady): eight spellings failed (ЛэтЫ, Лэты́, Литы́, ЛетИ́!, Лэ-ТЫ́...): the owner does it on the site.
 - **Weight on a word**: the whole word in capitals ("СВІТИТЬСЯ").
 - Russian/Ukrainian "э": spell it with э when a word comes out soft ("морэ").
 - **Ukrainian soft "г" at a word's end ("смог")** comes out as "х", and the owner wants a real г. The row "смог -> смох" in voice_stress.txt is an older choice:

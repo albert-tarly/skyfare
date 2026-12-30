@@ -678,6 +678,43 @@ func _case_nap() -> void:
 	_check(bool(police.get("_stopped")), "the stop opens")
 	_same(police.get("fine"), Economy.FINE_NAP, "the nap's fine")
 	_same(v[0].fatigue, v[1].fatigue, "rested once", 0.5)
+	for f: Array in [[97.0, 0.0, "exhausted, wobbling about"], [75.0, 60.0, "in full flight"], [75.0, 0.0, "hanging still"]]:
+		await _start(LANES, {"police": {"grace": 9000.0}})
+		var tired := float(f[0])
+		needs.set("fatigue", tired)
+		car.velocity = Vector3(0.0, 0.0, -float(f[1]))
+		await _frames(1 if float(f[1]) > 0.0 else 150)
+		var fast := float(car.call("speed_kmh"))
+		Input.action_press("sleep")
+		await _frames(3)
+		Input.action_release("sleep")
+		await _until(func() -> bool: return float(needs.get("fatigue")) < tired * 0.6, 12.0)
+		_check(float(needs.get("fatigue")) < tired * 0.6, "Z at %d km/h, %s: a nap" % [fast, f[2]])
+	await _start(LANES, {"police": {"grace": 9000.0}})
+	var notes: Array = []   # game seconds of each "nodding off"
+	var clock := [0.0, 0, 0.0]   # time, flashes, the blink before
+	state.message.connect(func(text: String, _l: String, _i: String) -> void:
+		if text == tr("MSG_NODDING"):
+			notes.append(clock[0]))
+	for i in 60 * 45:
+		needs.set("fatigue", 95.0)
+		await get_tree().physics_frame
+		clock[0] += 1.0 / 60.0
+		var b := float(needs.get("_blink"))
+		clock[1] += int(b > float(clock[2]))
+		clock[2] = b
+	var apart: bool = notes.size() < 2 or float(notes[1]) - float(notes[0]) >= 29.9
+	_check(int(clock[1]) > notes.size() and notes.size() == 2 and apart, "%d flashes, nodding off told at %s s" % [clock[1], notes])
+	await _start(LANES, {})
+	car.velocity = Vector3(0.0, 0.0, -60.0)
+	Input.action_press("sleep")
+	await _frames(3)
+	Input.action_release("sleep")
+	_check(bool(car.get("settling")), "stopping for it")
+	Input.action_press("throttle")
+	await _frames(3)
+	Input.action_release("throttle")
+	_check(not bool(car.get("settling")), "W: flies on instead")
 
 
 # ---------------------------------------------------------------- the car
@@ -872,14 +909,14 @@ func _case_radio() -> void:
 	radio.call("tune", "crown")
 	await _frames(120)
 	var hiss: AudioStreamPlayer = radio.get("_hiss")
-	_check(not hiss.playing, "channel 1: no static (%.0f dB)" % hiss.volume_db)
+	_check(hiss.volume_db < -70.0, "channel 1: no static (%.0f dB)" % hiss.volume_db)
 	radio.call("nudge", 1)   # (from 106.6 by hand: off it, then right back on it)
 	await _frames(120)
 	_check(hiss.playing and hiss.volume_db > -40.0, "beside its frequency: static (%.0f dB)" % hiss.volume_db)
 	radio.call("nudge", -1)
 	await _frames(120)
 	var music: AudioStreamPlayer = radio.get("_music")
-	_check(not hiss.playing and music.playing, "right on %.1f: no static (%.0f dB), music %.1f dB" % [radio.call("frequency"), hiss.volume_db, music.volume_db])
+	_check(hiss.volume_db < -70.0 and music.playing, "right on %.1f: no static (%.0f dB), music %.1f dB" % [radio.call("frequency"), hiss.volume_db, music.volume_db])
 	radio.set("_dip", 1.0)   # (as if somebody had just spoken)
 	for mhz: float in [88.6, 88.7, 94.0]:   # (on a far-off station, beside it, between stations)
 		radio.set("_dial", mhz)
@@ -891,6 +928,8 @@ func _case_radio() -> void:
 			low = minf(low, hiss.volume_db)
 			high = maxf(high, hiss.volume_db)
 		_check(hiss.playing and high - low < 0.1 and is_equal_approx(hiss.pitch_scale, 1.0), "%.1f: the static is steady (%.2f..%.2f dB)" % [mhz, low, high])
+	Sfx.apply_volume("master", 0.8)   # (not the player's own settings; nothing is saved)
+	Sfx.apply_volume("music", 0.5)
 	radio.call("tune", "crown")
 	await _frames(5)
 	var t := float(state.radio.t)
@@ -899,9 +938,16 @@ func _case_radio() -> void:
 	_check(float(state.radio.t) >= t - 0.1 and float(state.radio.t) < t + 5.0, "goes on where it was (%.1f, %.1f)" % [t, state.radio.t])
 	radio = main.get_node("Radio")
 	var fares_ := fares
-	fares_.set("fare", {"type": "ELDER", "female": false, "t": 100.0})
+	fares_.set("fare", {"type": "ELDER", "female": false, "t": 100.0, "est": 200.0, "tips": true, "bumps": 0, "price": 50.0})
 	_same(fares_.call("_hear_radio", 50.0), 1, "the Old-Timer likes it")
-	_check(bool(fares_.get("fare").get("radio_told", false)), "said once")
+	var rt: RideTalk = main.get_node("RideTalk")
+	for i in 900:
+		if rt.kind == "radio":
+			break
+		await _frames(1)
+		fares_.call("_hear_radio", 0.0)
+	_check(rt.kind == "radio" and str(rt.now.get("key", "")) == "PAX_ELDER_RADIO_CROWN_1" and bool(fares_.get("fare").get("radio_told", false)), "says so, once (%s)" % [rt.now.get("text", "")])
+	rt.stop()
 	fares_.get("fare").type = "EXEC"
 	_same(fares_.call("_hear_radio", 50.0), -1, "the Exec doesn't")
 	_same(float(fares_.get("fare").radio), 0.0, "half and half: no change to the tip")
@@ -917,6 +963,68 @@ func _case_radio() -> void:
 	_same(state.radio.on, "", "key 3: off")
 	radio.call("switch")
 	_same(state.radio.on, "scanner", "key 3: back to where the needle was")
+	rt = main.get_node("RideTalk")
+	radio.set("_cop_next", 0.0)
+	var c: Dictionary = (radio.get("police").get("_cruisers") as Array)[0]
+	c.mode = "patrol"
+	for i in 900:
+		(c.node as Node3D).global_position = car.global_position + Vector3(0, 60, 200)
+		await _frames(1)
+		if float(radio.get("_cop_left")) > 0.0:
+			break
+	_check(rt.aired == tr(str(radio.get("_cop_key"))) and rt.quiet(), "a patrol near: police on the scanner (%s)" % rt.aired)
+	radio.call("switch")
+	await _frames(3)
+	_same([rt.aired, float(radio.get("_cop_left"))], ["", 0.0], "switched off: they stop")
+
+
+## MP3 awards: one song at a time for what was earned in fares, a message each, kept with the place where it stopped; the win's song.
+func _case_songs() -> void:
+	Sfx.apply_volume("master", 0.8)   # (not the player's own settings; nothing is saved)
+	Sfx.apply_volume("music", 0.5)
+	await _start(LANES, {})
+	var radio: Radio = main.get_node("Radio")
+	_same(radio.songs(), [], "a new career: no songs")
+	state.earn(4900.0, "BANK_FARE")
+	state.earn(900.0, "BANK_TIP")
+	await _frames(400)
+	_same(radio.songs(), [], "$4,900 in fares and $900 in tips: none yet")
+	state.earn(5200.0, "BANK_FARE")
+	await _until(func() -> bool: return radio.songs().size() == 2, 40.0)
+	_same(radio.songs(), Radio.AWARDS.slice(0, 2), "past $10,000: two songs")
+	_same(state.inbox.map(func(e: Dictionary) -> String: return e.k), ["SONG", "SONG"], "a message for each")
+	_same(state.inbox[0].a, [50000.0, "Rusty Workhorse Taxi"], "what it says")
+	radio.tune("mp3")
+	await _frames(120)
+	var music: AudioStreamPlayer = radio.get("_music")
+	_check(music.playing and str(radio.get("_track")) == Radio.AWARDS[0] and radio.signal_now("mp3") == 1.0, "the first one plays (%.1f dB)" % music.volume_db)
+	_check((radio.get("_hiss") as AudioStreamPlayer).volume_db < -60.0, "no static")
+	radio.skip(1)
+	await _frames(120)
+	_same(str(radio.get("_track")), Radio.AWARDS[1], "the next one")
+	var t := float(state.radio.song_t)
+	await _again()
+	radio = main.get_node("Radio")
+	_same([state.radio.on, radio.song(), radio.songs().size()], ["mp3", Radio.AWARDS[1], 2], "after loading: the same song")
+	_check(absf(float(state.radio.song_t) - t) < 5.0, "from where it was (%.1f, %.1f)" % [t, state.radio.song_t])
+	state.radio.song_t = Radio._length(Radio.AWARDS[1]) - 0.5
+	await _frames(90)
+	_same(radio.song(), Radio.AWARDS[0], "at its end: the other one")
+	await _frames(400)
+	_same(state.inbox.size(), 2, "no song twice")
+	needs.set("rage", 50.0)
+	radio.tune("crown")
+	await _frames(60)
+	if ResourceLoader.exists("res://assets/audio/voice/en/ad_crown_1.mp3"):
+		radio.host.call("_begin", "AD_CROWN_1")
+	var before := float(needs.get("rage"))
+	await _frames(180)
+	_check(float(needs.get("rage")) > before, "an advert annoys the driver (%.2f to %.2f)" % [before, needs.get("rage")])
+	state.earn(Economy.GOAL + state.debt, "BANK_OTHER")
+	await _frames(5)
+	var menu: Node = main.find_children("WinSong", "AudioStreamPlayer", true, false)[0] if not main.find_children("WinSong", "AudioStreamPlayer", true, false).is_empty() else null
+	_check(state.over and menu != null and (menu as AudioStreamPlayer).playing and Radio.win_song(state.look) in radio.songs(), "the goal: its song plays and joins the rest")
+	get_tree().paused = false
 
 
 ## The radio's announcers (radio_host.gd): a break comes, its subtitle shows, calm talk waits, a passenger's line goes over it,
@@ -1049,6 +1157,36 @@ func _case_permits() -> void:
 			smog += int("Smog" in l)
 			crown += int("Crown" in l)
 	_check(smog > 0 and crown > 0, "smog and Crown rides with the permits (%d, %d)" % [smog, crown])
+
+
+## The phone's Messages app: permit messages stay, the unread count goes once they were on the screen.
+func _case_messages() -> void:
+	var none := {"smog": false, "crown": false, "auto": false, "auto_on": true, "told": ["smog", "crown"]}
+	await _start(LANES, {"completed": 30, "gear": none})   # (told before there was a Messages app)
+	_same(state.inbox.map(func(e: Dictionary) -> String: return e.k), ["PERMIT_SMOG", "PERMIT_CROWN"], "missed ones are waiting")
+	await _again()
+	_same([state.inbox.size(), state.unread()], [2, 2], "not twice, still unread")
+	none = none.duplicate()
+	none.told = []
+	await _start(LANES, {"completed": 30, "gear": none})
+	_same(state.inbox.size(), 0, "nothing yet")
+	await _until(func() -> bool: return state.inbox.size() == 2, 20.0)
+	_same([state.inbox.size(), state.unread()], [2, 2], "both sent")
+	var phone: Node = fares.get_parent().find_children("*", "CanvasLayer", true, false).filter(func(n: Node) -> bool: return n.has_method("_show_app"))[0]
+	_same(phone.call("_apps").slice(0, 2), ["farewell", "messages"], "second app")
+	phone.call("_show_app", "bank", true)
+	await _frames(30)
+	_same(state.unread(), 2, "another app: still unread")
+	phone.call("_show_app", "messages", true)
+	await _frames(30)
+	_same([state.unread(), fares.get("keys_taken")], [0, true], "read, and no rides taken by 1-3")
+	await _again()
+	_same([state.inbox.size(), state.unread()], [2, 0], "kept, read")
+	for i in 70:
+		state.send("LEASE_NAME", "PERMIT_SMOG")
+	_same(state.inbox.size(), GameState.INBOX_SIZE, "no more than that many kept")
+	await _start(LANES, {"completed": 30})   # (before 0.8.0: smog free, crown on sale but never told)
+	_same(state.inbox.size(), 0, "an older career: none until it's sent")
 
 
 func _case_repair() -> void:

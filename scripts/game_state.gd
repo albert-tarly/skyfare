@@ -13,6 +13,7 @@ signal booked(entry: Dictionary)     # a new line in the bank statement (the pho
 
 const LOCALES := ["en", "uk", "ru"]
 const LEDGER_SIZE := 150             # bank statement lines kept (and saved)
+const INBOX_SIZE := 60               # messages kept (and saved)
 const LEDGER_MERGE_MINUTES := 20.0   # the same small charge again this soon adds to the last line (pump, toll)
 
 var car: Node
@@ -34,7 +35,11 @@ var completed := 0                   # rides taken to the drop-off (the Farewell
 ## The bank statement, newest last: {m: game minute, a: amount (+ in, - out), k: CSV key of what it was,
 ## b: balance after, d: debt added (a totalled car: no money moves, the debt grows)}.
 var ledger: Array[Dictionary] = []
+## The phone's messages, newest last: {m: game minute, from: CSV key of who sent it, k: which (its text = INBOX_<k>),
+## a: what goes into the text (numbers = money), read: seen in the Messages app}.
+var inbox: Array[Dictionary] = []
 var stats := CareerStats.fresh(1)    # career_stats.gd
+var won := false                       # the goal was reached just now (menu.gd plays the last song)
 var radio := {"on": "", "t": 0.0}     # the station that is on ("" = off) and its clock (radio.gd)
 var gear := Permits.fresh(false)     # permits and the auto-sonar (permits.gd)
 var over := false
@@ -87,6 +92,21 @@ func tell(what: String) -> bool:
 		return false
 	(gear.told as Array).append(what)
 	return true
+
+
+## A message into the phone's Messages app, where it stays (the pop-up is up to whoever sends it).
+func send(from: String, k: String, args := []) -> void:
+	inbox.append({"m": total_minutes, "from": from, "k": k, "a": args, "read": false})
+	while inbox.size() > INBOX_SIZE:
+		inbox.pop_front()
+
+
+func unread() -> int:
+	return inbox.filter(func(e: Dictionary) -> bool: return not bool(e.read)).size()
+
+
+func send_permit(id: String) -> void:
+	send("LEASE_NAME", "PERMIT_" + id.to_upper(), [Economy.CROWN_PERMIT_PRICE] if id == "crown" else [])
 
 
 func _fit() -> void:
@@ -195,6 +215,9 @@ func earn(amount: float, what := "BANK_OTHER") -> void:
 	money += amount
 	book(amount, what)
 	if money - debt >= Economy.GOAL and rule("goal"):
+		won = not over
+		if won:
+			Radio.give(self, Radio.win_song(look))
 		_end(tr("END_WIN_TITLE"), tr("END_WIN_TEXT") % [Economy.money(money - debt), Plural.n(day(), "WORD_DAYS")])
 
 
@@ -353,6 +376,7 @@ func _write_save(extra: Dictionary) -> void:
 		"stats": stats,
 		"gear": gear,
 		"radio": radio,
+		"inbox": inbox,
 		"damage": car.get("damage") if car else 0.0,
 		"sonar": car.get("sonar_health") if car else 100.0,
 		"plate": car.get("plate") if car else "",
@@ -412,7 +436,9 @@ func load_game() -> bool:
 	if tuned is Dictionary:
 		radio = {"on": str((tuned as Dictionary).get("on", "")), "t": float((tuned as Dictionary).get("t", 0.0)),
 			"f": float((tuned as Dictionary).get("f", 97.0)), "way": int((tuned as Dictionary).get("way", 0)),
-			"last": str((tuned as Dictionary).get("last", "")), "said": Array((tuned as Dictionary).get("said", []))}
+			"last": str((tuned as Dictionary).get("last", "")), "said": Array((tuned as Dictionary).get("said", [])),
+			"songs": Array((tuned as Dictionary).get("songs", [])), "song": str((tuned as Dictionary).get("song", "")),
+			"song_t": float((tuned as Dictionary).get("song_t", 0.0))}
 	if Career.tutorial:
 		gear.crown = false
 	_fit()
@@ -430,6 +456,14 @@ func load_game() -> bool:
 	for e in d.get("ledger", []):
 		if e is Dictionary and not (e as Dictionary).has("d"):   # older saves listed debts too
 			ledger.append(e)
+	inbox.clear()
+	for e in d.get("inbox", []):
+		if e is Dictionary:
+			inbox.append(({"m": 0.0, "from": "LEASE_NAME", "k": "", "a": [], "read": false} as Dictionary).merged(e, true))
+	if not d.has("inbox"):   # told before there was a Messages app, and not fetched yet: it waits there
+		for id: String in ["smog", "crown"]:
+			if id in gear.told and not has(id):
+				send_permit(id)
 	if car:
 		car.set("damage", float(d.get("damage", 0.0)))
 		car.set("sonar_health", float(d.get("sonar", 100.0)))

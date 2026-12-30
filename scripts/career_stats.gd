@@ -36,6 +36,11 @@ static func money(s: Dictionary, amount: float, what: String, day: int) -> void:
 		s.best_day_no = day
 
 
+## Earned in fares, vouchers too, tips not: what the MP3 awards go by (radio.gd).
+static func fares(s: Dictionary) -> float:
+	return float((s["in"] as Dictionary).get("BANK_FARE", 0.0)) + float((s["in"] as Dictionary).get("BANK_VOUCHER", 0.0))
+
+
 ## A passenger was taken to the drop-off.
 static func ride(s: Dictionary, type: String, pay: float, tip: float) -> void:
 	s.rides = int(s.rides) + 1

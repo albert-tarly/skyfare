@@ -81,6 +81,47 @@ func _ready() -> void:
 		_start_wizard(s)
 	else:
 		_show(_screen_title)
+	if state == null:
+		var check := UpdateCheck.new()
+		add_child(check)
+		check.found.connect(_update_found)
+		check.start()
+
+
+## A newer version is out (update_check.gd): asked at once on the title, never over another screen. A version the
+## player passed on, or one that turned up while they were elsewhere, is only a button on the title.
+func _update_found() -> void:
+	if _leaving or _current != Callable(self, "_screen_title"):
+		return
+	_show(_screen_title if Career.update_passed() == UpdateCheck.newer else _screen_update)
+
+
+func _screen_update() -> void:
+	_back = _update_stay
+	_label(tr("UPDATE_FOUND") % UpdateCheck.newer, 24)
+	_label(tr("UPDATE_HINT"), 17, DIM)
+	_gap(2.0)
+	_button(tr("UPDATE_GET") % UpdateCheck.newer, _update_get)
+	_focus_pref = _button(tr("UPDATE_STAY") % UpdateCheck.current(), _update_stay)   # (tapping Enter on changes nothing)
+
+
+func _update_get() -> void:
+	OS.shell_open(UpdateCheck.link)
+	_show(_screen_update_going)
+
+
+func _screen_update_going() -> void:
+	_back = _show.bind(_screen_title)
+	_label(tr("UPDATE_GOING"), 24)
+	_label(tr("UPDATE_HINT"), 17, DIM)
+	_gap(2.0)
+	_button(tr("MENU_QUIT"), get_tree().quit)
+	_back_button(_show.bind(_screen_title))
+
+
+func _update_stay() -> void:
+	Career.pass_update(UpdateCheck.newer)
+	_show(_screen_title)
 
 
 func _process(delta: float) -> void:
@@ -416,6 +457,8 @@ func _screen_title() -> void:
 	_button(tr("MENU_CONTROLS"), _show.bind(_screen_controls))
 	_button(tr("MENU_SETTINGS"), _show.bind(_screen_settings))
 	_button(tr("MENU_CREDITS"), _show.bind(_screen_credits))
+	if UpdateCheck.newer != "":
+		_button(tr("UPDATE_GET") % UpdateCheck.newer, _show.bind(_screen_update))
 	_button(tr("MENU_QUIT"), get_tree().quit)
 
 
@@ -1422,6 +1465,16 @@ func show_game_over(title: String, text: String) -> void:
 	_root.visible = true
 	get_tree().paused = true
 	_show(_screen_over)
+	if state and state.won:   # the win's own song, once (owner, 2026-12-30)
+		state.won = false
+		var song := AudioStreamPlayer.new()
+		song.name = "WinSong"
+		song.bus = "Music"
+		song.volume_db = Radio.LEVEL
+		song.stream = Radio._stream(Radio.win_song(state.look))
+		add_child(song)
+		Sfx.stop_on_exit(song)
+		song.play()
 
 
 func _screen_over() -> void:

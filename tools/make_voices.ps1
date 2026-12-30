@@ -147,9 +147,11 @@ $POLICE_UK = (Cyr 0x43F, 0x43E, 0x43B, 0x456, 0x446, 0x456, 0x44F) + "?"   # uk 
 $KOPY_UK = (Cyr 0x41A, 0x43E, 0x43F, 0x438) + ">" + (Cyr 0x41A, 0x41E, 0x43F, 0x438)   # uk "Kopy": stress on the o
 $LELE_UK = (Cyr 0x41E, 0x439, 0x20, 0x43B, 0x435, 0x43B, 0x435) + ">" + (Cyr 0x41E, 0x439, 0x2C, 0x20, 0x43B, 0x44D, 0x2B, 0x43B, 0x44D)   # uk "Oy lele": stress on the first e
 $SMOG_SOFT = (Cyr 0x441, 0x43C, 0x43E, 0x433) + ">" + (Cyr 0x441, 0x43C, 0x43E, 0x445)   # uk "smog>smokh"
+$TSIU_UK = (Cyr 0x446, 0x44E) + ">" + (Cyr 0x446, 0x44C, 0x443)   # uk "tsiu" (this) said with a hard ts: spelled with a soft sign
 # Takes the owner made by hand in the ElevenLabs site (lang/id): never overwritten in assets, not even with -Force.
 # Trials into another -OutDir still run.
-$HAND = @("en/driver_yawn_m", "en/driver_yawn_f", "uk/driver_yawn_m", "uk/driver_yawn_f", "ru/driver_yawn_m", "ru/driver_yawn_f",   # yawns by hand (2026-12-24)
+$HAND = @("uk/pax_shady_board_2_m",   # owner by hand 2026-12-30 (stress in the first word)
+    "en/driver_yawn_m", "en/driver_yawn_f", "uk/driver_yawn_m", "uk/driver_yawn_f", "ru/driver_yawn_m", "ru/driver_yawn_f",   # yawns by hand (2026-12-24)
     "uk/pax_couple_talk2_4_d_m", "uk/pax_streamer_talk1_4_d_m", "uk/pax_tourist_talk1_6_d_m", "ru/pax_exec_talk2_1_m",
     "uk/self_fuel_2_m", "uk/self_fuel_2_f", "uk/self_idle_5_m", "uk/self_idle_5_f",
     "uk/pax_partier_talk2_5_m", "uk/pax_partier_talk2_5_f", "ru/pax_partier_talk2_5_m", "ru/pax_partier_talk2_5_f",   # retching by hand (2026-12-11)
@@ -245,6 +247,7 @@ $OVER = @{
     "pax_worker_police_1_f" = @{ en = @{ after = " [exhales]" }; ru = @{ after = " [exhales]" }; uk = @{ after = " ... [exhales slowly]" } }
     "pax_elder_police_1_m" = @{ en = @{ after = " ... [exhales slowly]"; swap = "police?>police?!" }; uk = @{ after = " [exhales]"; swap = "$LELE_UK;$POLICE_UK>$POLICE_UK!" } }
     "home_tv_news_5"   = @{ uk = @{ langtag = "accent"; swap = $SMOG_SOFT } }
+    "pax_partier_radio_mp3_1_m" = @{ uk = @{ swap = $TSIU_UK } }
 }
 
 # Native voices per language (owner's picks from tools/find_voices.ps1, 2026-12-07; added to the account's

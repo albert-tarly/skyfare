@@ -70,6 +70,7 @@ var audio: CarAudio
 # Set by Needs (fuel, fatigue, rage):
 var thrust_scale := 1.0              # engine power (out of fuel = weak)
 var sink := 0.0                      # forced descent, m/s (out of fuel)
+var settling := false                # they pressed Z: the taxi stops by itself and hangs still, no wobble (needs.gd)
 var locked := false                  # blackout: no control, the car drifts
 var input_lag := 0.0                 # 0..1, controls react sluggishly
 var wobble := 0.0                    # 0..1, random drift
@@ -159,6 +160,7 @@ func _physics_process(delta: float) -> void:
 	if looks:
 		_update_sway(delta)
 	if scripted:
+		settling = false
 		boosting = false   # a cut-in flies the car: no boost (it used to stay on through a pickup)
 		return
 	_unstick_boost()
@@ -168,7 +170,7 @@ func _physics_process(delta: float) -> void:
 	var raw_throttle := Input.get_action_strength("throttle") - Input.get_action_strength("brake")
 	var raw_strafe := Input.get_action_strength("strafe_right") - Input.get_action_strength("strafe_left")
 	var raw_lift := Input.get_action_strength("climb") - Input.get_action_strength("descend")
-	if locked:
+	if locked or settling:
 		raw_throttle = 0.0
 		raw_strafe = 0.0
 		raw_lift = 0.0
@@ -179,11 +181,11 @@ func _physics_process(delta: float) -> void:
 	var strafe := _in.y
 	var lift := _in.z
 	# Wobble: slow random drift sideways and up/down.
-	if wobble > 0.0:
+	if wobble > 0.0 and not settling:
 		_t += delta
 		strafe += sin(_t * 1.7) * sin(_t * 0.43) * wobble
 		lift += sin(_t * 1.1 + 2.0) * wobble * 0.5
-	boosting = Input.is_action_pressed("boost") and not locked and (throttle > 0.0 or absf(lift) > 0.0)
+	boosting = Input.is_action_pressed("boost") and not locked and not settling and (throttle > 0.0 or absf(lift) > 0.0)
 	controls = Vector3(throttle, strafe, lift)
 
 	var yaw_step := 0.0
@@ -299,6 +301,7 @@ func reset_car() -> void:
 ## Puts the car somewhere at rest (cut-in scenes, the leasing depot).
 func place(xf: Transform3D) -> void:
 	global_transform = xf
+	settling = false
 	velocity = Vector3.ZERO
 	_yaw_rate = 0.0
 	_target_yaw = rotation.y

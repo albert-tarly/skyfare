@@ -835,16 +835,31 @@ func _settle() -> Dictionary:
 
 ## A translated text in the passenger's gender ("Тусовщик ...|Тусовщиця ...").
 ## What this passenger makes of the radio: -1 can't stand it, 0, 1 likes it. Adds it up for the tip, and says so once a ride.
+const ABOUT_VOICES := ["VIP", "TOURIST", "SHADY", "STREAMER"]   # their line about the scanner is about people talking: not over plain static
+
+
 func _hear_radio(delta: float) -> int:
 	var taste := radio.taste(fare) if radio else 0
 	if taste == 0:
 		return 0
 	fare["radio"] = float(fare.get("radio", 0.0)) + taste * delta
 	if not fare.get("radio_told", false) and absf(float(fare.radio)) > Economy.RADIO_OPINION:
+		_radio_opinion(taste)
+	return taste
+
+
+## What they say about it, once a ride (rows PAX_<TYPE>_RADIO_<STATION>), when the cab is quiet; nobody to say it = a message.
+func _radio_opinion(taste: int) -> void:
+	var part := "RADIO_" + radio.topic(fare)
+	if not talk or not auto_talk or Passengers.beats(fare.type, part).is_empty():
 		fare["radio_told"] = true
 		var key := "MSG_RADIO_LIKE" if taste > 0 else "MSG_RADIO_DISLIKE"
 		state.say(tr("MSG_RADIO_COUPLE") if fare.type == "COUPLE" else _ptr(key))
-	return taste
+		return
+	if talk.busy() or talk.quiet() or _pax_asleep() or part == "RADIO_SCANNER" and fare.type in ABOUT_VOICES and not radio.voices():
+		return
+	fare["radio_told"] = true
+	_say_part(part, "radio")
 
 
 func _ptr(key: String) -> String:

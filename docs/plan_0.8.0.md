@@ -39,7 +39,7 @@ Not in 0.8.0: depot upgrades (engine, tank, armour), payment refusals, retiremen
 
 - Tab opens and closes the phone, on the last app used. X = previous app, B = next.
 - Gamepad: D-pad up opens and closes; held, with left / right, it switches apps.
-- Apps: Farewell, SMOGBANK, Navi, and the new media app. How to play and the tutorial must show the new keys.
+- Apps: Farewell, Messages (what the leasing company writes stays there; owner, 2026-12-30), SMOGBANK, Navi, and the new media app. How to play and the tutorial must show the new keys.
 
 ## 4. Media app
 
@@ -62,7 +62,7 @@ with exactly these names; nearest: Diamond Radio UK, Diamond FM (dead US mark), 
 - Free from the start. The player switches stations by hand; at the edge of its zone a station sinks into white noise. No station in the smog or over the sea.
 - Scanner: now and then the police chatter is real, heard when a patrol is close.
 - First pool (bigger since the owner asked for much more, 2026-12-30): Diamond Station 16 news, 12 adverts, 3 jingles; Rich FM 10 news, 3 jingles; texts written and edited by the owner
-  (rows NEWS_, AD_, JINGLE_ + CROWN / PALACE in strings.csv, page export/radio_texts.html). About 8 scanner clips still to write. In English, Ukrainian and Russian.
+  (rows NEWS_, AD_, JINGLE_ + CROWN / PALACE in strings.csv, page export/radio_texts.html). The scanner's police talk (8, SCAN_POLICE_) and the passengers' lines about the radio (PAX_<TYPE>_RADIO_<STATION>) are written and in the game. In English, Ukrainian and Russian.
 - News comes as a bulletin (owner, 2026-12-30): an opening line ("The main news of this hour!"), two pieces and a closing line ("That was the news") over news music of its own, different on each station.
 - Music dips under any voice; news and adverts wait until a conversation is over. The radio stays on between rides and after loading.
 - Every spoken item has a subtitle, in a colour of its own **(D)**. Radio gets its own volume slider **(D)**.
@@ -71,11 +71,14 @@ with exactly these names; nearest: Diamond Radio UK, Diamond FM (dead US mark), 
 $5,000, $10,000, $25,000, $50,000 and $75,000 (owner, 2026-12-30), with a proud message ("You made us $50,000!" at $5,000). Money itself doesn't change. Tips don't count **(D)**.
 The sixth song comes at the win, not from fares: it plays over the beach ending and then joins the MP3s; one for a male driver, one for a female (owner, 2026-12-30).
 
+Built 2026-12-30: radio.gd `AWARDS` / `_awards`, key 4 (pad: D-pad down after the channels), < / > = another song; careers already past a sum get theirs one by one.
+The win song plays over the end screen (no beach scene yet). The owner re-made Rusty Workhorse Taxi without the car name (2026-12-30). Passengers' lines: PAX_<TYPE>_RADIO_MP3_1.
+
 **Songs picked by the owner** (2026-12-30; ElevenLabs, English lyrics; copies in export/music, not in git; order and places by the owner, $ = earned in fares):
 
 | Song | Style | Length | Place |
 |---|---|---|---|
-| Rusty Workhorse Taxi | Country ballad to an old taxi as if to a horse | 3:00 | Award 1, at $5,000; "four-door mustang" is a real car name: cut or change the line |
+| Rusty Workhorse Taxi | Country ballad to an old taxi as if to a horse | 3:00 | Award 1, at $5,000 |
 | Thanks to the Skyline | Crooner with orchestra, in love with megapolis life | 3:00 | Award 2, at $10,000 |
 | Iron Signal | 90s industrial techno with rap | 3:00 | Award 3, at $25,000 |
 | Salt Air Luxury | R&B: rich, by the sea, cares only about a funny little dog | 3:30 | Award 4, at $50,000 |

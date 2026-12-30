@@ -7,8 +7,8 @@
 # "uk!" (lang + "!") = always applied, stress included: words the owner heard stressed wrong.
 # IPA (/.../) was tried for "смог" and came out worse ("шмог"); a spelling swap per take works better
 # (make_voices.ps1 $OVER swap, e.g. "смог>смох").
-uk | поверх       | пОверх
-uk | Поверх       | ПОверх
+uk! | поверх       | пО+верх
+uk! | Поверх       | ПО+верх
 uk | Лети         | ЛетИ
 uk | рвоне        | рвонЕ
 uk | Впізнаєте    | ВпізнАєте
@@ -85,3 +85,4 @@ uk! | Окафорів     | Окафо+рів
 uk! | дихати       | ди+хати
 uk! | легеня       | леге+ня
 uk! | Новини       | Новы+ны
+uk! | Чате        | Ча+тэ

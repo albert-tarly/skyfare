@@ -176,6 +176,7 @@ func _messages(delta: float) -> void:
 	for id: String in ["smog", "crown"]:
 		if not state.has(id) and state.tell(id):
 			Sfx.play("fs/phone_offer", -6.0)
+			state.send_permit(id)   # (stays in the phone's Messages app)
 			var text := tr("MSG_PERMIT_" + id.to_upper())
 			state.say(text if id == "smog" else text % Economy.money(Economy.CROWN_PERMIT_PRICE), "good", "permit_" + id)
 			_quiet = 0.0   # (the other one a little later)

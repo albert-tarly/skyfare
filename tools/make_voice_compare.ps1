@@ -21,7 +21,7 @@ function KeyOf([string]$id) {
     if ($id -match '^(driver_rage_\d+)_[mf]$|^(home_tv_news_\d)$') { return "$($Matches[1])$($Matches[2])".ToUpper() }
     if ($id -match '^(self_.+)_[mf]$') { return $Matches[1].ToUpper() }
     if ($id -like "pax_couple_*") { return $(if ($byKey[$id.ToUpper()]) { $id.ToUpper() } else { $id.ToUpper() -replace "_(MM|FF)$", "" }) }
-    if ($id -match '^(news|ad|jingle|open|close)_(crown|palace)_\d+$') { return $id.ToUpper() }   # the radio's announcers
+    if ($id -match '^((news|ad|jingle|open|close)_(crown|palace)|scan_police)_\d+$') { return $id.ToUpper() }   # the radio's announcers
     if ($id -match '^(pax_.+)_[mf]$') { return $Matches[1].ToUpper() }
     return ""
 }
@@ -36,7 +36,7 @@ $ids = @(Get-ChildItem @($dirs | ForEach-Object { $d = $_; $langs | ForEach-Obje
 $rows = New-Object System.Text.StringBuilder
 foreach ($id in $ids) {
     $row = $byKey[(KeyOf $id)]
-    $who = if ($id -match '_crown_\d') { "Diamond Station" } elseif ($id -match '_palace_\d') { "Rich FM" } elseif ($id -match '_f$') { "female" } else { "male" }
+    $who = if ($id -match '^scan_') { "police, scanner" } elseif ($id -match '^pax_couple_') { $(if ($id -match '_mm$|_p2$') { "second voice" } else { "first voice" }) + $(if ($id -match '_mm$') { ", two men" } elseif ($id -match '_ff$') { ", two women" }) } elseif ($id -match '^pax_') { $(if ($id -match '_f$') { "female" } else { "male" }) } elseif ($id -match '_crown_\d') { "Diamond Station" } elseif ($id -match '_palace_\d') { "Rich FM" } elseif ($id -match '_f$') { "female" } else { "male" }
     [void]$rows.Append("<tr><td class='id'><b>$(Esc $id)</b><br><span class='who'>$who</span></td>")
     foreach ($lang in $langs) {
         $text = if ($row) { $row.$lang } else { "" }

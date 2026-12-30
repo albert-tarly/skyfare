@@ -368,7 +368,7 @@ def main() -> None:
     with Pool(9) as pool:
         for lang in args.langs.split(","):
             folder = os.path.join(VOICE, lang)
-            ids = sorted(f[:-4] for f in os.listdir(folder) if f.endswith(".mp3") and not re.match(r"(news|ad|jingle|open|close)_(crown|palace)_", f))   # (the radio's announcers have no face)
+            ids = sorted(f[:-4] for f in os.listdir(folder) if f.endswith(".mp3") and not re.match(r"((news|ad|jingle|open|close)_(crown|palace)|scan_police)_", f))   # (the radio's announcers have no face)
             keys = {}
             for i in ids:
                 st = os.stat(os.path.join(folder, i + ".mp3"))

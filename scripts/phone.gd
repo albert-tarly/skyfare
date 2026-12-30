@@ -1,6 +1,7 @@
 extends CanvasLayer
 ## The driver's phone, bottom-left. Tab opens and closes it, on the last app used; X / B = the app before / after (pad:
-## D-pad up, held with left / right; owner, 2026-12-30). Apps: Farewell (ride offers, 1-3 accepts), Bank (the statement:
+## D-pad up, held with left / right; owner, 2026-12-30). Apps: Farewell (ride offers, 1-3 accepts), Messages (GameState.inbox:
+## they stay there, the unread count on its tab and on the pill), Bank (the statement:
 ## every charge and payout, GameState.ledger, by day; mouse wheel / PgUp PgDn / pad right scroll it), Navi (the nearest fuel / food / sleep pods / home:
 ## 1-3 or H sets a route there, the same key again the next nearest, 0 cancels; no rides while a route is on), Radio (< / >
 ## held = auto scan, a tap = a step by hand; 1 / 2 = the assigned channels, 3 = off; radio.gd).
@@ -23,6 +24,8 @@ const BANK_PAGE := 8                 # ... PgUp / PgDn, the pad
 const BANK_GREEN := Color(0.3, 0.85, 0.75)   # the bank app's own accent (Farewell is taxi yellow)
 const NAVI_TEAL := Color(0.31, 0.76, 0.85)    # the Navi app's (and its route beam's) accent
 const RADIO_PINK := Color(1.0, 0.45, 0.68)    # the Radio app's
+const MAIL_LILAC := Color(0.74, 0.68, 1.0)    # the Messages app's
+const MAIL_LINES := 5                # messages at a time
 const NAVI_KINDS := ["fuel", "food", "pod", "depot", "home"]
 
 var _panel: PanelContainer
@@ -34,9 +37,14 @@ var _pill_label: Label
 var _pill_style: StyleBoxFlat
 var _open := true
 var _app := "farewell"               # which of APPS the open phone shows, or showed last
-const APPS := ["farewell", "bank", "navi", "radio"]
+const APPS := ["farewell", "messages", "bank", "navi", "radio"]
 var _pad_held := false               # D-pad up is down...
 var _pad_done := false               # ... and has already opened the phone or switched apps: letting go won't close it
+var _mail_panel: PanelContainer
+var _mail_text: RichTextLabel
+var _mail_from := 0                  # messages scrolled past, from the newest
+var _mail_new: Array[Dictionary] = []   # first seen since the app was opened: marked "new" until it's left
+var _unread := 0
 var _radio_panel: PanelContainer
 var _radio_text: RichTextLabel
 var _navi_panel: PanelContainer
@@ -125,6 +133,11 @@ func _ready() -> void:
 	add_child(_radio_panel)
 	_radio_text = _navi_text.duplicate()
 	_radio_panel.add_child(_radio_text)
+	_mail_panel = HudKit.panel(Color(0.05, 0.04, 0.08, 0.92), Color(MAIL_LILAC, 0.8), 2, 14.0)
+	add_child(_mail_panel)
+	_mail_text = _navi_text.duplicate()
+	_mail_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_mail_panel.add_child(_mail_text)
 	_bank_pill = HudKit.panel(Color(0.03, 0.06, 0.07, 0.88), Color(BANK_GREEN, 0.8), 2, 14.0)
 	add_child(_bank_pill)
 	_bank_pill_label = HudKit.label(17, BANK_GREEN, _bank_pill)
@@ -152,21 +165,23 @@ func _process(delta: float) -> void:
 	var bank := _open and _app == "bank" and not split
 	var navi := _open and _app == "navi" and not split
 	var tuner := _open and _app == "radio" and not split
+	var mail := _open and _app == "messages" and not split
 	var expanded := _open and _app == "farewell" and not split
 	_panel.visible = expanded
 	_bank_panel.visible = bank
 	_navi_panel.visible = navi
 	_radio_panel.visible = tuner
+	_mail_panel.visible = mail
 	if radio:
 		radio.app_open = tuner
-	_pill.visible = not expanded and not bank and not navi and not tuner
+	_pill.visible = not expanded and not bank and not navi and not tuner and not mail
 	_bank_pill_time = maxf(0.0, _bank_pill_time - delta)
 	_bank_pill.visible = _bank_pill_time > 0.0 and not bank
 	# The bank app open with a debt: 1 pays part of it, 2 all of it (as far as the money goes).
 	var st: GameState = fares.get("state")
 	var can_pay := bank and st != null and st.debt > 0.0 and not st.paused and not st.over
 	var routing := navigator != null and bool(navigator.call("navi_on"))
-	fares.set("keys_taken", bank or navi or tuner or routing)   # no rides taken unseen, or while Navi leads (or picks)
+	fares.set("keys_taken", bank or navi or tuner or mail or routing)   # no rides taken unseen, or while Navi leads (or picks)
 	if _pad_held:   # left / right switch apps now
 		can_pay = false
 	elif bank and st != null and not st.paused and not st.over:
@@ -177,6 +192,13 @@ func _process(delta: float) -> void:
 		_radio_keys(delta)
 	else:
 		_seek = 0   # (the phone closed or another app with the key still down)
+	if mail and st != null and not st.paused and not st.over:
+		if Input.is_action_just_pressed("bank_older"):
+			_mail_scroll(MAIL_LINES)
+		elif Input.is_action_just_pressed("bank_newer"):
+			_mail_scroll(-MAIL_LINES)
+		elif Input.is_action_just_pressed("fare_3") and not _pad_held:
+			_mail_scroll(MAIL_LINES if _mail_from < _mail_last() else -_mail_from)
 	if can_pay:
 		for i in 2:
 			if Input.is_action_just_pressed("fare_%d" % (i + 1)):
@@ -202,6 +224,8 @@ func _process(delta: float) -> void:
 			_refresh_navi()
 		if _radio_panel.visible:
 			_refresh_radio()
+		if _mail_panel.visible:
+			_refresh_mail()
 	var vs := get_viewport().get_visible_rect().size
 	var bottom := vs.y * 0.7 - 12.0 if split else vs.y - 20.0
 	if expanded:
@@ -230,6 +254,9 @@ func _process(delta: float) -> void:
 	if tuner:
 		_radio_panel.reset_size()
 		_radio_panel.position = Vector2(20, bottom - _radio_panel.size.y)
+	if mail:
+		_mail_panel.reset_size()
+		_mail_panel.position = Vector2(20, bottom - _mail_panel.size.y)
 	if _bank_pill.visible:
 		_bank_pill.modulate.a = clampf(_bank_pill_time, 0.0, 1.0)
 		_bank_pill.reset_size()
@@ -271,6 +298,10 @@ func _show_app(app: String, open: bool) -> void:
 	_bank_from = 0
 	_bank_shown = -1
 	_navi_timer = 0.0
+	_mail_from = 0
+	_mail_new.clear()
+	if open and app == "messages":
+		_refresh_mail()
 	if open:
 		Sfx.ui("k/select_001", -6.0, 1.2 + 0.15 * APPS.find(app))
 	else:
@@ -399,6 +430,63 @@ func _input(event: InputEvent) -> void:
 			_bank_scroll(BANK_STEP)
 		elif b.button_index == MOUSE_BUTTON_WHEEL_UP:
 			_bank_scroll(-BANK_STEP)
+	if b and b.pressed and _mail_panel and _mail_panel.is_visible_in_tree() and st and not st.paused and not st.over:
+		if b.button_index == MOUSE_BUTTON_WHEEL_DOWN:
+			_mail_scroll(1)
+		elif b.button_index == MOUSE_BUTTON_WHEEL_UP:
+			_mail_scroll(-1)
+
+
+# ---------------------------------------------------------------- Messages
+
+func _mail_last() -> int:
+	var st: GameState = fares.get("state")
+	return maxi(st.inbox.size() - MAIL_LINES, 0) if st else 0
+
+
+func _mail_scroll(by: int) -> void:
+	var to := clampi(_mail_from + by, 0, _mail_last())
+	if to != _mail_from:
+		_mail_from = to
+		Sfx.ui("k/select_001", -14.0, 1.6)
+		_refresh_mail()
+
+
+## Newest first, each in full: who, when, the text. Those on the screen count as read.
+func _refresh_mail() -> void:
+	var st: GameState = fares.get("state")
+	if st == null:
+		return
+	_mail_from = clampi(_mail_from, 0, _mail_last())
+	var acc := "#" + MAIL_LILAC.to_html(false)
+	var dim := "#" + HudKit.DIM.to_html(false)
+	var seen := visible and not st.paused and not st.over
+	var out := "\n\n[color=%s][font_size=15]%s[/font_size][/color]" % [acc, _esc(tr("INBOX_TITLE"))]
+	if st.inbox.is_empty():
+		out += "\n\n[color=%s]%s[/color]" % [dim, _esc(tr("INBOX_EMPTY"))]
+	for i in range(st.inbox.size() - 1 - _mail_from, maxi(st.inbox.size() - 1 - _mail_from - MAIL_LINES, -1), -1):
+		var e: Dictionary = st.inbox[i]
+		if seen and not bool(e.read):
+			e.read = true
+			_mail_new.append(e)
+		var fresh := not bool(e.read) or _mail_new.any(func(n: Dictionary) -> bool: return is_same(n, e))
+		var k := str(e.k)
+		var args: Array = (e.a as Array).map(func(v: Variant) -> Variant: return v if v is String else Economy.money(float(v)))
+		var text := tr("INBOX_" + k)
+		out += "\n\n[color=%s][b][font_size=17]%s[/font_size][/b][/color]   [color=%s]%s[/color]" % [acc, _esc(tr(str(e.from))),
+			dim, _esc(GameState.when_text(float(e.m)))]
+		if fresh:
+			out += "   [color=%s]● %s[/color]" % [acc, _esc(tr("INBOX_NEW"))]
+		out += "\n" + _esc(text % args if not args.is_empty() else text)
+		if k.begins_with("PERMIT_") and st.has(k.trim_prefix("PERMIT_").to_lower()):   # old news by now
+			out += "\n[color=#%s]%s[/color]" % [HudKit.GOOD.to_html(false), _esc(tr("DEPOT_HAVE"))]
+	var last := _mail_last()
+	if last > 0:
+		out += _gap(8) + "[color=%s]%s %s   %s[/color]" % [dim, "▲" if _mail_from > 0 else "△", "▼" if _mail_from < last else "▽", _esc(tr("BANK_SCROLL"))]
+	out += "\n\n[color=%s]%s[/color]" % [dim, _esc(tr("BANK_HINT"))]
+	out = _tabs("messages") + out   # (after the reading, so its own count is right)
+	if out != _mail_text.text:
+		_mail_text.text = out
 
 
 ## A line break with about `px` of empty space (BBCode has no margins: an empty line in a small font).
@@ -408,12 +496,17 @@ static func _gap(px: int) -> String:
 
 ## The phone's apps as tabs on top of either screen, the open one lit, between the keys that switch them.
 func _tabs(active: String) -> String:
-	var on := "#" + ({"farewell": HudKit.JOB, "bank": BANK_GREEN, "navi": NAVI_TEAL, "radio": RADIO_PINK}[active] as Color).to_html(false)
+	var on := "#" + ({"farewell": HudKit.JOB, "bank": BANK_GREEN, "navi": NAVI_TEAL, "radio": RADIO_PINK, "messages": MAIL_LILAC}[active] as Color).to_html(false)
 	var off := "#" + HudKit.DIM.to_html(false)
-	var names := {"farewell": "FAREWELL", "bank": "SMOGBANK", "navi": "NAVI", "radio": "RADIO"}
+	var names := {"farewell": "FAREWELL", "bank": "SMOGBANK", "navi": "NAVI", "radio": "RADIO", "messages": "MESSAGES"}
+	var st: GameState = fares.get("state")
+	var unread := st.unread() if st else 0
 	var parts: Array[String] = []
 	for app: String in _apps():
-		parts.append("[color=%s]%s %s[/color]" % [on if app == active else off, "●" if app == active else "○", names[app]])
+		var tab := "[color=%s]%s%s[/color]" % [on if app == active else off, "● " if app == active else "", names[app]]
+		if app == "messages" and unread > 0:
+			tab += " [color=#%s][b]%d[/b][/color]" % [MAIL_LILAC.to_html(false), unread]
+		parts.append(tab)
 	return "[font_size=14][color=%s]%s ◄[/color]  %s  [color=%s]► %s[/color][/font_size]" % [off, KeyCaps.cap("X"), "  ".join(parts), off, KeyCaps.cap("B")]
 
 
@@ -429,9 +522,15 @@ func _refresh() -> void:
 		_pill_label.text = tr("PHONE_PILL_EMPTY")
 	else:
 		_pill_label.text = tr("PHONE_PILL_OFFERS") % offers.size()
+	var st: GameState = fares.get("state")
+	var unread := st.unread() if st else 0
+	if unread > _unread:
+		_pulse = PULSE_TIME
+	_unread = unread
+	if unread > 0:
+		_pill_label.text += "  ·  " + Plural.n(unread, "WORD_NEW_MESSAGES")
 	_pill_label.text += "   " + KeyCaps.cap("Tab")
 
-	var st: GameState = fares.get("state")
 	var job := "#" + HudKit.JOB.to_html(false)
 	var dim := "#" + HudKit.DIM.to_html(false)
 	var out := _tabs("farewell")
@@ -629,6 +728,10 @@ func _radio_keys(delta: float) -> void:
 			_seek = way
 			_seek_t = 0.0
 	var was := radio.on()
+	if was == "mp3" and _seek != 0:   # an MP3: the one before / the next
+		radio.skip(_seek)
+		_seek = 0
+		_refresh_radio()
 	if _seek != 0:
 		if Input.is_action_pressed("radio_up" if _seek > 0 else "radio_down"):
 			_seek_t += delta
@@ -643,8 +746,11 @@ func _radio_keys(delta: float) -> void:
 		if Input.is_action_just_pressed("radio_%d" % (i + 1)):
 			radio.tune(Radio.CHANNELS[i])
 	if Input.is_action_just_pressed("radio_next"):
-		var at := Radio.CHANNELS.find(was) + 1
-		radio.tune(Radio.CHANNELS[at] if at < Radio.CHANNELS.size() else "")
+		var all: Array = Radio.CHANNELS + ([] if radio.songs().is_empty() else ["mp3"])
+		var at := all.find(was) + 1
+		radio.tune(all[at] if at < all.size() else "")
+	if Input.is_action_just_pressed("radio_mp3") and not radio.songs().is_empty():
+		radio.tune("mp3")
 	if Input.is_action_just_pressed("radio_off"):
 		radio.switch()
 	if radio.on() != was:
@@ -673,6 +779,8 @@ func _dial_words() -> String:
 	var id := radio.heard()
 	if id == "":
 		return tr("RADIO_OFF")
+	if id == "mp3":
+		return "MP3"
 	if radio.moving():
 		return tr("RADIO_SCANNING")
 	if id != "scanner":
@@ -685,7 +793,7 @@ func _refresh_radio() -> void:
 	var pink := "#" + RADIO_PINK.to_html(false)
 	var dim := "#" + HudKit.DIM.to_html(false)
 	var out := _tabs("radio") + "\n\n" + _dial_strip()
-	out += "\n[color=%s]%s[/color]" % [dim, _esc(tr("RADIO_DIAL_HINT"))]
+	out += "\n[color=%s]%s[/color]" % [dim, _esc(tr("RADIO_DIAL_HINT" if radio.on() != "mp3" else "RADIO_MP3_HINT"))]
 	var loud := roundi(Career.volume("music") * 20.0)
 	out += "\n\n%s   [font_size=13][color=%s]%s[/color][color=#3a4048]%s[/color][/font_size]   [color=%s]%s / %s[/color]" % [
 		_esc(tr("RADIO_VOLUME") % (loud * 5)), pink, "▮".repeat(ceili(loud * 0.75)), "▮".repeat(15 - ceili(loud * 0.75)), dim, KeyCaps.cap("-"), KeyCaps.cap("+")]
@@ -706,6 +814,14 @@ func _refresh_radio() -> void:
 		elif not now.is_empty():
 			what = "♪ " + str(Radio.TITLES.get(now.id, now.id)) + " · " + what
 		out += "\n[color=%s]%s[/color]" % [dim, _esc(tr("RADIO_MHZ") % float(Radio.FREQ[id]) + " · " + what)]
+	var all := radio.songs()
+	out += "\n\n[color=%s][b]%s[/b][/color]   [b]MP3[/b]" % [pink, KeyCaps.cap("4")]
+	if radio.on() == "mp3":
+		out += "   [color=%s]◀ %s[/color]" % [pink, _esc(tr("RADIO_ON"))]
+	var note := tr("RADIO_MP3_NONE")
+	if not all.is_empty():
+		note = "♪ %s · %d / %d · %s" % [Radio.TITLES[radio.song()], all.find(radio.song()) + 1, all.size(), tr("RADIO_MP3_NOTE")]
+	out += "\n[color=%s]%s[/color]" % [dim, _esc(note)]
 	out += "\n\n[color=%s]%s[/color]" % [dim, _esc(tr("RADIO_HINT") % tr("RADIO_TURN_ON" if radio.on() == "" else "RADIO_TURN_OFF"))]
 	if out != _radio_text.text:
 		_radio_text.text = out

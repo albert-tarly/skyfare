@@ -1,5 +1,7 @@
 # Builds the game for Windows, Linux and macOS on every push to main (and by hand: Actions -> Build -> Run
 # workflow), and puts the three files on the release "latest-build" (Releases page, replaced each time).
+# A pushed version tag (v0.8.0 = config/version in project.godot) gets a release of its own that stays,
+# with that version's part of CHANGELOG.md as its text.
 # One Linux runner exports all three (cheapest minutes); release files don't count against the
 # private repo's 500 MB artifact storage. Script: tools/ci_build.sh.
 name: Build
@@ -7,15 +9,16 @@ name: Build
 on:
   push:
     branches: [main]
+    tags: ["v*"]
     paths-ignore: ["**.md", "docs/**", ".claude/**", "art/**"]
   workflow_dispatch:
 
 concurrency:
-  group: build
-  cancel-in-progress: true   # a newer push replaces a build still running
+  group: build-${{ github.ref }}
+  cancel-in-progress: true   # a newer push replaces a build still running (a version tag has its own)
 
 permissions:
-  contents: write            # to replace the latest-build release
+  contents: write            # to make the releases
 
 env:
   GODOT_VERSION: 4.7.2
@@ -26,6 +29,12 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
+
+      - name: The tag must name the game's version
+        if: github.ref_type == 'tag'
+        run: |
+          ver=$(sed -n 's/^config\/version="\(.*\)"/\1/p' project.godot)
+          [ "$GITHUB_REF_NAME" = "v$ver" ] || { echo "::error::tag $GITHUB_REF_NAME, but project.godot says $ver"; exit 1; }
 
       - name: Godot + export templates (cached)
         id: cache
@@ -55,7 +64,16 @@ jobs:
       - name: Build Windows, Linux, macOS
         run: GODOT=~/godot/godot bash tools/ci_build.sh
 
+      - name: The version's own release
+        if: github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          bash tools/release_notes.sh "${GITHUB_REF_NAME#v}" > notes.md
+          gh release create "$GITHUB_REF_NAME" build/* --verify-tag --title "Skyfare ${GITHUB_REF_NAME#v}" --notes-file notes.md
+
       - name: Replace the latest-build release
+        if: github.ref_type != 'tag'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |

@@ -223,7 +223,26 @@ func _crown_toll(delta: float, p: Vector3) -> void:
 		state.charge(Economy.CROWN_TOLL_PER_SECOND * delta, "BANK_TOLL")
 
 
+const NOD_EVERY := 30.0             # s at least between two "nodding off" notes (and yawns)
+var _nod_t := 0.0
+var _yawn_t := 0.0
+
+
+## A micro-sleep's short black flash, explained: a small note, and a yawn if nobody is talking (owner, 2026-12-30). The red
+## message is for real blackouts only.
+func _nod_off() -> void:
+	if _nod_t > 0.0:
+		return
+	_nod_t = NOD_EVERY
+	state.say(tr("MSG_NODDING"))
+	if _yawn_t <= 0.0 and not (talk and talk.call("busy")) \
+			and not Sfx._voice_pool.any(func(p: AudioStreamPlayer) -> bool: return p.playing):
+		yawn()
+
+
 func _apply_effects(delta: float) -> void:
+	_nod_t = maxf(0.0, _nod_t - delta)
+	_yawn_t = maxf(0.0, _yawn_t - delta)
 	# Fatigue: lag from 60, wobble from 70, micro-sleeps from 80, blackout at 100.
 	var lag := clampf((fatigue - 60.0) / 40.0, 0.0, 1.0) * 0.8
 	var wob := clampf((fatigue - 70.0) / 30.0, 0.0, 1.0) * 0.5
@@ -232,6 +251,7 @@ func _apply_effects(delta: float) -> void:
 	car.set("wobble", wob)
 	if fatigue > 80.0 and _blink <= 0.0 and randf() < (fatigue - 80.0) / 20.0 * 0.4 * delta:
 		_blink = 0.35   # micro-sleep
+		_nod_off()
 	if fatigue >= 100.0 and _blink <= 0.0:
 		_blink = 3.0
 		fatigue = 92.0   # adrenaline: you come to... for now
@@ -399,6 +419,7 @@ func yawn() -> float:
 	if not take:
 		return 0.0
 	Sfx.voice(line, -2.0)
+	_yawn_t = NOD_EVERY
 	return take.get_length() + 0.15
 
 
@@ -601,8 +622,20 @@ func _actions(_speed: float) -> void:
 		var st := _station_near(p)
 		if not st.is_empty():
 			_dock(st)
-	if Input.is_action_just_pressed("sleep") and slow:
-		_sleep()
+	if Input.is_action_just_pressed("sleep") and _nap == NAP_NONE and _may_sleep():
+		if slow:
+			_sleep()
+		else:   # it stops by itself first: an exhausted driver's wobble alone kept it too fast for a nap (owner, 2026-12-30)
+			car.set("settling", true)
+			_settle_t = SETTLE_TIME
+			state.say(tr("MSG_SETTLING"))
+	elif bool(car.get("settling")):
+		_settle_t -= get_physics_process_delta_time()
+		if _settle_t <= 0.0 or AWAKE.any(func(a: String) -> bool: return Input.is_action_just_pressed(a)):
+			car.set("settling", false)   # (flew on instead)
+		elif slow:
+			car.set("settling", false)
+			_sleep()
 	if Input.is_action_just_pressed("tow") and fuel <= 0.0:
 		_tow()
 
@@ -620,12 +653,32 @@ func _eat(st: Dictionary) -> void:
 		told.call()
 
 
-func _sleep() -> void:
+const SETTLE_TIME := 12.0            # s to come to a stop after Z, else it's forgotten
+const AWAKE := ["throttle", "strafe_left", "strafe_right", "climb", "descend"]   # pressed meanwhile: they'd rather fly on
+var _settle_t := 0.0
+
+
+## Z always gets an answer: why not, or true.
+func _may_sleep() -> bool:
 	if int(fares.get("stage")) != 0:
 		if int(fares.get("stage")) == 2:
 			state.say(tr("MSG_NO_SLEEP_RIDE"))
 		else:   # only on the way to the pickup: nobody on board yet
 			state.say(tr("MSG_NO_SLEEP_CALL") % Economy.money(Economy.CALL_OFF_FEE))
+		return false
+	if car.call("is_at_garage") or _on_station(car.global_position, Stations.Type.POD):
+		return true
+	if police and int(police.get("heat")) > 0:
+		state.say(tr("MSG_NO_NAP_POLICE"))
+		return false
+	if fuel <= 0.0 and float(car.call("speed_kmh")) >= 15.0:   # (sinking: it can't stop)
+		state.say(tr("MSG_OUT_OF_FUEL") % Economy.money(Economy.TOW_FEE), "danger", "fuel_out")
+		return false
+	return true
+
+
+func _sleep() -> void:
+	if not _may_sleep():   # (it may have changed while the taxi was stopping)
 		return
 	var p := car.global_position
 	if car.call("is_at_garage") or _on_station(p, Stations.Type.POD):
@@ -637,9 +690,6 @@ func _sleep() -> void:
 		return
 	else:
 		# A nap in the air: half the rest, and a patrol may find you (a police stop: pay, bribe, drive off).
-		if police and int(police.get("heat")) > 0:
-			state.say(tr("MSG_NO_NAP_POLICE"))
-			return
 		nap(Economy.NAP_POLICE_CHANCE_CROWN if p.y >= World.CROWN_BOTTOM else Economy.NAP_POLICE_CHANCE)
 
 

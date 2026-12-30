@@ -295,6 +295,7 @@ func _ready() -> void:
 	_hud.set("talk", talk)
 	needs.set("talk", talk)
 	radio.talk = talk
+	radio.police = police
 	if not Career.tutorial:   # the tutorial card does the talking there
 		var self_talk := SelfTalk.new()
 		self_talk.name = "SelfTalk"
@@ -427,7 +428,7 @@ func _garage(_delta: float) -> void:
 			var can := _state.money >= cost
 			prompts.append({"key": "4" if critical else "G", "enabled": can, "note": "" if can else tr("MSG_NO_MONEY"), "prio": 1,
 				"text": tr("HUD_REPAIR_CRITICAL") % [int(Economy.CRITICAL_LEFT), Economy.money(cost)] if critical else tr("HUD_REPAIR") % Economy.money(cost)})
-			if Input.is_action_just_pressed("patch_up" if critical else "use") and _state.spend(cost, "BANK_REPAIR"):
+			if Input.is_action_just_pressed("patch_up" if critical else "use") and not (critical and (get_node("Radio") as Radio).app_open) and _state.spend(cost, "BANK_REPAIR"):
 				var was: float = _car.get("damage")
 				_car.call("patch_up" if critical else "repair")
 				CareerStats.count(_state.stats, "repaired", was - float(_car.get("damage")))

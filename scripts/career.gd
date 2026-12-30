@@ -290,6 +290,17 @@ static func stop_asking_skip() -> void:
 	_write(SETTINGS, s)
 
 
+## The newer version the player chose not to get (update_check.gd): not offered again by itself.
+static func update_passed() -> String:
+	return str(_read(SETTINGS).get("update_passed", ""))
+
+
+static func pass_update(version: String) -> void:
+	var s := _read(SETTINGS)
+	s["update_passed"] = version
+	_write(SETTINGS, s)
+
+
 ## Sound volumes 0..1 (Sfx.VOLUMES keys: master, effects, ambience, music, interface).
 static func volume(key: String) -> float:
 	return clampf(float(_read(SETTINGS).get("vol_" + key, {"master": 0.8, "music": 0.5}.get(key, 1.0))), 0.0, 1.0)

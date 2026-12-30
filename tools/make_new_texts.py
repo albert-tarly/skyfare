@@ -4,13 +4,15 @@ The owner edits in place (kept in the browser), Copy gives `lang KEY = text` lin
 import argparse, csv, html, io, os, subprocess
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-WHERE = [("JINGLE_CROWN", "Diamond Station: jingles"), ("NEWS_CROWN", "Diamond Station: news"), ("AD_CROWN", "Diamond Station: adverts"),
+WHERE = [("SCAN_POLICE", "Scanner: police talk"), ("RADIO_CROWN_", "About Diamond Station"), ("RADIO_PALACE_", "About Rich FM"), ("RADIO_SCANNER_", "About the scanner"), ("RADIO_ANY_", "The couple who asked for no music"),
+         ("JINGLE_CROWN", "Diamond Station: jingles"), ("NEWS_CROWN", "Diamond Station: news"), ("AD_CROWN", "Diamond Station: adverts"),
          ("JINGLE_PALACE", "Rich FM: jingles"), ("NEWS_PALACE", "Rich FM: news"),
          ("PERMIT_", "Depot counter"), ("DEPOT_", "Depot counter"), ("PHONE_", "Phone: Farewell"), ("NAVI_", "Phone: Navi"),
          ("BANK_", "Phone: bank"), ("MSG_", "Message on screen"), ("PROMPT_", "Key prompt"), ("HUD_", "Dashboard"), ("FPS_", "F3 counter"),
          ("CTRL_", "Controls page"), ("RULES_", "How to play"), ("TUT_", "Tutorial"), ("SET_", "Settings")]
 a = argparse.ArgumentParser()
-a.add_argument("--since", required=True)
+a.add_argument("--since", default="HEAD")
+a.add_argument("--file", help="texts not in the game yet: a csv of the same shape (all its rows are shown)")
 a.add_argument("--name", default="new_texts")
 a = a.parse_args()
 
@@ -21,10 +23,13 @@ def rows(text):
 
 old = rows(subprocess.run(["git", "show", a.since + ":i18n/strings.csv"], cwd=ROOT, capture_output=True, check=True).stdout.decode("utf-8"))
 new = rows(open(os.path.join(ROOT, "i18n", "strings.csv"), encoding="utf-8", newline="").read())
+if a.file:
+    old, new = {}, rows(open(os.path.join(ROOT, a.file), encoding="utf-8", newline="").read())
+    new.pop("keys", None)
 groups = {}
 for k, v in new.items():
     if old.get(k) != v:
-        groups.setdefault(next((n for p, n in WHERE if k.startswith(p)), "Other"), []).append(k)
+        groups.setdefault(next((n for p, n in WHERE if k.startswith(p) or (k.startswith("PAX_") and "_" + p in k)), "Other"), []).append(k)
 body, n = "", 0
 for g in list(dict.fromkeys(n for _, n in WHERE)) + ["Other"]:
     if g not in groups:

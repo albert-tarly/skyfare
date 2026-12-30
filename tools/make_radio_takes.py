@@ -80,7 +80,7 @@ def cut_extra(file):
         elif start is not None:
             runs.append((start, i))
             start = None
-    runs = [(a, b) for a, b in runs if (b - a) * clean_end.STEP >= PAUSE and a > len(lv) * 0.4]
+    runs = [(a, b) for a, b in runs if (b - a) * clean_end.STEP >= PAUSE and a > len(lv) * 0.15]   # (0.4 missed one-word lines, 2026-12-30)
     if not runs:
         return 0.0
     a, b = runs[-1] if runs[-1][1] < len(lv) - 5 or len(runs) == 1 else runs[-2]   # (a silence at the very end is behind the phrase)
