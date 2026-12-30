@@ -410,12 +410,13 @@ func _process(delta: float) -> void:
 		speaking = speaking or p.playing
 	host.talk = talk
 	var level := float(Sfx.levels.get("music", 1.0))
+	var scene := _at_stop()
 	var mute := muted()   # (no announcers, no subtitles)
-	host.run(delta, heard() if not silent and not mute and heard() in CHANNELS and _tuning <= 0.0 else "", clear, speaking)
+	host.run(delta, heard() if not silent and not mute and heard() in CHANNELS and _tuning <= 0.0 else "", clear, speaking, state.paused and scene == "", OUTSIDE if scene == "board" else 0.0)
 	_police_talk(delta, scanner and _way == 0 and not mute and not state.paused)
 	if talk:
-		talk.on_break = not state.paused and level > QUIET_RADIO and (host.in_break() or host.bulletin() or _cop_left > 0.0)
-	speaking = speaking or (host.in_break() and not state.paused)
+		talk.on_break = (not state.paused or scene != "") and level > QUIET_RADIO and (host.in_break() or host.bulletin() or _cop_left > 0.0)
+	speaking = speaking or (host.in_break() and (not state.paused or scene != ""))
 	_dip = move_toward(_dip, 1.0 if speaking else 0.0, delta * (5.0 if speaking else 1.2))
 	_song = move_toward(_song, 0.0 if host.bulletin() else 1.0, delta / (0.8 if host.bulletin() else 2.5))
 	var outside := OUTSIDE if state.paused else 0.0
@@ -432,6 +433,13 @@ func _process(delta: float) -> void:
 			needs.set("rage", maxf(0.0, float(needs.get("rage")) - (Economy.RADIO_CALM if heard() == "palace" else Economy.RADIO_SONG) * delta))
 		elif host.on_air.begins_with("AD_"):   # (not a hit: adverts get on the driver's nerves slowly)
 			needs.call("add_rage", Economy.RADIO_ADVERT * delta)
+
+
+## Somebody getting in or out ("board" = the stairs, "cab" = the close-up after them): the game waits, the announcers don't
+## (owner, 2026-12-30: the news were cut off there). "" = no such scene.
+func _at_stop() -> String:
+	var cut: Node = talk.cutscenes if talk else null
+	return str(cut.get("_type")) if cut and bool(cut.get("busy")) and str(cut.get("_type")) in ["board", "cab"] else ""
 
 
 ## - / +: the same volume as the Radio slider in Settings, saved like it.

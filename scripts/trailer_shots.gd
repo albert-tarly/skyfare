@@ -386,6 +386,8 @@ func _process(_delta: float) -> void:
 	var nav: Node = (_cuts().get("overlays") as Array)[3]   # no route line, arrows or beam
 	nav.set("visible", false)
 	_fill()
+	if _way_clear:
+		_clear_way()
 	_show_layers()
 	_show_mirror()
 	if not _cam.current and _busy() and tall:   # the game's own cut-in cameras: keep the width in a tall picture
@@ -1075,7 +1077,7 @@ func _shot_logo() -> void:
 	logo.material = mat
 	_own.add_child(logo)
 	var l := Label.new()
-	l.text = {"uk": "ОНОВЛЕННЯ", "ru": "ОБНОВЛЕНИЕ"}.get(TranslationServer.get_locale().left(2), "UPDATE") + " 0.7.3"
+	l.text = {"uk": "ОНОВЛЕННЯ", "ru": "ОБНОВЛЕНИЕ"}.get(TranslationServer.get_locale().left(2), "UPDATE") + " " + str(ProjectSettings.get_setting("application/config/version"))
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	l.size = Vector2(vs.x, 80.0)
 	l.position = Vector2(0.0, logo.position.y + logo.size.y + 20.0)
@@ -1095,3 +1097,271 @@ func _shot_logo() -> void:
 	create_tween().tween_property(l, "modulate:a", 1.0, 0.5)
 	await _s(4.4)
 	_out("logo")
+
+
+# ---------------------------------------------------------------- the radio trailer (0.8.0; cut: tools/make_radio_trailer.py)
+# The station's music, news and adverts are laid on in the cut: here the Music bus is mute and the announcers wait.
+
+func _radio_quiet() -> void:
+	AudioServer.set_bus_mute(AudioServer.get_bus_index("Music"), true)
+	var r := _n("Radio")
+	r.get("host").set("_next", 999.0)
+	r.set("_cop_next", 999.0)
+	_way_clear = true
+
+
+## The taxi's collisions are off in these shots, so nothing stops a car from flying right through it (owner, 2026-12-30: a bike went
+## through the cab): whoever is about to is lifted or lowered out of the way, long before it's near.
+var _way_clear := false
+const CLEAR_ROOM := 7.0    # m between the taxi and the side of a car
+const CLEAR_TIME := 4.0    # s ahead
+
+func _clear_way() -> void:
+	var me := _car().global_position
+	var traffic: Node = null
+	for c in get_tree().current_scene.get_children():
+		if c.get_script() and str(c.get_script().resource_path).ends_with("/traffic.gd"):
+			traffic = c
+	if traffic == null:
+		return
+	var nearest := 1000.0
+	for car: Dictionary in traffic.get("_cars"):
+		var node: Node3D = car.node
+		if not node.visible:
+			continue
+		var off := node.global_position - me
+		var way: Vector3 = (car.fall if car.wreck else (car.dir as Vector3) * float(car.speed)) - _car().velocity
+		var half := (car.type.size as Vector3).length() * 0.5
+		var t := clampf(-off.dot(way) / maxf(way.length_squared(), 0.01), 0.0, CLEAR_TIME)
+		if (off + way * t).length() < half + CLEAR_ROOM:
+			node.global_position.y += (half + CLEAR_ROOM + 1.0 - absf(off.y)) * (1.0 if off.y >= 0.0 else -1.0)
+			car.climb = 0.0
+			car.hop = 0.0
+		nearest = minf(nearest, (node.global_position - me).length() - half)
+	if nearest < 3.0:
+		print("[near] %d %.1f m" % [_frame(), nearest])
+
+
+## The phone, big, with its Radio app open, bottom left as in the game.
+func _radio_phone(big: float) -> void:
+	big *= get_viewport().get_visible_rect().size.y / 1080.0   # (the same share of the picture in drafts)
+	for c in get_tree().root.find_children("*", "CanvasLayer", true, false):
+		if c.get_script() and str(c.get_script().resource_path).ends_with("/phone.gd"):
+			_keep = [c]
+			c.set("_app", "radio")
+			c.set("_open", true)
+			c.visible = true
+			c.scale = Vector2(big, big)
+			c.offset = Vector2(0.0, get_viewport().get_visible_rect().size.y * (1.0 - big))
+
+
+func _behind() -> void:
+	_cover = Callable()
+	_n("ChaseCamera").call("snap")
+	(_n("ChaseCamera") as Camera3D).make_current()
+
+
+## The needle: a far-off voice, on through the static, Diamond Station.
+func _shot_r_dial() -> void:
+	_hour(19.6)
+	_radio_quiet()
+	_car().collision_mask = 0
+	_throttle = 0.35
+	await _place(Vector3(World.street_centre(-1050.0), LANES + 120.0, World.street_centre(STREET)), Vector3.RIGHT, 30.0)
+	_behind()
+	var r := _n("Radio")
+	r.set("_dial", 87.5)
+	r.call("scan", 1)
+	_radio_phone(1.7)
+	await _s(0.4)
+	_in("dial")
+	await _s(3.0)
+	r.set("_dial", 104.4)
+	r.call("scan", 1)
+	await _s(4.5)
+	_out("dial")
+
+
+func _shot_r_city() -> void:
+	_hour(17.6)
+	_radio_quiet()
+	_car().collision_mask = 0
+	_throttle = 0.5
+	await _place(Vector3(World.street_centre(-1050.0), LANES + 160.0, World.street_centre(35.0)), Vector3.RIGHT, 45.0)
+	var t := [0.0]
+	_cover = func() -> void:
+		t[0] += get_process_delta_time()
+		var p := _car().global_position
+		var a := lerpf(-0.9, 0.7, smoothstep(0.0, 6.5, t[0]))
+		_outside(p + Vector3(-9.5 * cos(a), 2.6, 9.5 * sin(a)), p + Vector3(3.0, 0.4, 0.0), 58.0)
+	_in("city")
+	await _s(6.5)
+	_out("city")
+	# The traffic report: the taxi comes at us through the traffic.
+	_hour(16.6)
+	await _place(Vector3(World.street_centre(-1050.0), LANES + 110.0, World.street_centre(STREET)), Vector3.RIGHT, 40.0)
+	_cover = func() -> void:
+		var p := _car().global_position
+		_outside(p + Vector3(13.0, 2.6, 5.0), p - Vector3(24.0, -2.0, 2.0), 60.0)
+	_jam()
+	await _s(0.3)
+	_in("traffic")
+	await _s(8.5)
+	_out("traffic")
+	# Clean air is bad for you: just over the smog.
+	_hour(7.2)
+	await _place(Vector3(World.street_centre(-1050.0), World.SMOG_TOP + 14.0, World.street_centre(STREET)), Vector3.RIGHT, 40.0)
+	_cover = func() -> void:
+		var p := _car().global_position
+		_outside(p + Vector3(-10.0, 5.5, -4.5), p + Vector3(12.0, -1.0, 1.0), 60.0)
+	await _s(0.3)
+	_in("smog")
+	await _s(11.5)
+	_out("smog")
+
+
+## Traffic all round the taxi: the game's own cars, called over to its avenue.
+func _jam() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 7
+	var p := _car().global_position
+	for c in get_tree().current_scene.get_children():
+		if not (c.get_script() and str(c.get_script().resource_path).ends_with("/traffic.gd")):
+			continue
+		var all: Array = c.get("_cars")
+		for i in mini(60, all.size()):
+			var car: Dictionary = all[i]
+			if car.wreck:
+				continue
+			var way := 1.0 if i % 2 == 0 else -1.0        # half come along with the taxi, half stream past the camera
+			var node: Node3D = car.node
+			var side := rng.randf_range(4.5, 13.0) * way  # (keep right)
+			node.global_position = Vector3(p.x + (rng.randf_range(-150.0, 2.0) if way > 0.0 else rng.randf_range(-60.0, 520.0)),
+				p.y + rng.randf_range(-13.0, 15.0), World.street_centre(p.z) + side)
+			node.look_at(node.global_position + Vector3.RIGHT * way, Vector3.UP)
+			node.visible = true
+			car.parked = false
+			car.dir = Vector3.RIGHT * way
+			car.speed = _car().velocity.length() + rng.randf_range(-3.0, 3.0) if way > 0.0 else rng.randf_range(24.0, 34.0)
+			car.want = car.speed
+			car.cruise = car.speed
+			car.climb = 0.0
+			car.careless = false
+
+
+## The advert, and the face that listens to it.
+func _shot_r_driver() -> void:
+	_hour(20.2)
+	_radio_quiet()
+	_car().collision_mask = 0
+	_throttle = 0.4
+	await _place(Vector3(World.street_centre(-1050.0), LANES + 60.0, World.street_centre(STREET)), Vector3.RIGHT, 32.0)
+	_n("Needs").set("rage", 60.0)
+	_mirror_full = true
+	await _s(1.2)
+	_in("driver")
+	await _s(9.0)
+	_out("driver")
+
+
+func _radio_talk(seg: String, type: String, sex: String, skin: int, hair: int, key: String, at: Vector3, model := -1) -> void:
+	_radio_quiet()
+	await _place(Vector3(World.street_centre(-1050.0), LANES, World.street_centre(STREET)), Vector3.RIGHT, 0.0)
+	_drive = false
+	_ride(type, sex, skin, hair, [], model)
+	_aboard()
+	_car().collision_mask = 0
+	_throttle = 0.4
+	await _place(at, Vector3.RIGHT, 32.0, 3.0)
+	_cab()
+	_cover = func() -> void: _cab()
+	await _s(1.2)
+	_in(seg)
+	await _s(0.7)
+	_say([key])
+	await _s(0.2)
+	await _until(func() -> bool: return not _talk().busy())
+	await _s(1.2)
+	_out(seg)
+
+
+func _shot_r_exec() -> void:
+	_hour(18.6)
+	await _radio_talk("exec", "EXEC", "f", 2, 1, "PAX_EXEC_RADIO_CROWN_1", Vector3(World.street_centre(-1050.0), LANES + 60.0, World.street_centre(STREET)))
+
+
+func _shot_r_shady() -> void:
+	_hour(22.2)
+	await _radio_talk("shady", "SHADY", "m", 3, 1, "PAX_SHADY_RADIO_SCANNER_1", Vector3(World.street_centre(-1050.0), LANES + 40.0, World.street_centre(STREET)))
+
+
+func _shot_r_partier() -> void:
+	_hour(21.4)
+	await _radio_talk("partier", "PARTIER", "m", 1, 1, "PAX_PARTIER_RADIO_MP3_1", Vector3(World.street_centre(-1050.0), LANES + 70.0, World.street_centre(STREET)), 4)
+
+
+const COAST := World.BEACH_Z - 60.0
+
+func _shot_r_vip() -> void:
+	_hour(11.0)
+	await _radio_talk("vip", "VIP", "f", 1, 2, "PAX_VIP_RADIO_PALACE_1", Vector3(World.street_centre(-700.0), 45.0, COAST))
+
+
+func _shot_r_coast() -> void:
+	_hour(11.0)
+	_radio_quiet()
+	_car().collision_mask = 0
+	_throttle = 0.45
+	await _place(Vector3(World.street_centre(-700.0), 38.0, COAST), Vector3.RIGHT, 38.0)
+	_cover = func() -> void:
+		var p := _car().global_position
+		_outside(p + Vector3(-9.0, 3.4, -5.5), p + Vector3(9.0, -1.0, 5.0), 60.0)
+	await _s(0.3)
+	_in("coast")
+	await _s(5.2)
+	_out("coast")
+	await _place(Vector3(World.street_centre(-700.0), 30.0, World.SUBURB_Z + 10.0 * World.BLOCK + 35.0), Vector3.RIGHT, 38.0)
+	_cover = func() -> void:
+		var p := _car().global_position
+		_outside(p + Vector3(9.0, 3.8, 6.5), p - Vector3(8.0, 2.0, 3.0), 60.0)
+	await _s(0.3)
+	_in("villas")
+	await _s(5.2)
+	_out("villas")
+
+
+## The patrol that lost somebody in the smog.
+func _shot_r_patrol() -> void:
+	_hour(21.85)
+	_radio_quiet()
+	var pol := _n("Police")
+	_car().collision_mask = 0
+	_throttle = 0.3
+	await _place(Vector3(35.0, 900.0, 105.0), Vector3.RIGHT, 20.0, 4.0)
+	_calm = false
+	pol.set("_grace", 0.0)
+	pol.call("_offend", "POLICE_HIT", Economy.FINE_HIT_COP, 2)
+	await _s(0.5)
+	pol.call("_lose", true)
+	await _until(_busy, 3.0)
+	_in("patrol")
+	await _until(func() -> bool: return not _busy())
+	_out("patrol")
+
+
+## The company's thank-you: the MP3 page.
+func _shot_r_award() -> void:
+	_hour(6.7)
+	_radio_quiet()
+	_car().collision_mask = 0
+	_throttle = 0.45
+	await _place(Vector3(World.street_centre(-1050.0), LANES + 200.0, World.street_centre(35.0)), Vector3.RIGHT, 40.0)
+	var r := _n("Radio")
+	_n("GameState").get("radio").songs = ["rusty_workhorse_taxi", "thanks_to_the_skyline", "iron_signal"]
+	r.call("tune", "mp3")
+	_behind()
+	_radio_phone(1.7)
+	await _s(0.4)
+	_in("award")
+	await _s(5.5)
+	_out("award")

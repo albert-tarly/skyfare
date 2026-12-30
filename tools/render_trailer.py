@@ -25,6 +25,8 @@ DRIVER_LOOK = 9 + 11 * (3 + 7 * 10)   # F_Punk, tan skin, teal hair (Models.make
 SHOTS = {"room": [], "garage": [], "city": [], "exec": ["--hello=1"], "tourist": ["--hello=2"], "vip": [], "elder": [], "noodles": [],
          "couple": [], "scrape": [], "streamer": [], "worker": [], "fuel": [], "android": [], "rage": [], "partier": ["--hello=3"],
          "shady": [], "police": [], "lost": [], "arrive": [], "fridge": [], "tea": [], "tv": [], "bed": [], "again": [], "logo": []}
+# the radio trailer (tools/make_radio_trailer.py): filmed only when asked for by name
+RADIO = {k: [] for k in ("r_dial", "r_city", "r_driver", "r_exec", "r_coast", "r_vip", "r_patrol", "r_shady", "r_award", "r_partier")}
 
 
 def film(shot, a, size, fps, slots):
@@ -38,7 +40,7 @@ def film(shot, a, size, fps, slots):
 def film_in(shot, a, size, fps, slot):
     base = os.path.join(a.out, shot)
     cmd = [GODOT, "--path", a.project, "--write-movie", base + ".avi", "--fixed-fps", str(fps), "--quit-after", str(150 * fps), "--",
-           "--shot=" + shot, "--new-game", "--auto-traits", "--no-warm-up", "--look=%d" % DRIVER_LOOK, "--test-slot=%d" % slot, "--lang=" + a.lang, "--pax-seed=%d" % a.seed] + SHOTS[shot]
+           "--shot=" + shot, "--new-game", "--auto-traits", "--no-warm-up", "--look=%d" % DRIVER_LOOK, "--test-slot=%d" % slot, "--lang=" + a.lang, "--pax-seed=%d" % a.seed] + {**SHOTS, **RADIO}[shot]
     t = time.time()
     with open(base + ".log", "w", encoding="utf-8", errors="replace") as log:
         subprocess.run(cmd, stdout=log, stderr=subprocess.STDOUT, timeout=1500)

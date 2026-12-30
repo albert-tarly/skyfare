@@ -1083,6 +1083,26 @@ func _case_announcers() -> void:
 			break
 	_check(heard.size() == 3 and str(heard[2]).begins_with("CLOSE_") and held, "a whole bulletin, calm talk waits in its pauses too (%s)" % [heard])
 	var rt: RideTalk = main.get_node("RideTalk")
+	# Somebody getting in or out: the bulletin runs on; any other scene halts it.
+	for type: String in ["board", "cab", "wreck"]:
+		while host.on_air == "":
+			host.set("_queue", ["NEWS", "NEWS"])
+			host.set("_next", 0.1)
+			await _frames(20)
+		var player: AudioStreamPlayer = host.get("_player")
+		var key := host.on_air
+		cut.call("play_custom", 60.0, get_viewport().get_camera_3d(), func(_t: float) -> void: pass, Callable(), type)
+		await _frames(20)
+		_same([state.paused, player.stream_paused, host.on_air, rt.aired == tr(key)], [true, type == "wreck", key, type != "wreck"], "the news during a \"%s\" scene" % type)
+		if type == "cab":
+			host.call("_end", true)
+			host.set("_queue", [])
+			host.set("_next", 0.1)
+			await _frames(120)
+			_same(host.on_air, "", "no new break starts in a scene")
+		cut.call("finish_custom")
+		await _until(func() -> bool: return not bool(cut.get("busy")), 5.0)
+		await _frames(5)
 	Sfx.apply_volume("music", 0.1)
 	await _frames(3)
 	_same([host.on_air != "", rt.on_break], [true, false], "radio at 10 %: it reads on, nobody waits for it")

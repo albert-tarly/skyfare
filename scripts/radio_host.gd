@@ -46,6 +46,7 @@ var _station := ""
 var _next := FIRST
 var _silent := 0.0
 var _under := 0.0
+var _out := 0.0           # dB, a scene outside the car
 var _spoiled := false
 
 
@@ -61,9 +62,12 @@ func _ready() -> void:
 	Sfx.stop_on_exit(_bed)
 
 
-## From radio.gd every frame: the channel that is heard ("" = none), how clearly 0..1, somebody in the cab speaks.
-func run(delta: float, station: String, clear: float, speaking: bool) -> void:
-	_steer_bed(delta, clear if station == _station else 0.0, speaking)
+## From radio.gd every frame: the channel that is heard ("" = none), how clearly 0..1, somebody in the cab speaks;
+## `halted` = the game is paused and the announcer with it (not while somebody gets in or out: a break that has begun goes on there, a new
+## one doesn't start), `out` = dB, quieter seen from outside the car.
+func run(delta: float, station: String, clear: float, speaking: bool, halted := false, out := 0.0) -> void:
+	_out = move_toward(_out, out, delta * 14.0)
+	_steer_bed(delta, clear if station == _station else 0.0, speaking, halted)
 	if station != _station or clear < Radio.HEARD:
 		_station = station
 		_queue.clear()
@@ -71,15 +75,15 @@ func run(delta: float, station: String, clear: float, speaking: bool) -> void:
 		_end(false)
 		_next = maxf(_next, 6.0)   # (just tuned in: some music first)
 		return
-	_player.stream_paused = state.paused
+	_player.stream_paused = halted
 	_silent = 0.0 if speaking else _silent + delta
-	if state.paused:
+	if halted:
 		_caption("")
 		return
 	if on_air != "":
 		_spoiled = _spoiled or speaking
 		_under = move_toward(_under, 1.0 if speaking else 0.0, delta * 4.0)
-		_player.volume_db = float(_player.get_meta("db", 0.0)) + UNDER * _under + linear_to_db(clear)
+		_player.volume_db = float(_player.get_meta("db", 0.0)) + UNDER * _under + _out + linear_to_db(clear)
 		_caption("" if speaking else tr(on_air))
 		if not _player.playing:
 			_end(not _spoiled)
@@ -90,8 +94,10 @@ func run(delta: float, station: String, clear: float, speaking: bool) -> void:
 				_bed_left = BED_OUT
 				_next = maxf(_next, BED_OUT + 1.0)
 		return
+	if state.paused and _queue.is_empty():
+		return
 	_next -= delta
-	_held = _held + delta if _bed_on and _next <= 0.0 else 0.0
+	_held = 0.0 if not _bed_on or _next > 0.0 else _held if state.paused else _held + delta   # (the hello after the stairs doesn't end it)
 	if _held > BED_WAIT:   # (they went on talking: the rest of the news is dropped)
 		_queue = _queue.filter(func(k: String) -> bool: return not k in ["NEWS", "CLOSE"])
 		_bed_left = 0.01
@@ -141,12 +147,12 @@ func _start_bed() -> bool:
 	return true
 
 
-func _steer_bed(delta: float, clear: float, speaking: bool) -> void:
+func _steer_bed(delta: float, clear: float, speaking: bool, halted: bool) -> void:
 	if not _bed.playing:
 		_bed_on = false
 		return
-	_bed.stream_paused = state.paused
-	if state.paused:
+	_bed.stream_paused = halted
+	if halted:
 		return
 	if _bed_on and _bed.get_playback_position() > _bed.stream.get_length() - 2.0:
 		_bed.seek(_bed.get_playback_position() - float(BED_BACK.get(_station, 20.0)))
@@ -158,7 +164,7 @@ func _steer_bed(delta: float, clear: float, speaking: bool) -> void:
 	_lift = move_toward(_lift, 0.0 if low else 1.0, delta / BED_EASE)
 	if _bed_on:
 		var far := linear_to_db(maxf(clear, 0.0001))   # (the edge of the station's zone)
-		_bed.volume_db = lerpf(BED_UNDER, BED, smoothstep(0.0, 1.0, _lift)) + far
+		_bed.volume_db = lerpf(BED_UNDER, BED, smoothstep(0.0, 1.0, _lift)) + _out + far
 	else:
 		_bed.volume_db -= BED_FADE * delta
 	if not _bed_on and _bed.volume_db < -50.0:
@@ -169,7 +175,7 @@ func _begin(key: String) -> void:
 	_player.stream = _take(key)
 	var gain := float(Sfx._loudness().get(TranslationServer.get_locale().left(2) + "/" + key.to_lower(), 0.0))
 	_player.set_meta("db", LEVEL + gain)
-	_player.volume_db = LEVEL + gain
+	_player.volume_db = LEVEL + gain + _out
 	_player.play()
 	on_air = key
 	_last = key
