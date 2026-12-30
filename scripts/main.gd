@@ -54,7 +54,7 @@ const MENU_HOUR := 19.2              # ... at dusk, windows and neon coming on
 
 func _ready() -> void:
 	InputSetup.register()
-	Career.apply_window()   # full screen (Settings, F11 / Alt+Enter)
+	Career.apply_window()   # full screen (Settings, Alt+Enter)
 	Career.apply_quality(get_tree())
 	Career.check_args()   # test flags skip the menu (and play in a hidden test slot)
 	if Career.reel and not Reel.started:   # `-- --reel`: scripted gameplay reel (reel.gd), outlives scene reloads
@@ -63,6 +63,7 @@ func _ready() -> void:
 		get_tree().root.add_child.call_deferred(preload("res://scripts/update_reel.gd").new() if update else Reel.new())
 	WarmUp.start(get_tree())
 	FpsCounter.start(get_tree())   # F3
+	Screenshot.start(get_tree())   # F11
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--test-save") and not SaveTest.started:   # leaving in the middle of everything (save_test.gd)
 			SaveTest.started = true
@@ -293,6 +294,7 @@ func _ready() -> void:
 	fares.set("talk", talk)
 	_hud.set("talk", talk)
 	needs.set("talk", talk)
+	radio.talk = talk
 	if not Career.tutorial:   # the tutorial card does the talking there
 		var self_talk := SelfTalk.new()
 		self_talk.name = "SelfTalk"
@@ -392,11 +394,10 @@ func _process(delta: float) -> void:
 
 
 ## A sound per message level (the HUD shows them: feed lines and banners).
-## F11 or Alt+Enter: full screen <-> window (saved, the same switch as in Settings).
+## Alt+Enter: full screen <-> window (saved, the same switch as in Settings). F11 takes a screenshot (screenshot.gd; owner, 2026-12-30).
 func _unhandled_key_input(event: InputEvent) -> void:
 	var k := event as InputEventKey
-	if k and k.pressed and not k.echo and (k.physical_keycode == KEY_F11
-			or (k.physical_keycode == KEY_ENTER and k.alt_pressed)):
+	if k and k.pressed and not k.echo and k.physical_keycode == KEY_ENTER and k.alt_pressed:
 		Career.set_fullscreen(not Career.fullscreen())
 		get_viewport().set_input_as_handled()
 

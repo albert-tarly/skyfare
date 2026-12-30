@@ -61,7 +61,9 @@ with exactly these names; nearest: Diamond Radio UK, Diamond FM (dead US mark), 
 
 - Free from the start. The player switches stations by hand; at the edge of its zone a station sinks into white noise. No station in the smog or over the sea.
 - Scanner: now and then the police chatter is real, heard when a patrol is close.
-- First pool: Diamond Station 10 news, 6 adverts, 2 jingles; Rich FM 6 news, 2 jingles; about 8 scanner clips. In English, Ukrainian and Russian.
+- First pool (bigger since the owner asked for much more, 2026-12-30): Diamond Station 16 news, 12 adverts, 3 jingles; Rich FM 10 news, 3 jingles; texts written and edited by the owner
+  (rows NEWS_, AD_, JINGLE_ + CROWN / PALACE in strings.csv, page export/radio_texts.html). About 8 scanner clips still to write. In English, Ukrainian and Russian.
+- News comes as a bulletin (owner, 2026-12-30): an opening line ("The main news of this hour!"), two pieces and a closing line ("That was the news") over news music of its own, different on each station.
 - Music dips under any voice; news and adverts wait until a conversation is over. The radio stays on between rides and after loading.
 - Every spoken item has a subtitle, in a colour of its own **(D)**. Radio gets its own volume slider **(D)**.
 

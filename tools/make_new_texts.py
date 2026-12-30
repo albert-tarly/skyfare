@@ -4,7 +4,9 @@ The owner edits in place (kept in the browser), Copy gives `lang KEY = text` lin
 import argparse, csv, html, io, os, subprocess
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-WHERE = [("PERMIT_", "Depot counter"), ("DEPOT_", "Depot counter"), ("PHONE_", "Phone: Farewell"), ("NAVI_", "Phone: Navi"),
+WHERE = [("JINGLE_CROWN", "Diamond Station: jingles"), ("NEWS_CROWN", "Diamond Station: news"), ("AD_CROWN", "Diamond Station: adverts"),
+         ("JINGLE_PALACE", "Rich FM: jingles"), ("NEWS_PALACE", "Rich FM: news"),
+         ("PERMIT_", "Depot counter"), ("DEPOT_", "Depot counter"), ("PHONE_", "Phone: Farewell"), ("NAVI_", "Phone: Navi"),
          ("BANK_", "Phone: bank"), ("MSG_", "Message on screen"), ("PROMPT_", "Key prompt"), ("HUD_", "Dashboard"), ("FPS_", "F3 counter"),
          ("CTRL_", "Controls page"), ("RULES_", "How to play"), ("TUT_", "Tutorial"), ("SET_", "Settings")]
 a = argparse.ArgumentParser()
@@ -45,7 +47,8 @@ textarea.changed{border-color:#ffd24a;background:#242010}p{margin:4px 0 0 34px;c
 footer{position:fixed;bottom:0;left:0;right:0;background:#0b0d12;border-top:1px solid #394154;padding:12px 16px;display:flex;gap:14px;align-items:center;justify-content:center}
 button{background:#ffd24a;color:#111;border:0;border-radius:8px;padding:12px 20px;font:600 17px system-ui}</style>
 <h1>New texts: COUNT</h1><div>Edit right in the boxes, changed ones turn yellow and are kept in this browser. Then press Copy and paste into the chat.
-Leave <code>{Tab}</code> (a drawn key), <code>%s</code>, <code>%d</code> (numbers and prices go there) and <code>\\n</code> (new line) in place.</div>BODY
+Leave <code>{Tab}</code> (a drawn key), <code>%s</code>, <code>%d</code> (numbers and prices go there) and <code>\\n</code> (new line) in place.
+Don't want a text at all? Empty its English box.</div>BODY
 <footer><span id="n"></span><button id="c">Copy changes</button></footer>
 <script>const KEY='NAME:',T=[...document.querySelectorAll('textarea')],size=t=>{t.style.height='auto';t.style.height=t.scrollHeight+2+'px'};
 const list=()=>T.filter(t=>t.value!==t.defaultValue).map(t=>t.dataset.id+' = '+t.value);

@@ -412,7 +412,7 @@ func load_game() -> bool:
 	if tuned is Dictionary:
 		radio = {"on": str((tuned as Dictionary).get("on", "")), "t": float((tuned as Dictionary).get("t", 0.0)),
 			"f": float((tuned as Dictionary).get("f", 97.0)), "way": int((tuned as Dictionary).get("way", 0)),
-			"last": str((tuned as Dictionary).get("last", ""))}
+			"last": str((tuned as Dictionary).get("last", "")), "said": Array((tuned as Dictionary).get("said", []))}
 	if Career.tutorial:
 		gear.crown = false
 	_fit()

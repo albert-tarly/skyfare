@@ -9,6 +9,7 @@ extends Node
 
 const MAX_MARKS := 28
 const CRACK_AT := 50.0
+const CRACK_OPACITY := 0.7      # on the partition and the mirror (owner, 2026-12-30: too bright, like the carvings)
 const BLOOD_AT := 75.0
 const LAYER_EXTERIOR := 2       # taxi body (decals touch nothing else)
 const LAYER_REAR_DOOR := 1 << 13    # render layers 14 and 15: the taxi's doors, so their marks can swing with them:
@@ -366,6 +367,7 @@ func _crack() -> void:
 	quad.size = Vector2(1.38, tall)
 	var mat := StandardMaterial3D.new()
 	mat.albedo_texture = crack_texture(Vector2(randf_range(0.25, 0.75), randf_range(0.3, 0.7)), 1.38 / tall)
+	mat.albedo_color.a = CRACK_OPACITY
 	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	mat.cull_mode = BaseMaterial3D.CULL_DISABLED

@@ -919,6 +919,74 @@ func _case_radio() -> void:
 	_same(state.radio.on, "scanner", "key 3: back to where the needle was")
 
 
+## The radio's announcers (radio_host.gd): a break comes, its subtitle shows, calm talk waits, a passenger's line goes over it,
+## what was heard is saved. Without any take in the project (a build's state before they are passed) it only says so.
+func _case_announcers() -> void:
+	Sfx.apply_volume("master", 0.8)   # (not the player's own settings; nothing is saved)
+	Sfx.apply_volume("music", 0.5)
+	await _start(LANES, {"radio": {"on": "crown", "t": 5.0}})
+	var host: RadioHost = main.get_node("Radio").get("host")
+	if host.call("_pick", "NEWS_CROWN_") == "":
+		_check(true, "no takes yet, nothing to test")
+		return
+	var talk: RideTalk = main.get_node("RideTalk")
+	host.set("_next", 0.2)
+	host.set("_queue", ["NEWS"])
+	for i in 600:
+		await _frames(1)
+		if host.on_air != "":
+			break
+	await _frames(20)
+	_check(host.on_air.begins_with("NEWS_CROWN_"), "news on the air (%s)" % host.on_air)
+	_check(talk.aired == tr(host.on_air) and talk.quiet(), "its subtitle; calm talk waits")
+	state.radio.said = []
+	host.call("_end", true)
+	_same((state.radio.said as Array).size(), 1, "heard")
+	var was: Array = state.radio.said.duplicate()
+	await _again()
+	_same(state.radio.said, was, "still counted as heard after loading")
+	host = main.get_node("Radio").get("host")
+	host.set("_next", 0.2)
+	host.set("_queue", ["AD"])
+	for i in 600:
+		await _frames(1)
+		if host.on_air != "":
+			break
+	Sfx.voice("self_cruise_1_m")
+	await _frames(15)
+	_same([bool(host.get("_spoiled")), main.get_node("RideTalk").get("aired")], [true, ""], "the driver talks over it: no subtitle, it doesn't count")
+	main.get_node("Radio").call("tune", "")
+	await _frames(5)
+	_same([host.on_air, state.radio.said], ["", was], "switched off in the middle")
+	_check(not main.get_node("RideTalk").get("on_break"), "calm talk is free again")
+	main.get_node("Radio").call("tune", "crown")
+	await _frames(30)
+	host.set("_queue", ["OPEN", "NEWS", "CLOSE"])
+	host.set("_next", 0.2)
+	var heard: Array = []
+	var held := true
+	for i in 3600:
+		await _frames(1)
+		if host.on_air != "" and not host.on_air in heard:
+			heard.append(host.on_air)
+		elif host.on_air == "" and heard.size() in [1, 2]:
+			held = held and (main.get_node("RideTalk") as RideTalk).quiet()
+		if heard.size() == 3:
+			break
+	_check(heard.size() == 3 and str(heard[2]).begins_with("CLOSE_") and held, "a whole bulletin, calm talk waits in its pauses too (%s)" % [heard])
+	var rt: RideTalk = main.get_node("RideTalk")
+	Sfx.apply_volume("music", 0.1)
+	await _frames(3)
+	_same([host.on_air != "", rt.on_break], [true, false], "radio at 10 %: it reads on, nobody waits for it")
+	Sfx.apply_volume("music", 0.5)
+	await _frames(3)
+	_check(rt.on_break, "louder again: they wait")
+	Sfx.apply_volume("master", 0.0)
+	await _frames(3)
+	_same([host.on_air, rt.aired, rt.on_break], ["", "", false], "sound off: no announcer, no subtitle")
+	Sfx.apply_volume("master", 0.8)
+
+
 ## Permits (permits.gd): an older career, a new one, buying at the depot's counter, what's saved, which rides come.
 func _case_permits() -> void:
 	await _start(LANES, {"completed": 30})   # (no "gear": from before 0.8.0)

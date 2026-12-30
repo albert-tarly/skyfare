@@ -31,6 +31,8 @@ static var now: Dictionary = {}
 static var now_t := 0.0
 static var now_len := 0.0
 var in_bar := false                     # the cab close-up: subtitles in the lower black bar, off the passenger
+var on_break := false                  # a radio break is under way, the pauses between its pieces too: calm talk waits for its end
+var aired := ""                         # what the radio's announcer is saying (radio_host.gd): shown while nobody in the cab talks; calm talk waits
 var _panel: PanelContainer
 var _text: Label
 
@@ -164,7 +166,7 @@ func busy() -> bool:
 ## another): calm lines (the conversation, the driver musing) wait it out; reactions (a crash, a scrape,
 ## the goodbye) don't.
 func quiet() -> bool:
-	return _quiet > 0.0 or _hold > 0.0 or _hush > 0.0
+	return _quiet > 0.0 or _hold > 0.0 or _hush > 0.0 or on_break
 
 
 ## A bang: the conversation (and calm self-talk) starts no new line until `seconds` after the last bang of a
@@ -257,6 +259,11 @@ func _process(delta: float) -> void:
 	_hold = maxf(0.0, _hold - delta)
 	_hush = maxf(0.0, _hush - delta)
 	if _line.is_empty():
+		_panel.visible = aired != ""
+		if aired != "":
+			_text.text = aired
+			_text.add_theme_color_override("font_color", RadioHost.COLOR)
+			_place()
 		return
 	_t += delta
 	now_t = _t
@@ -267,8 +274,11 @@ func _process(delta: float) -> void:
 		_panel.visible = false
 	if _t >= _len + gap and _hush <= 0.0 and not (_hold > 0.0 and kind in ["talk", "board", "self"]):
 		_next()
-	if not _panel.visible:
-		return
+	if _panel.visible:
+		_place()
+
+
+func _place() -> void:
 	var vs := get_viewport().get_visible_rect().size
 	_panel.reset_size()
 	if _under_mirror() and not in_bar:

@@ -48,6 +48,9 @@ static var _streams := {}
 
 var _clock := 0.0
 var _music: AudioStreamPlayer
+var talk: RideTalk             # set by main.gd
+var host: RadioHost            # the announcers
+var _song := 1.0               # the song's share: away during the news, slowly back after it
 var _hiss: AudioStreamPlayer
 var _track := ""
 var _tuning := 0.0
@@ -69,6 +72,10 @@ func _ready() -> void:
 	_hiss = _player()
 	_dial = clampf(float(state.radio.get("f", 97.0)), FM.x, FM.y)
 	_way = signi(int(state.radio.get("way", 0)))
+	host = RadioHost.new()
+	host.state = state
+	host.talk = talk
+	add_child(host)
 
 
 func _player() -> AudioStreamPlayer:
@@ -230,6 +237,9 @@ func taste(fare: Dictionary) -> int:
 	return int((TASTE[id] as Dictionary).get(str(fare.type), 0))
 
 
+const QUIET_RADIO := 0.101   # the slider this low (10 %): the cab talks over the announcers (owner, 2026-12-30)
+
+
 func _process(delta: float) -> void:
 	if state == null or car == null:
 		return
@@ -256,9 +266,17 @@ func _process(delta: float) -> void:
 	var speaking := false
 	for p: AudioStreamPlayer in Sfx._voice_pool:
 		speaking = speaking or p.playing
+	host.talk = talk
+	var level := float(Sfx.levels.get("music", 1.0))
+	var mute := level <= 0.001 or float(Sfx.levels.get("master", 1.0)) <= 0.001   # (no announcers, no subtitles)
+	host.run(delta, heard() if not silent and not mute and heard() in CHANNELS and _tuning <= 0.0 else "", clear, speaking)
+	if talk:
+		talk.on_break = not state.paused and level > QUIET_RADIO and (host.in_break() or host.bulletin())
+	speaking = speaking or (host.in_break() and not state.paused)
 	_dip = move_toward(_dip, 1.0 if speaking else 0.0, delta * (5.0 if speaking else 1.2))
+	_song = move_toward(_song, 0.0 if host.bulletin() else 1.0, delta / (0.8 if host.bulletin() else 2.5))
 	var outside := OUTSIDE if state.paused else 0.0
-	_steer(_music, LEVEL + DIP * _dip + outside + float(source.get("db", 0.0)), clear, delta)
+	_steer(_music, LEVEL + DIP * _dip + outside + float(source.get("db", 0.0)), clear * _song, delta)
 	# Static: none on a channel that comes in well, always some behind the far-off ones; there it goes by the needle's
 	# place alone, so it doesn't rise and fall with their voices, nor
 	# dip while anybody speaks (owner, 2026-12-30: one loudness in one place).

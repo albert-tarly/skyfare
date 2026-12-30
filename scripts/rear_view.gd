@@ -89,6 +89,8 @@ func _ready() -> void:
 	add_child(_view)
 	_crack = Control.new()
 	_crack.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_crack.modulate.a = CarFx.CRACK_OPACITY
+	_crack.clip_contents = true    # the lines run past the glass: cut them at its edge
 	_crack.draw.connect(_draw_crack)
 	add_child(_crack)
 

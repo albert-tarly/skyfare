@@ -5,8 +5,8 @@ python tools/voice_loudness.py [--target LUFS] [--only <substring>]
 Each file under assets/audio/voice/<lang>/ is measured with ffmpeg's EBU R128 meter (integrated
 loudness, true peak). The gain for a take = target - its loudness, limited to +-MAX_GAIN dB and so
 that its true peak stays under PEAK_CEIL. Result: assets/audio/voice/gain.txt (`lang/id <tab> dB`),
-read by Sfx.voice() (sfx.gd) and added on top of VOICE_GAIN. Without --target the target is the median
-of all takes, so the overall level stays where it was and only the spread goes away.
+read by Sfx.voice() (sfx.gd) and added on top of VOICE_GAIN. Without --target it is TARGET, the median
+of all takes when it was pinned, so the overall level stays where it was and only the spread goes away.
 The MP3s are not touched. Run again after making or replacing takes.
 """
 import argparse
@@ -21,6 +21,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 VOICE = os.path.join(ROOT, "assets", "audio", "voice")
 OUT = os.path.join(VOICE, "gain.txt")
 CACHE = os.path.join(ROOT, "export", "voice_loudness_cache.txt")   # path|size|mtime -> I, peak
+TARGET = -17.3      # LUFS: the median of all takes on 2026-12-30, pinned so new takes don't shift the approved ones
 MAX_GAIN = 12.0
 PEAK_CEIL = -1.0
 
@@ -82,7 +83,7 @@ def main() -> None:
             fh.write(f"{k}\t{i}\t{p}\n")
 
     levels = {key: cache[ck] for key, _, ck in jobs if ck in cache}
-    target = args.target if args.target is not None else statistics.median(i for i, _ in levels.values())
+    target = args.target if args.target is not None else TARGET
     gains = {}
     for key, (i, p) in levels.items():
         g = max(-MAX_GAIN, min(MAX_GAIN, target - i))

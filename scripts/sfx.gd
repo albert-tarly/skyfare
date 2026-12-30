@@ -14,6 +14,7 @@ extends Node
 const BUSES := {"Effects": "Master", "World": "Effects", "Megaphone": "Effects", "Radio": "Effects", "Tv": "Effects", "Ambience": "Master", "Interface": "Master",
 	"Music": "Master"}   # Music = the taxi's radio (radio.gd); "Radio" is the police one
 const VOLUMES := {"master": "Master", "effects": "Effects", "ambience": "Ambience", "music": "Music", "interface": "Interface"}
+var levels := {}            # the volumes as set now, 0..1 (Career.volume reads the file: not for every frame)
 const MUSIC_NORMAL := 0.7    # the radio's slider: here the music is as mixed (it starts at 0.5, Career.volume; owner, 2026-12-30) ...
 const MUSIC_BOOST := 5.2     # ... and this many dB louder at 100 % (owner, 2026-12-30: the old 100 % was too quiet)
 const MUFFLE_HZ := Vector2(20000.0, 700.0)   # World low-pass cutoff: clear .. deep in the smog
@@ -151,6 +152,7 @@ static func stop_on_exit(p: Node) -> void:
 
 ## Sets a volume (0..1) on its bus; 0 mutes it.
 func apply_volume(key: String, v: float) -> void:
+	levels[key] = v
 	var idx := AudioServer.get_bus_index(VOLUMES[key])
 	var db := linear_to_db(maxf(v, 0.0001))
 	if key == "music":

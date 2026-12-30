@@ -1,0 +1,5 @@
+# Radio announcers, picked by the owner (export/radio_cast.html), 2026-12-30: ids in tools/make_radio_cast.py VOICES
+# Russian Rich FM: Larisa won over Anna (Premium Lifestyle Ads, added to the account, unused) with the livelier delivery (make_radio_takes.py LIVELY)
+en news=chris ad=chris rich=river
+uk news=nekrasov ad=nekrasov rich=daryna
+ru news=nikolay ad=nikolay rich=larisa

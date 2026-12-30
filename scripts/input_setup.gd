@@ -47,6 +47,7 @@ const KEYS := {
 	"confirm": [KEY_ENTER, KEY_KP_ENTER],
 	"pause": [KEY_ESCAPE],
 	"fps_counter": [KEY_F3],
+	"screenshot": [KEY_F11],
 }
 
 # action -> [axis, direction]

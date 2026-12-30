@@ -6,7 +6,7 @@ class_name KeyCaps
 ## the tool and --import.
 
 const KEYS := ["A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K", "L", "M", "N", "O", "P", "Q", "R", "S", "T", "U", "V", "W", "X", "Y", "Z",
-	"0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "Tab", "Esc", "Enter", "Space", "Shift", "Ctrl", "Backspace", "F3", "<", ">", "-", "+"]
+	"0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "Tab", "Esc", "Enter", "Space", "Shift", "Ctrl", "Backspace", "F3", "<", ">", "-", "+", "Alt", "F11"]
 const FIRST := 0xE100          # private-use characters: no real letter lives there
 const NBSP := "\u00a0"
 const SHORT := 26              # an action up to this long stays on one line whole

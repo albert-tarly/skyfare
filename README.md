@@ -74,7 +74,8 @@ car is: quit out in the city and you carry on from that spot.
 | Navi app: route to the nearest fuel / food / sleep pods (again: next nearest) | 1 / 2 / 3 | D-pad left / down / right |
 | Navi app: route to the leasing depot | 4 | L3 |
 | Cancel your route (Navi or home), phone open or not | 0 | |
-| Full screen on / off | F11 or Alt+Enter | |
+| Full screen on / off | Alt+Enter | |
+| Screenshot (saved in Pictures/Skyfare) | F11 | |
 | Use: eat at a food stall; at home use the picked thing | G | B |
 | At home: pick a thing / bed, tea, fridge, TV | A / D, 1-4 | Left stick, D-pad |
 | Sleep (home / pods) or nap | Z | Right shoulder |

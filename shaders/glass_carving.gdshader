@@ -3,6 +3,8 @@ shader_type spatial;
 // mirror picture thin lines broke up into dashes. NORMAL = the way across the stroke, UV.x = -1..1 across it, UV2.x = half its width, m.
 render_mode unshaded, cull_disabled, shadows_disabled, depth_draw_never;
 
+const float OPACITY = 0.7;   // of every mark (owner, 2026-12-30: they were too bright)
+
 varying float half_w;
 varying float px;
 varying float drawn;
@@ -19,5 +21,5 @@ void vertex() {
 
 void fragment() {
 	ALBEDO = COLOR.rgb;
-	ALPHA = COLOR.a * (1.0 - smoothstep(half_w - px * 0.5, half_w + px * 0.8, abs(UV.x) * drawn));
+	ALPHA = OPACITY * COLOR.a * (1.0 - smoothstep(half_w - px * 0.5, half_w + px * 0.8, abs(UV.x) * drawn));
 }

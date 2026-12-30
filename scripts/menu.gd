@@ -1004,7 +1004,7 @@ const CONTROLS := [
 	["CTRL_NAVI", "1-3, H", "D-pad ← ↓ →, R3"], ["CTRL_NAVI_DEPOT", "4", "L3"], ["CTRL_RADIO_SCAN", "< / >", "D-pad ← →"], ["CTRL_RADIO", "1 / 2 / 3", "D-pad ↓"], ["CTRL_RADIO_VOLUME", "- / +", "—"], ["CTRL_ROUTE_OFF", "0", "—"],
 	["CTRL_USE", "G", "B"], ["CTRL_SLEEP", "Z", "RB"], ["CTRL_BREATHE", "V", "LB"], ["CTRL_TOW", "T", "L3"],
 	["CTRL_HOME", "H", "R3"], ["CTRL_RESET", "Backspace", "Back"], ["CTRL_SKIP", "Enter", "Start"],
-	["CTRL_MENU", "Esc", "Start"], ["CTRL_FPS", "F3", "—"],
+	["CTRL_MENU", "Esc", "Start"], ["CTRL_FPS", "F3", "—"], ["CTRL_SHOT", "F11", "—"], ["CTRL_FULLSCREEN", "Alt + Enter", "—"],
 ]
 
 
