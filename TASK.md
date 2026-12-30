@@ -1,6 +1,6 @@
 # Skyfare: Neon Dispatch. Project requirements
 
-What the game must be, what is decided, and what is still open. Last reviewed with the owner: 2026-12-17.
+What the game must be, what is decided, and what is still open. Last reviewed with the owner: 2026-12-30 (0.8.0).
 
 **How this file is used**
 - This file is the official version of the requirements. If Notion disagrees, this file wins.
@@ -58,7 +58,7 @@ build yet. The owner has a Mac to test on, but no paid Apple developer account, 
 | Gameplay | Everything built today, upgrades, Smog Permit with the sonar, Crown Permit, payment refusals, retire when you choose | Weather | Quick Shift, Free Fly, damage by car part |
 | Story | Arc A, recurring characters on the phone, Hero ending | Arcs B and C, their endings | |
 | Art | Original taxi model | More original models if artists join | |
-| Music | Title theme, 1-2 radio stations | More stations, satirical radio news | |
+| Music | Title theme, two radio stations with satirical news, a scanner and MP3s (0.8.0) | More stations | |
 
 ## 3. World
 
@@ -88,7 +88,7 @@ not be immune to the fog, and the smog must not become a layered cloud (both wer
 | Turns in 45° steps; two taps turn into the cross street | Built |
 | Keyboard and gamepad both fully playable | Built |
 | Chase camera plus rear-view mirror: corner inset (default), split screen or off. No full cockpit | Built |
-| Sonar: a red ring that reveals surfaces through the smog; hard crashes damage it | Built. Will come with the Smog Permit (section 6) |
+| Sonar: a red ring that reveals surfaces through the smog; hard crashes damage it | Built. From 0.8.0 it comes with the Smog Permit (section 6) |
 | Visible damage: sparks, soot, cracks from 50 %, blood from 75 %; repairs clear it | Built |
 | 100 % damage = totalled: $10,000 debt, paid $500 a day or any time in the bank app; new car at the leasing depot | Built |
 | Crashing with a passenger on board: the leasing company fines you $100 per hard hit (at most 3 a ride); wrecking the car with them inside adds $1,000 to the debt (owner, 2026-12-25) | Built |
@@ -97,7 +97,7 @@ not be immune to the fog, and the smog must not become a layered cloud (both wer
 
 ### Upgrades
 - Sold and fitted at the **Fly-By-Night Leasing depot** on floor 400, so players have a reason to fly there.
-- First set: engine, fuel tank, armour, sonar range with automatic pings (needs the sonar, which comes with the Smog Permit).
+- In 0.8.0: automatic sonar pings for $2,000 (needs the Smog Permit). After 0.8.0: engine, fuel tank, armour, sonar range.
 - Purpose: make day 10 play differently from day 1, and bring the career down to its target length (section 6).
 - Draft extras: comfort interior (better tips), police scanner, paint.
 - Open: prices, number of levels, and whether a totalled car loses its upgrades.
@@ -139,8 +139,8 @@ retire (phone, home, or flying to the beach), and whether the lease and firing s
 | Crown toll of $1 per second without a permit | Built |
 | Bank statement on the phone for every payment in and out | Built |
 | A career of **25-35 game days, 6-9 hours** | Agreed. Now about 94 days (23 hours) for a good driver |
-| Smog Permit, which brings the sonar (below) | Agreed (owner, 2026-12-27) |
-| Crown Permit (below) | Agreed |
+| Smog Permit, which brings the sonar (below) | Agreed for 0.8.0 (owner, 2026-12-30) |
+| Crown Permit (below) | Agreed for 0.8.0 (owner, 2026-12-30) |
 
 **Pacing target** (Draft): about $300-700 net per day early, $1,500 mid-career, $4,000 or more late.
 
@@ -161,17 +161,19 @@ retire (phone, home, or flying to the beach), and whether the lease and firing s
 
 ### Smog Permit
 - As interesting a goal as the Crown Permit: one opens the bottom of the city, the other the top (owner, 2026-12-27).
-- **The sonar comes with it**, as an upgrade fitted when you get the permit. Until then the taxi has no sonar.
-- Consequences to solve when it's built: home is on floor 203, inside the smog, so a new driver must still get home and out
-  without the sonar; the smog is also the way to escape the police; the tutorial teaches the sonar in lesson 2; careers saved before it need a rule.
-- Open: price, where it's sold, and what a driver without it may do in the smog: no smog ride offers (like the Crown),
-  a toll or fine, or everything as today but blind.
+- **The sonar comes with it**, and so do rides that start or end in the smog. Until then the taxi has no sonar.
+- Free after 20 completed rides, or $2,000 before that (owner, 2026-12-30).
+- Without it you fly in the smog freely but blind: home is on floor 203, and the smog stays the way to escape the police.
+- Automatic sonar pings cost another $2,000 (owner, 2026-12-30).
+- Careers from before 0.8.0 get this permit free.
 
 ### Crown Permit
-- Without it you can fly in the Crown and pay the toll, but you get no Crown ride offers.
-- Buying it unlocks Crown rides and removes the toll.
+- $5,000, on sale after 20 completed rides (owner, 2026-12-30; early draft: $8,000).
+- Without it you can fly in the Crown and pay the toll, but you get no rides that start or end there.
+- Buying it unlocks those rides and removes the toll.
 - Consequence: the Crown Resident passenger only appears on Crown rides, so new players won't meet one before buying it. The owner sees this as a bonus for buying the permit.
-- Open: price (early draft: $8,000), where it's sold, and whether rides that only end in the Crown also need it.
+
+Both are fitted at the Fly-By-Night Leasing depot; a phone message says when one is ready. Details: [docs/plan_0.8.0.md](docs/plan_0.8.0.md).
 
 ## 7. The driver's needs and home
 
@@ -287,13 +289,17 @@ build from it before that.
 | HUD: one fixed place per kind of information, one colour language | Built |
 | Recorded sound effects; the smog muffles the world; separate volume sliders | Built |
 | Second sound pass: coast, neon buzz, moments such as winning or being fired | Agreed |
-| Licensed music: a title theme and 1-2 cab radio stations that can be switched on and off | Agreed |
+| Title theme | Agreed |
+| Media app on the phone: a Lanes and Crown station with absurd news and adverts, a suburb station with jazz and posh news, a scanner that works everywhere, and MP3s awarded by the leasing company. No stations in the smog or over the sea. Free from the start (owner, 2026-12-30) | Agreed for 0.8.0, [details](docs/plan_0.8.0.md) |
+| Music slightly changes passengers' patience and tips, and the driver's rage (owner, 2026-12-30) | Agreed for 0.8.0 |
+| Phone: Tab opens and closes it, X and B switch apps back and forth (owner, 2026-12-30) | Agreed for 0.8.0 |
+| F3 shows FPS, frame time and quality level (owner, 2026-12-30) | Agreed for 0.8.0 |
 | AI voices (ElevenLabs) for everyone, story characters included; the older gibberish-voice idea is dropped | Built, except the story cast |
 | Every spoken line has a subtitle | Built |
 | Remappable keys, reduced camera shake, field of view, colour-blind check | Draft. Needed by 1.0 at the latest |
 | Steam achievements and cloud saves | Agreed, by 1.0 |
 | Achievements inside the game, the same list as on Steam (below) | Draft |
-| Smooth play on a weak PC, with lower graphics settings if needed | Agreed. Target PC is open |
+| Smooth play on a weak PC, with lower graphics settings if needed | Partly: High / Medium / Low built. Target: 30 FPS on Low on the owner's older PC (about 20 now), with a simpler picture; its specs are still needed (owner, 2026-12-30) |
 
 ### Achievements (first list, Draft)
 - **Firsts:** first ride, first lease paid, first nap in the smog, first escape, first bribe, first swim in the sea.
@@ -320,10 +326,10 @@ Order confirmed by the owner on 2026-12-17. Finish one before starting the next.
 |---|---|---|
 | 1 | **Finish 0.7.2:** passenger acting. **Done:** the owner approved all 10 types (2026-12-28) | The owner has approved all 10 types |
 | 2 | **Playtest** (in progress since 2026-12: the owner and friends play 0.7.2; open question: can $100,000 be reached in a reasonable time): owner's checklist, fixes, a 7-day career, weak PC and Linux checks, simulator update, then a build for friends | 3 outside players have each played about an hour and their feedback is logged |
-| 3 | **Reasons to keep playing:** upgrades, Smog Permit with the sonar, Crown Permit, payment refusals, retire when you choose, balance | Day 10 plays differently from day 1, and a good driver reaches the goal in 25-35 days |
+| 3 | **Reasons to keep playing.** First part = version 0.8.0, started by the owner on 2026-12-30: FPS and weak PCs, both permits, auto-sonar, media app ([plan](docs/plan_0.8.0.md)). Then: upgrades, payment refusals, retire when you choose, balance | Day 10 plays differently from day 1, and a good driver reaches the goal in 25-35 days |
 | 4 | **Name and store page:** trademark search (done, see below), then the taxi model, screenshots, trailer, Coming Soon page. **Started early, alongside 2 and 3** (owner, 2026-12-28): decisions, texts and checklist in [docs/steam_page.md](docs/steam_page.md) | The page is collecting wishlists |
 | 5 | **Story and demo:** recurring characters, arc A, Hero ending, demo for a Steam Next Fest | The demo is submitted |
-| 6 | **Early Access:** music, macOS build, sound pass, proofreading, licence review | The game is on sale |
+| 6 | **Early Access:** title theme, macOS build, sound pass, proofreading, licence review | The game is on sale |
 | 7 | **Towards 1.0:** weather, arcs B and C with their endings, more radio, achievements, accessibility | All of section 2's 1.0 column is in |
 
 **Name check so far:** the owner asked Gemini, which saw a medium risk from existing cargo companies and ticket
@@ -337,17 +343,17 @@ search: low risk on all the trade names (owner, 2026-12-28).
 | 1 | Answered 2026-12-28: the owner's trademark search found low risk on all the trade names | - |
 | 2 | Answered 2026-12-28: yes, Steam's AI form names narrative and localization | - |
 | 3 | Who proofreads the Russian text? (The owner does Ukrainian.) | 6 |
-| 4 | What's the weakest PC the game must run on? | 2 |
+| 4 | What are the specs of the owner's older PC? It becomes the weakest PC the game must run on, at 30 FPS on Low | 3 (0.8.0) |
 | 5 | Upgrades: prices, levels, lost when the car is totalled? | 3 |
-| 6 | Crown Permit: price, where it's sold, does it cover rides that only end in the Crown? | 3 |
+| 6 | Answered 2026-12-30: $5,000 after 20 rides, at the leasing depot, and it covers rides that only end in the Crown | - |
 | 7 | Payment refusals: how often, why, the odds, what the weapon is | 3 |
 | 8 | Retirement: where you choose it, and what still applies after the goal | 3 |
 | 9 | Who makes the taxi model, and on what terms? | 4 |
 | 10 | Is the yearly Apple developer fee worth it for launch, or does macOS come later? | 6 |
-| 11 | Music: which styles for the 1-2 stations, and what budget? | 6 |
+| 11 | Styles answered 2026-12-30: ambient electronic and jazz. Open: final station names, how many award songs | 3 (0.8.0) |
 | 12 | Owner's review of section 10: cast and the three arc plots | 5 |
 | 13 | Quick Shift: unlocks between runs, or only a score? | After 1.0 |
-| 14 | Smog Permit: price, where it's sold, what you may do in the smog without it, and how a new driver gets home without the sonar | 3 |
+| 14 | Answered 2026-12-30: free after 20 rides or $2,000 earlier, at the leasing depot; without it you fly in the smog blind and get no smog rides | - |
 
 ## 14. Decided on 2026-12-17
 
@@ -366,5 +372,5 @@ search: low risk on all the trade names (owner, 2026-12-28).
 | Voices | Keep AI voices, declare them on Steam | Gibberish voices or actors |
 | Launch systems | Windows, Linux, macOS | |
 | Date and price | No date; under $10 | |
-| Music | Title theme and 1-2 stations at launch | Full radio |
+| Music | Title theme and 1-2 stations at launch. **Changed on 2026-12-30:** two stations with news, a scanner and MP3s, in 0.8.0 | Full radio |
 | Weather | During Early Access | Never scheduled |

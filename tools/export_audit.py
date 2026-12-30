@@ -31,6 +31,7 @@ from concurrent.futures import ThreadPoolExecutor
 ROOT = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "export")
 KEEP = {  # path in export/ -> why
     "trailer/music": "generated music, the owner may still use it",
+    "music": "songs the owner picked for the game (docs/plan_0.8.0.md)",
     "trailer/narrator/bella": "the narrator edit_trailer.py reads",
     "sound_review": "waiting for the owner's listening check",
     "playtest": "test players' reports",

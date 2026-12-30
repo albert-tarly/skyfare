@@ -304,8 +304,8 @@ For small updates use `update_content` / `insert_content`; the pages use `<b>` f
 - Waiting on owner: M3 + feel-pass playtest, cab lean (car.lean: bones, torso tips at the hips against the body's bank + inertia, knees stay; mirror camera fixed to the tilting body), boarding with door/phone/handrail, translated neon signs, Ukrainian proofreading.
 - Police (built Dec 2026, needs playtest): heat 0-3, patrol cruisers, stops with fine/bribe/drive off,
   grid chases, smog as the escape, warrant, impound, jail ending, two "lost them" cut-ins, naps end in a police stop. econ_sim doesn't model fines yet.
-- Next (confirmed 2026-12-17, TASK.md section 12): 0.7.2 acting (all 10 types approved, 2026-12-28) -> playtest by the owner and friends (in progress; no new features
-  before that) -> upgrades at the depot, Smog Permit (brings the sonar; owner, 2026-12-27) and Crown Permit, payment refusals, retire when you choose ->
+- Next (confirmed 2026-12-17, TASK.md section 12): 0.7.2 acting (all 10 types approved, 2026-12-28) -> playtest by the owner and friends (in progress) -> **0.8.0** (started by the owner, 2026-12-30; plan: docs/plan_0.8.0.md): F3 + weak PCs, Smog Permit (brings the sonar) and Crown Permit, auto-sonar, media app
+  -> upgrades at the depot, payment refusals, retire when you choose ->
   Steam page (trademark search done by the owner, low risk, 2026-12-28) -> arc A + demo -> Early Access.
 - Suburbs (built Dec 2026, needs playtest): city ends ~2.5 km south in a smog bank, coastal suburbs,
   beach, sea, storm wall; ~1 in 8 city offers go there (x1.3), suburb pickups go back to the city.
