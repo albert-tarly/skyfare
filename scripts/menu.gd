@@ -943,7 +943,7 @@ func _rules_changed() -> void:
 
 const RULES := [
 	["RULES_JOB_T", "RULES_JOB"], ["RULES_MONEY_T", "RULES_MONEY"], ["RULES_RATING_T", "RULES_RATING"],
-	["RULES_BODY_T", "RULES_BODY"], ["RULES_LAYERS_T", "RULES_LAYERS"], ["RULES_PERMITS_T", "RULES_PERMITS"], ["RULES_COAST_T", "RULES_COAST"],
+	["RULES_BODY_T", "RULES_BODY"], ["RULES_LAYERS_T", "RULES_LAYERS"], ["RULES_PERMITS_T", "RULES_PERMITS"], ["RULES_RADIO_T", "RULES_RADIO"], ["RULES_COAST_T", "RULES_COAST"],
 	["RULES_POLICE_T", "RULES_POLICE"],
 ]
 
@@ -1001,7 +1001,7 @@ const CONTROLS := [
 	["CTRL_FLY", "W / S", "RT / LT"], ["CTRL_TURN", "A / D", "L-stick ← →"], ["CTRL_STRAFE", "Q / E", "R-stick ← →"],
 	["CTRL_UPDOWN", "Space / Ctrl", "R-stick ↑ ↓"], ["CTRL_BOOST", "Shift", "A"], ["CTRL_SONAR", "R", "Y"],
 	["CTRL_PHONE", "Tab", "D-pad ↑"], ["CTRL_APPS", "X / B", "D-pad ↑ + ← →"], ["CTRL_ACCEPT", "1 / 2 / 3", "D-pad ← ↓ →"], ["CTRL_MIRROR", "M", "X"], ["CTRL_FRONT", "F", "X"],
-	["CTRL_NAVI", "1-3, H", "D-pad ← ↓ →, R3"], ["CTRL_NAVI_DEPOT", "4", "L3"], ["CTRL_ROUTE_OFF", "0", "—"],
+	["CTRL_NAVI", "1-3, H", "D-pad ← ↓ →, R3"], ["CTRL_NAVI_DEPOT", "4", "L3"], ["CTRL_RADIO_SCAN", "< / >", "D-pad ← →"], ["CTRL_RADIO", "1 / 2 / 3", "D-pad ↓"], ["CTRL_RADIO_VOLUME", "- / +", "—"], ["CTRL_ROUTE_OFF", "0", "—"],
 	["CTRL_USE", "G", "B"], ["CTRL_SLEEP", "Z", "RB"], ["CTRL_BREATHE", "V", "LB"], ["CTRL_TOW", "T", "L3"],
 	["CTRL_HOME", "H", "R3"], ["CTRL_RESET", "Backspace", "Back"], ["CTRL_SKIP", "Enter", "Start"],
 	["CTRL_MENU", "Esc", "Start"], ["CTRL_FPS", "F3", "—"],

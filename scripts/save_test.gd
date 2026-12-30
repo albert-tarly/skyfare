@@ -824,6 +824,101 @@ func _case_stats() -> void:
 	_check(int(old.from) == 9 and int(old.rides) == 0 and CareerStats.per_ten(old) < 0.0, "an older career counts from today")
 
 
+## The scratched glass (glass_carving.gd): this car's stays with it, a new car after a wreck has another.
+func _case_glass() -> void:
+	await _start(LANES, {"plate": "SMOG DOG"})
+	var glass := func() -> Array:
+		var g: MeshInstance3D = car.find_children("*", "GlassCarving", true, false)[0]
+		return [g.get("car_id"), g.mesh.get_aabb().size.snappedf(0.0001), g.mesh.surface_get_array_len(0)]
+	var was: Array = glass.call()
+	_same(was[0], "SMOG DOG", "the glass goes by the plate")
+	await _again()
+	_same(glass.call(), was, "the same glass after loading")
+	car.call("new_car")
+	_check(str(glass.call()[0]) != "SMOG DOG" and glass.call() != was, "another glass in the new car")
+	var bad := 0
+	var crowded := 0
+	var wide := func(id: int) -> float: return GlassCarving._widest(id)
+	for i in 3000:
+		var rng := RandomNumberGenerator.new()
+		rng.seed = i
+		var plan := GlassMarks.plan(rng, wide)
+		crowded += int(plan.size() < 3)
+		bad += int(plan.is_empty() or str(plan[0].kind) != "word")
+	_check(bad < 30, "a word on nearly every glass (%d of 3000 without)" % bad)
+	_check(crowded < 300, "three marks at least on most (%d of 3000 fewer)" % crowded)
+	for id in range(1, GlassMarks.WORDS + 1):
+		for lang in ["en", "uk", "ru"]:
+			var word := str(TranslationServer.get_translation_object(lang).get_message("CAB_CARVING_%d" % id))
+			for c in word:
+				if GlassMarks.letter(c).is_empty():
+					_check(false, "no strokes for %s in %s" % [c, word])
+
+
+## The radio (radio.gd): off in an older career; the station and the place in the programme are saved; the tip and patience.
+func _case_radio() -> void:
+	await _start(LANES, {})
+	_same(state.radio.on, "", "an older career: off")
+	await _start(LANES, {"radio": {"on": "news_of_2090", "t": 5.0}})
+	_same(state.radio.on, "", "a station it doesn't know: off")
+	var radio: Node = main.get_node("Radio")
+	radio.call("nudge", 1)
+	radio.call("nudge", 1)
+	await _frames(5)
+	var f := float(radio.call("frequency"))
+	await _again()
+	radio = main.get_node("Radio")
+	_same([state.radio.on, float(radio.call("frequency")), radio.call("moving")], ["scanner", f, false], "the needle stays where it was left")
+	radio.call("tune", "crown")
+	await _frames(120)
+	var hiss: AudioStreamPlayer = radio.get("_hiss")
+	_check(not hiss.playing, "channel 1: no static (%.0f dB)" % hiss.volume_db)
+	radio.call("nudge", 1)   # (from 106.6 by hand: off it, then right back on it)
+	await _frames(120)
+	_check(hiss.playing and hiss.volume_db > -40.0, "beside its frequency: static (%.0f dB)" % hiss.volume_db)
+	radio.call("nudge", -1)
+	await _frames(120)
+	var music: AudioStreamPlayer = radio.get("_music")
+	_check(not hiss.playing and music.playing, "right on %.1f: no static (%.0f dB), music %.1f dB" % [radio.call("frequency"), hiss.volume_db, music.volume_db])
+	radio.set("_dip", 1.0)   # (as if somebody had just spoken)
+	for mhz: float in [88.6, 88.7, 94.0]:   # (on a far-off station, beside it, between stations)
+		radio.set("_dial", mhz)
+		await _frames(120)
+		var low := 0.0
+		var high := -80.0
+		for i in 100:   # (10 s)
+			await _frames(6)
+			low = minf(low, hiss.volume_db)
+			high = maxf(high, hiss.volume_db)
+		_check(hiss.playing and high - low < 0.1 and is_equal_approx(hiss.pitch_scale, 1.0), "%.1f: the static is steady (%.2f..%.2f dB)" % [mhz, low, high])
+	radio.call("tune", "crown")
+	await _frames(5)
+	var t := float(state.radio.t)
+	await _again()
+	_same(state.radio.on, "crown", "still on after loading")
+	_check(float(state.radio.t) >= t - 0.1 and float(state.radio.t) < t + 5.0, "goes on where it was (%.1f, %.1f)" % [t, state.radio.t])
+	radio = main.get_node("Radio")
+	var fares_ := fares
+	fares_.set("fare", {"type": "ELDER", "female": false, "t": 100.0})
+	_same(fares_.call("_hear_radio", 50.0), 1, "the Old-Timer likes it")
+	_check(bool(fares_.get("fare").get("radio_told", false)), "said once")
+	fares_.get("fare").type = "EXEC"
+	_same(fares_.call("_hear_radio", 50.0), -1, "the Exec doesn't")
+	_same(float(fares_.get("fare").radio), 0.0, "half and half: no change to the tip")
+	radio.call("tune", "crown")
+	_same([state.radio.on, fares_.call("_hear_radio", 1.0)], ["", 0], "off: no opinion")
+	fares_.set("fare", {})
+	await _again()
+	radio = main.get_node("Radio")
+	radio.call("switch")
+	_same(state.radio.on, "crown", "key 3 after loading: on again, the same channel")
+	radio.call("nudge", 1)
+	radio.call("switch")
+	_same(state.radio.on, "", "key 3: off")
+	radio.call("switch")
+	_same(state.radio.on, "scanner", "key 3: back to where the needle was")
+
+
 ## Permits (permits.gd): an older career, a new one, buying at the depot's counter, what's saved, which rides come.
 func _case_permits() -> void:
 	await _start(LANES, {"completed": 30})   # (no "gear": from before 0.8.0)

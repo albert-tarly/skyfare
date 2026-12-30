@@ -318,7 +318,9 @@ func heading() -> float:
 func new_car() -> void:
 	repair()
 	set_passenger(false)
-	set_plate(Plates.random())
+	var old := plate
+	while plate == old:
+		set_plate(Plates.random())
 	place(World.garage_xf(World.LEASE_PAD_Y, -1.0, false))   # inside the depot garage
 
 
@@ -341,6 +343,8 @@ func set_plate(text: String) -> void:
 	plate = text
 	for l in _plate_labels:
 		l.text = text
+	for g: GlassCarving in find_children("*", "GlassCarving", true, false):   # every car has its own scratched glass
+		g.car_id = text
 
 
 func is_at_garage() -> bool:

@@ -43,16 +43,25 @@ Not in 0.8.0: depot upgrades (engine, tank, armour), payment refusals, retiremen
 
 ## 4. Media app
 
+**Built 2026-12-30, playtested and passed by the owner the same day (slider starts at 50 %):** the phone app, three stations with zones and noise, taste (patience and tip, up to 10 % each), Radio
+Palace calming the driver, volume slider, saving. The four radio cuts passed (owner, 2026-12-30) and are in the game.
+**Controls and scanner (owner, 2026-12-30), as on a car receiver:** Diamond Station 106.6 MHz and Rich FM 90.4 MHz are the assigned channels (1 / 2).
+The scanner has no key of its own: left / right held = auto scan until it catches anything but noise (a channel or a far-off mumbling station), where it stays; a tap =
+one step by hand. The mumbling and the static passed and are in assets/audio/music.
+**Names (owner, 2026-12-30): Diamond Station and Rich FM**, the same in all three languages. A web search (not a legal check) found no station or trademark
+with exactly these names; nearest: Diamond Radio UK, Diamond FM (dead US mark), Rich Radio (Ghana, Darlington). Dropped: "Crown Channel" (US application, 2020), "Radio Palace" (real, Greece),
+"Luxury FM" (too close to Lux FM, Ukraine).
+
 | Source | Where it works | What's on it |
 |---|---|---|
-| **Crown Channel** (name open) | Lanes and Crown | Absurd or annoying news, adverts, dark synthwave and gritty breakbeat (instrumental) |
-| **Radio Palace** (name open) | Suburbs | Jazz and orchestral music, posh news about local rich people, no adverts |
+| **Diamond Station** | Lanes and Crown | Absurd or annoying news, adverts, dark synthwave and gritty breakbeat (instrumental) |
+| **Rich FM** | Suburbs | Jazz and orchestral music, posh news about local rich people, no adverts |
 | **Scanner** | Everywhere, smog and sea too | White and brown noise, muffled police chatter, distant distorted voices about the bad economy and corrupt government, as if partisan or from abroad |
 | **MP3s** | Everywhere | Songs awarded by the leasing company |
 
 - Free from the start. The player switches stations by hand; at the edge of its zone a station sinks into white noise. No station in the smog or over the sea.
 - Scanner: now and then the police chatter is real, heard when a patrol is close.
-- First pool: Crown Channel 10 news, 6 adverts, 2 jingles; Radio Palace 6 news, 2 jingles; about 8 scanner clips. In English, Ukrainian and Russian.
+- First pool: Diamond Station 10 news, 6 adverts, 2 jingles; Rich FM 6 news, 2 jingles; about 8 scanner clips. In English, Ukrainian and Russian.
 - Music dips under any voice; news and adverts wait until a conversation is over. The radio stays on between rides and after loading.
 - Every spoken item has a subtitle, in a colour of its own **(D)**. Radio gets its own volume slider **(D)**.
 
@@ -71,18 +80,18 @@ The sixth song comes at the win, not from fares: it plays over the beach ending 
 | Great Big Town | Crooner again, slower and grander | 3:00 | Award 5, at $75,000 |
 | Empty Heart, Heavy Hands | Slow rock: a self-made man from the suburbs, rich and empty at heart | 3:30 | At the win, male driver |
 | Tailored Coat | Slow rock: the same story about a woman | 3:30 | At the win, female driver |
-| Secrets in the Smog | Dark jazz with flute solos, no words | 3:00 | Radio Palace |
-| Noir jazz (export/trailer/music/noir_jazz.mp3) | The trailer's music | 3:12 | Radio Palace |
-| Orchestral (trailer/music/orchestral.mp3) | Trailer candidate: low strings, big drums, brass | 3:12 | Radio Palace |
-| Dark synthwave (trailer/music/synthwave.mp3) | Trailer candidate: analog bass, neon lead synth | 3:12 | Crown Channel 1 |
-| Gritty breakbeat (trailer/music/breakbeat.mp3) | Trailer candidate: distorted bass, clattering metal | 3:12 | Crown Channel 2 |
+| Secrets in the Smog | Dark jazz with flute solos, no words | 3:00 | Rich FM |
+| Noir jazz (export/trailer/music/noir_jazz.mp3) | The trailer's music | 3:12 | Rich FM |
+| Orchestral (trailer/music/orchestral.mp3) | Trailer candidate: low strings, big drums, brass | 3:12 | Rich FM |
+| Dark synthwave (trailer/music/synthwave.mp3) | Trailer candidate: analog bass, neon lead synth | 3:12 | Diamond Station 1 |
+| Gritty breakbeat (trailer/music/breakbeat.mp3) | Trailer candidate: distorted bass, clattering metal | 3:12 | Diamond Station 2 |
 
 Not picked: Secrets In The Smog (the calmer version), Rusty Taxi Horse, Hard Machine, Best Life By The Sea, and four Ukrainian garden raps.
 The four trailer tracks follow a trailer (quiet start, loud chase, sudden stop, final hit): make a radio cut of each and let the owner hear it first.
 
 **Reactions.** Right music: patience drains slower and the tip grows; wrong music: the opposite; at most about 10 %, one line about it per ride.
 
-| Passenger | Crown Channel | Radio Palace | MP3 | Scanner |
+| Passenger | Diamond Station | Rich FM | MP3 | Scanner |
 |---|---|---|---|---|
 | Couple who asked for no music | Hates it, until it's off | Hates it, until it's off | Hates it, until it's off | Hates it, until it's off |
 | Other couples | Annoyed | (D) no effect | (D) no effect | (D) annoyed |
@@ -94,9 +103,9 @@ The four trailer tracks follow a trailer (quiet start, loud chase, sudden stop, 
 | Shady Client | (D) no effect | (D) no effect | (D) no effect | (D) nervous: annoyed |
 | Android | (D) no effect | (D) no effect | (D) no effect | (D) no effect |
 
-**The driver.** Radio Palace slowly calms, Crown Channel's adverts slowly annoy, an MP3 gives a small lift.
+**The driver.** Rich FM slowly calms, Diamond Station's adverts slowly annoy, an MP3 gives a small lift.
 
-**Lines that would become untrue:** SELF_CRUISE_4 "I should get a radio" must go or be rewritten. The couple's "no music,
+**Lines that would become untrue:** SELF_CRUISE_4 "I should get a radio" is no longer said (self_talk.gd); it could be rewritten. The couple's "no music,
 please" (PAX_COUPLE_BOARD_3) is one of their three hellos and marks the no-music couple.
 
 **Rights:** music made on the owner's personal ElevenLabs Pro plan may go into an indie game within that plan's revenue limits. Log each
@@ -115,5 +124,4 @@ track in LICENSES.md; the Steam AI declaration must name in-game music and radio
 | # | Question |
 |---|---|
 | 1 | The older PC's processor, graphics card, memory and screen size |
-| 2 | Final station names (checked against real stations and trademarks) |
 | 3 | The owner's yes or no to every (D) above |

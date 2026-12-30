@@ -44,6 +44,7 @@ var paid_rides := 0                 # rides delivered and paid for (the tutorial
 
 var needs: Node                     # rage/traits affect patience; rides affect rage
 var cutscenes: Node                 # boarding / alighting by the taxi's electric stairs
+var radio: Radio                    # what is on in the cab: they have an opinion
 var police: Node                    # a police chase makes passengers nervous
 var talk: RideTalk                   # the passengers' lines and subtitles
 
@@ -227,6 +228,7 @@ func _physics_process(delta: float) -> void:
 			var wear := (1.0 + dmg / 100.0) * mood
 			if fare.type == "COUPLE":
 				wear = 1.0   # they drain whatever you do
+			wear *= 1.0 - Economy.RADIO_PATIENCE * _hear_radio(delta)
 			if state.rule("patience"):
 				patience = maxf(0.0, patience - float(fare.patience_rate) * delta * wear)
 			_ride_events(delta)
@@ -824,6 +826,7 @@ func _settle() -> Dictionary:
 			tip = tip if fare.tips else 0.0
 	out.stars = clampi(stars, 1, 5)
 	out.pay = roundf(pay)
+	tip *= 1.0 + Economy.RADIO_TIP * clampf(float(fare.get("radio", 0.0)) / maxf(float(fare.t), 1.0), -1.0, 1.0)
 	out.tip = roundf(tip)
 	out.paid = true
 	out.good = out.stars >= 4 or (out.stars == 3 and out.tip > 0.0)
@@ -831,6 +834,19 @@ func _settle() -> Dictionary:
 
 
 ## A translated text in the passenger's gender ("Тусовщик ...|Тусовщиця ...").
+## What this passenger makes of the radio: -1 can't stand it, 0, 1 likes it. Adds it up for the tip, and says so once a ride.
+func _hear_radio(delta: float) -> int:
+	var taste := radio.taste(fare) if radio else 0
+	if taste == 0:
+		return 0
+	fare["radio"] = float(fare.get("radio", 0.0)) + taste * delta
+	if not fare.get("radio_told", false) and absf(float(fare.radio)) > Economy.RADIO_OPINION:
+		fare["radio_told"] = true
+		var key := "MSG_RADIO_LIKE" if taste > 0 else "MSG_RADIO_DISLIKE"
+		state.say(tr("MSG_RADIO_COUPLE") if fare.type == "COUPLE" else _ptr(key))
+	return taste
+
+
 func _ptr(key: String) -> String:
 	return Plural.gender(tr(key), bool(fare.female))
 

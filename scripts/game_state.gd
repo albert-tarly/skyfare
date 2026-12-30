@@ -35,6 +35,7 @@ var completed := 0                   # rides taken to the drop-off (the Farewell
 ## b: balance after, d: debt added (a totalled car: no money moves, the debt grows)}.
 var ledger: Array[Dictionary] = []
 var stats := CareerStats.fresh(1)    # career_stats.gd
+var radio := {"on": "", "t": 0.0}     # the station that is on ("" = off) and its clock (radio.gd)
 var gear := Permits.fresh(false)     # permits and the auto-sonar (permits.gd)
 var over := false
 var time_scale := 1.0
@@ -351,6 +352,7 @@ func _write_save(extra: Dictionary) -> void:
 		"ledger": ledger,
 		"stats": stats,
 		"gear": gear,
+		"radio": radio,
 		"damage": car.get("damage") if car else 0.0,
 		"sonar": car.get("sonar_health") if car else 100.0,
 		"plate": car.get("plate") if car else "",
@@ -406,6 +408,11 @@ func load_game() -> bool:
 	stats = CareerStats.from_save(d, day())
 	rides = int(d.get("rides", 0))
 	gear = Permits.from_save(d)
+	var tuned: Variant = d.get("radio")
+	if tuned is Dictionary:
+		radio = {"on": str((tuned as Dictionary).get("on", "")), "t": float((tuned as Dictionary).get("t", 0.0)),
+			"f": float((tuned as Dictionary).get("f", 97.0)), "way": int((tuned as Dictionary).get("way", 0)),
+			"last": str((tuned as Dictionary).get("last", ""))}
 	if Career.tutorial:
 		gear.crown = false
 	_fit()

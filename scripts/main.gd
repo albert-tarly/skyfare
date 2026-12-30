@@ -202,7 +202,16 @@ func _ready() -> void:
 	needs.connect("punching", Callable(mirror, "punch"))
 	_hud.set("mirror", mirror)
 
+	var radio := Radio.new()
+	radio.name = "Radio"
+	radio.car = car
+	radio.state = _state
+	radio.needs = needs
+	add_child(radio)
+	fares.radio = radio
+
 	var phone: CanvasLayer = PhoneScript.new()
+	phone.set("radio", radio)
 	phone.set("fares", fares)
 	phone.set("car", car)
 	phone.set("mirror", mirror)
@@ -330,6 +339,7 @@ func _ready() -> void:
 	var car_audio: CarAudio = car.get("audio")
 	car_audio.needs = needs
 	car_audio.home = _home
+	radio.home = _home
 	car.set("home", _home)
 
 	if Playtester.wanted() != "":   # `-- --playtest=<driver>`: a test player at the keys (playtester.gd)

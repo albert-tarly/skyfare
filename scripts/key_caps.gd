@@ -6,7 +6,7 @@ class_name KeyCaps
 ## the tool and --import.
 
 const KEYS := ["A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K", "L", "M", "N", "O", "P", "Q", "R", "S", "T", "U", "V", "W", "X", "Y", "Z",
-	"0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "Tab", "Esc", "Enter", "Space", "Shift", "Ctrl", "Backspace", "F3"]
+	"0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "Tab", "Esc", "Enter", "Space", "Shift", "Ctrl", "Backspace", "F3", "<", ">", "-", "+"]
 const FIRST := 0xE100          # private-use characters: no real letter lives there
 const NBSP := "\u00a0"
 const SHORT := 26              # an action up to this long stays on one line whole
@@ -21,14 +21,14 @@ static func cap(key: String) -> String:
 
 ## "W / S", "1-3, H" -> the same with drawn keys (the Controls page).
 static func keys(text: String) -> String:
-	return _swap(text, "[A-Za-z0-9]+", 0)
+	return _swap(text, "[A-Za-z0-9]+|[<>]|(?<![0-9])[-+]", 0)
 
 
 ## A text from the CSV: `{Tab}` -> the drawn key, held together with what it does.
 static func dress(text: String) -> String:
 	if not text.contains("{"):
 		return text
-	var t := _swap(text, "\\{([A-Za-z0-9]+)\\}", 1)
+	var t := _swap(text, "\\{([A-Za-z0-9]+|[-<>+])\\}", 1)
 	if t == text:
 		return text   # {num}, {dir}: StopNames' own places
 	var k := "[\\x{E100}-\\x{E1FF}]"

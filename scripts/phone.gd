@@ -2,7 +2,8 @@ extends CanvasLayer
 ## The driver's phone, bottom-left. Tab opens and closes it, on the last app used; X / B = the app before / after (pad:
 ## D-pad up, held with left / right; owner, 2026-12-30). Apps: Farewell (ride offers, 1-3 accepts), Bank (the statement:
 ## every charge and payout, GameState.ledger, by day; mouse wheel / PgUp PgDn / pad right scroll it), Navi (the nearest fuel / food / sleep pods / home:
-## 1-3 or H sets a route there, the same key again the next nearest, 0 cancels; no rides while a route is on).
+## 1-3 or H sets a route there, the same key again the next nearest, 0 cancels; no rides while a route is on), Radio (< / >
+## held = auto scan, a tap = a step by hand; 1 / 2 = the assigned channels, 3 = off; radio.gd).
 ## Farewell folds into a small pill when a ride starts, when hidden, or when the mirror takes the bottom of the screen; the
 ## pill pulses when new offers come in. A second pill shows for a few seconds when money moves.
 
@@ -11,6 +12,7 @@ var car: Node3D
 var mirror: CanvasLayer
 var navigator: Node
 var needs: Node
+var radio: Radio
 
 const WIDTH := 440.0
 const PULSE_TIME := 4.0
@@ -20,6 +22,7 @@ const BANK_STEP := 3                 # entries a notch of the wheel
 const BANK_PAGE := 8                 # ... PgUp / PgDn, the pad
 const BANK_GREEN := Color(0.3, 0.85, 0.75)   # the bank app's own accent (Farewell is taxi yellow)
 const NAVI_TEAL := Color(0.31, 0.76, 0.85)    # the Navi app's (and its route beam's) accent
+const RADIO_PINK := Color(1.0, 0.45, 0.68)    # the Radio app's
 const NAVI_KINDS := ["fuel", "food", "pod", "depot", "home"]
 
 var _panel: PanelContainer
@@ -31,9 +34,11 @@ var _pill_label: Label
 var _pill_style: StyleBoxFlat
 var _open := true
 var _app := "farewell"               # which of APPS the open phone shows, or showed last
-const APPS := ["farewell", "bank", "navi"]
+const APPS := ["farewell", "bank", "navi", "radio"]
 var _pad_held := false               # D-pad up is down...
 var _pad_done := false               # ... and has already opened the phone or switched apps: letting go won't close it
+var _radio_panel: PanelContainer
+var _radio_text: RichTextLabel
 var _navi_panel: PanelContainer
 var _navi_text: RichTextLabel
 var _navi_lists := {}                 # kind -> nearest stations (Stations.nearby), refreshed NAVI_EVERY
@@ -116,6 +121,10 @@ func _ready() -> void:
 	_navi_text.add_theme_font_size_override("normal_font_size", 16)
 	_navi_text.add_theme_font_size_override("bold_font_size", 20)
 	_navi_panel.add_child(_navi_text)
+	_radio_panel = HudKit.panel(Color(0.07, 0.04, 0.06, 0.92), Color(RADIO_PINK, 0.8), 2, 14.0)
+	add_child(_radio_panel)
+	_radio_text = _navi_text.duplicate()
+	_radio_panel.add_child(_radio_text)
 	_bank_pill = HudKit.panel(Color(0.03, 0.06, 0.07, 0.88), Color(BANK_GREEN, 0.8), 2, 14.0)
 	add_child(_bank_pill)
 	_bank_pill_label = HudKit.label(17, BANK_GREEN, _bank_pill)
@@ -142,24 +151,32 @@ func _process(delta: float) -> void:
 	_phone_keys(split)
 	var bank := _open and _app == "bank" and not split
 	var navi := _open and _app == "navi" and not split
+	var tuner := _open and _app == "radio" and not split
 	var expanded := _open and _app == "farewell" and not split
 	_panel.visible = expanded
 	_bank_panel.visible = bank
 	_navi_panel.visible = navi
-	_pill.visible = not expanded and not bank and not navi
+	_radio_panel.visible = tuner
+	if radio:
+		radio.app_open = tuner
+	_pill.visible = not expanded and not bank and not navi and not tuner
 	_bank_pill_time = maxf(0.0, _bank_pill_time - delta)
 	_bank_pill.visible = _bank_pill_time > 0.0 and not bank
 	# The bank app open with a debt: 1 pays part of it, 2 all of it (as far as the money goes).
 	var st: GameState = fares.get("state")
 	var can_pay := bank and st != null and st.debt > 0.0 and not st.paused and not st.over
 	var routing := navigator != null and bool(navigator.call("navi_on"))
-	fares.set("keys_taken", bank or navi or routing)   # no rides taken unseen, or while Navi leads (or picks)
+	fares.set("keys_taken", bank or navi or tuner or routing)   # no rides taken unseen, or while Navi leads (or picks)
 	if _pad_held:   # left / right switch apps now
 		can_pay = false
 	elif bank and st != null and not st.paused and not st.over:
 		_bank_keys()
 	if navi and not _pad_held and st != null and not st.paused and not st.over:
 		_navi_keys()
+	if tuner and not _pad_held and st != null and not st.paused and not st.over:
+		_radio_keys(delta)
+	else:
+		_seek = 0   # (the phone closed or another app with the key still down)
 	if can_pay:
 		for i in 2:
 			if Input.is_action_just_pressed("fare_%d" % (i + 1)):
@@ -183,6 +200,8 @@ func _process(delta: float) -> void:
 			_refresh_bank()
 		if _navi_panel.visible:
 			_refresh_navi()
+		if _radio_panel.visible:
+			_refresh_radio()
 	var vs := get_viewport().get_visible_rect().size
 	var bottom := vs.y * 0.7 - 12.0 if split else vs.y - 20.0
 	if expanded:
@@ -208,6 +227,9 @@ func _process(delta: float) -> void:
 			_refresh_navi()
 		_navi_panel.reset_size()
 		_navi_panel.position = Vector2(20, bottom - _navi_panel.size.y)
+	if tuner:
+		_radio_panel.reset_size()
+		_radio_panel.position = Vector2(20, bottom - _radio_panel.size.y)
 	if _bank_pill.visible:
 		_bank_pill.modulate.a = clampf(_bank_pill_time, 0.0, 1.0)
 		_bank_pill.reset_size()
@@ -240,7 +262,7 @@ func _phone_keys(split: bool) -> void:
 
 
 func _apps() -> Array:
-	return APPS if navigator else APPS.slice(0, 2)
+	return APPS.filter(func(a: String) -> bool: return a != "navi" or navigator != null)
 
 
 func _show_app(app: String, open: bool) -> void:
@@ -386,13 +408,13 @@ static func _gap(px: int) -> String:
 
 ## The phone's apps as tabs on top of either screen, the open one lit, between the keys that switch them.
 func _tabs(active: String) -> String:
-	var on := "#" + ({"farewell": HudKit.JOB, "bank": BANK_GREEN, "navi": NAVI_TEAL}[active] as Color).to_html(false)
+	var on := "#" + ({"farewell": HudKit.JOB, "bank": BANK_GREEN, "navi": NAVI_TEAL, "radio": RADIO_PINK}[active] as Color).to_html(false)
 	var off := "#" + HudKit.DIM.to_html(false)
-	var names := {"farewell": "FAREWELL", "bank": "SMOGBANK", "navi": "NAVI"}
+	var names := {"farewell": "FAREWELL", "bank": "SMOGBANK", "navi": "NAVI", "radio": "RADIO"}
 	var parts: Array[String] = []
 	for app: String in _apps():
 		parts.append("[color=%s]%s %s[/color]" % [on if app == active else off, "●" if app == active else "○", names[app]])
-	return "[font_size=14][color=%s]%s ◄[/color]   %s   [color=%s]► %s[/color][/font_size]" % [off, KeyCaps.cap("X"), "   ".join(parts), off, KeyCaps.cap("B")]
+	return "[font_size=14][color=%s]%s ◄[/color]  %s  [color=%s]► %s[/color][/font_size]" % [off, KeyCaps.cap("X"), "  ".join(parts), off, KeyCaps.cap("B")]
 
 
 func _refresh() -> void:
@@ -592,6 +614,101 @@ func _refresh_navi() -> void:
 	out += "\n\n[color=%s]%s[/color]" % [dim, _esc(hint)]
 	if out != _navi_text.text:
 		_navi_text.text = out
+
+
+# ---------------------------------------------------------------- Radio
+
+const RADIO_HOLD := 0.4   # s: held this long = the auto scan
+var _seek := 0            # which way is being pressed
+var _seek_t := 0.0
+
+## Left / right, as on a car receiver (owner, 2026-12-30): held = the auto scan that way, a tap = one step by hand. 1 / 2 (pad: D-pad down) = a channel, again = off.
+func _radio_keys(delta: float) -> void:
+	for way: int in [-1, 1]:
+		if Input.is_action_just_pressed("radio_up" if way > 0 else "radio_down"):
+			_seek = way
+			_seek_t = 0.0
+	var was := radio.on()
+	if _seek != 0:
+		if Input.is_action_pressed("radio_up" if _seek > 0 else "radio_down"):
+			_seek_t += delta
+			if _seek_t >= RADIO_HOLD:
+				radio.scan(_seek)
+				_seek = 0
+		else:
+			radio.nudge(_seek)
+			_seek = 0
+			_refresh_radio()
+	for i in Radio.CHANNELS.size():
+		if Input.is_action_just_pressed("radio_%d" % (i + 1)):
+			radio.tune(Radio.CHANNELS[i])
+	if Input.is_action_just_pressed("radio_next"):
+		var at := Radio.CHANNELS.find(was) + 1
+		radio.tune(Radio.CHANNELS[at] if at < Radio.CHANNELS.size() else "")
+	if Input.is_action_just_pressed("radio_off"):
+		radio.switch()
+	if radio.on() != was:
+		Sfx.ui("k/select_001" if radio.on() != "" else "k/back_001", -8.0, 0.8)
+		_refresh_radio()
+	elif radio.moving() or Input.is_action_pressed("radio_louder") or Input.is_action_pressed("radio_quieter"):
+		_refresh_radio()
+
+
+## The frequency and what is there; under it the FM band as a strip of ticks: the needle pink, the two channels' places brighter.
+func _dial_strip() -> String:
+	const TICKS := 33
+	var at := radio.frequency()
+	var cell := func(f: float) -> int: return clampi(int((f - Radio.FM.x) / (Radio.FM.y - Radio.FM.x) * TICKS), 0, TICKS - 1)
+	var homes := Radio.FREQ.values().map(cell)
+	var needle: int = cell.call(at) if at > 0.0 else -1
+	var out := ""
+	for i in TICKS:
+		out += "[color=#%s]▮[/color]" % (RADIO_PINK.to_html(false) if i == needle else "aab4c4" if i in homes else "3a4048")
+	var words := _esc(_dial_words())
+	return ("[b]%s[/b]   %s" % [_esc(tr("RADIO_MHZ") % at), words] if at > 0.0 else "[b]%s[/b]" % words) + "\n[font_size=13]%s[/font_size]" % out
+
+
+## What the needle is at, in words.
+func _dial_words() -> String:
+	var id := radio.heard()
+	if id == "":
+		return tr("RADIO_OFF")
+	if radio.moving():
+		return tr("RADIO_SCANNING")
+	if id != "scanner":
+		return tr("RADIO_" + id.to_upper()) if radio.signal_now(id) >= Radio.HEARD else tr("RADIO_STATIC")
+	return tr("RADIO_DISTANT" if radio.listening() else "RADIO_STATIC")
+
+
+## The dial, then the assigned channels: name and signal bars, frequency, what is on, where it can be heard.
+func _refresh_radio() -> void:
+	var pink := "#" + RADIO_PINK.to_html(false)
+	var dim := "#" + HudKit.DIM.to_html(false)
+	var out := _tabs("radio") + "\n\n" + _dial_strip()
+	out += "\n[color=%s]%s[/color]" % [dim, _esc(tr("RADIO_DIAL_HINT"))]
+	var loud := roundi(Career.volume("music") * 20.0)
+	out += "\n\n%s   [font_size=13][color=%s]%s[/color][color=#3a4048]%s[/color][/font_size]   [color=%s]%s / %s[/color]" % [
+		_esc(tr("RADIO_VOLUME") % (loud * 5)), pink, "▮".repeat(ceili(loud * 0.75)), "▮".repeat(15 - ceili(loud * 0.75)), dim, KeyCaps.cap("-"), KeyCaps.cap("+")]
+	out += "\n\n[color=%s][font_size=15]%s[/font_size][/color]" % [pink, _esc(tr("RADIO_CHANNELS"))]
+	for i in Radio.CHANNELS.size():
+		var id: String = Radio.CHANNELS[i]
+		var s := radio.signal_now(id)
+		var bars := clampi(ceili(s * 5.0 - 0.05), 0, 5)
+		var head := "[color=%s][b]%s[/b][/color]   [b]%s[/b]   [font_size=14][color=%s]%s[/color][color=#3a4048]%s[/color][/font_size]" % [
+			pink, KeyCaps.cap(str(i + 1)), _esc(tr("RADIO_" + id.to_upper())), pink if bars > 0 else dim, "▮".repeat(bars), "▮".repeat(5 - bars)]
+		if radio.on() == id or radio.heard() == id:
+			head += "   [color=%s]◀ %s[/color]" % [pink, _esc(tr("RADIO_ON"))]
+		out += "\n\n" + head
+		var now := radio.program(id)
+		var what := tr("RADIO_%s_NOTE" % id.to_upper())
+		if s < Radio.HEARD:
+			what = tr("RADIO_NO_SIGNAL") + " · " + what
+		elif not now.is_empty():
+			what = "♪ " + str(Radio.TITLES.get(now.id, now.id)) + " · " + what
+		out += "\n[color=%s]%s[/color]" % [dim, _esc(tr("RADIO_MHZ") % float(Radio.FREQ[id]) + " · " + what)]
+	out += "\n\n[color=%s]%s[/color]" % [dim, _esc(tr("RADIO_HINT") % tr("RADIO_TURN_ON" if radio.on() == "" else "RADIO_TURN_OFF"))]
+	if out != _radio_text.text:
+		_radio_text.text = out
 
 
 ## Plain text inside BBCode: a "[" in a name must not start a tag.

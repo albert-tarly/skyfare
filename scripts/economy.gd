@@ -102,6 +102,7 @@ const FATIGUE_IDLE := 0.07
 const HUNGER_RATE := 0.12            # ~14 minutes from full to starving
 const HOME_NEEDS_PACE := 0.5         # in the driver's room hunger and fatigue grow at half speed (owner, 2026-12-20)
 const RAGE_DECAY := 0.35
+const RADIO_CALM := 0.15             # Rich FM: anger taken off per second, on top
 const RAGE_BREATHE := 9.0            # holding "breathe"
 const RAGE_NO_TIP := 10.0
 const RAGE_BAD_RATING := 15.0
@@ -150,6 +151,10 @@ const STOP_PATIENCE := 12.0          # a passenger on board loses this much pati
 const CROWN_PICKUP_SHARE := 0.03
 const CROWN_DROPOFF_SHARE := 0.12
 # Passenger types (passengers.gd, fares.gd; rules approved in docs/voice_scripts_decisions.md)
+# The radio (radio.gd TASTE): at most this much for music they like / can't stand, all ride long
+const RADIO_PATIENCE := 0.1          # patience drains slower / faster
+const RADIO_TIP := 0.1               # the tip: bigger / smaller
+const RADIO_OPINION := 5.0           # s of it before they make up their mind (one message a ride)
 const PAX_TALK_AFTER := 20.0         # seconds of flight before the passenger starts a conversation
 const TALK_QUIET := 10.0            # silence after any spoken line/exchange before a calm line (RideTalk.quiet)
 const TALK_ETA_SHARE := 0.5          # a conversation starts only if the drop-off is at least this share of its length away

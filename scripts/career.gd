@@ -290,9 +290,9 @@ static func stop_asking_skip() -> void:
 	_write(SETTINGS, s)
 
 
-## Sound volumes 0..1 (Sfx.VOLUMES keys: master, effects, ambience, interface).
+## Sound volumes 0..1 (Sfx.VOLUMES keys: master, effects, ambience, music, interface).
 static func volume(key: String) -> float:
-	return clampf(float(_read(SETTINGS).get("vol_" + key, 0.8 if key == "master" else 1.0)), 0.0, 1.0)
+	return clampf(float(_read(SETTINGS).get("vol_" + key, {"master": 0.8, "music": 0.5}.get(key, 1.0))), 0.0, 1.0)
 
 
 static func set_volume(key: String, v: float) -> void:

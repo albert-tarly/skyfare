@@ -289,6 +289,8 @@ func _moment(moment: String, react := false, delay := 0.0) -> bool:
 		n = randi_range(2, keys.size())   # "...the smog is bad for you" only after losing them in the smog
 	if moment == "SMOG_IN" and n == 1 and not state.has("smog"):
 		n = randi_range(2, keys.size())   # "...sonar on..." only with one
+	if moment == "CRUISE" and n == 4:
+		n = randi_range(1, 3)   # "I should get a radio": there is one now (0.8.0)
 	if moment == "DAWN":
 		n = dawn_line(state, int(_last.get(moment, 0)))
 	if moment == "GARAGE" and n == 2 and not state.rule("lease"):

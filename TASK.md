@@ -291,7 +291,7 @@ build from it before that.
 | Second sound pass: coast, neon buzz, moments such as winning or being fired | Agreed |
 | Title theme | Agreed |
 | Media app on the phone: a Lanes and Crown station with absurd news and adverts, a suburb station with jazz and posh news, a scanner that works everywhere, and MP3s awarded by the leasing company. No stations in the smog or over the sea. Free from the start (owner, 2026-12-30) | Agreed for 0.8.0, [details](docs/plan_0.8.0.md) |
-| Music slightly changes passengers' patience and tips, and the driver's rage (owner, 2026-12-30) | Agreed for 0.8.0 |
+| Music slightly changes passengers' patience and tips, and the driver's rage (owner, 2026-12-30) | Built for music (at most 10 %), needs playtest; adverts and MP3s to come |
 | Phone: Tab opens and closes it, X and B switch apps back and forth (owner, 2026-12-30) | Built, needs playtest |
 | F3 shows FPS, frame time and quality level (owner, 2026-12-30) | Agreed for 0.8.0 |
 | AI voices (ElevenLabs) for everyone, story characters included; the older gibberish-voice idea is dropped | Built, except the story cast |
@@ -350,7 +350,7 @@ search: low risk on all the trade names (owner, 2026-12-28).
 | 8 | Retirement: where you choose it, and what still applies after the goal | 3 |
 | 9 | Who makes the taxi model, and on what terms? | 4 |
 | 10 | Is the yearly Apple developer fee worth it for launch, or does macOS come later? | 6 |
-| 11 | Styles answered 2026-12-30: ambient electronic and jazz. Open: final station names, how many award songs | 3 (0.8.0) |
+| 11 | Styles answered 2026-12-30: ambient electronic and jazz. Station names 2026-12-30: Diamond Station and Rich FM | 3 (0.8.0) |
 | 12 | Owner's review of section 10: cast and the three arc plots | 5 |
 | 13 | Quick Shift: unlocks between runs, or only a score? | After 1.0 |
 | 14 | Answered 2026-12-30: free after 20 rides or $2,000 earlier, at the leasing depot; without it you fly in the smog blind and get no smog rides | - |

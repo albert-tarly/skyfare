@@ -35,6 +35,13 @@ const KEYS := {
 	"patch_up": [KEY_4],       # at the garage pad: only the critical damage (1-3 are the phone's rides)
 	"bank_older": [KEY_PAGEDOWN],   # the phone's bank statement (the mouse wheel too: phone.gd)
 	"bank_newer": [KEY_PAGEUP],
+	"radio_1": [KEY_1],        # the phone's Radio app: the assigned channels, off, the scanner (held / a tap)
+	"radio_2": [KEY_2],
+	"radio_off": [KEY_3],
+	"radio_down": [KEY_COMMA],
+	"radio_up": [KEY_PERIOD],
+	"radio_quieter": [KEY_MINUS, KEY_KP_SUBTRACT],   # while the radio is on, phone open or not (radio.gd)
+	"radio_louder": [KEY_EQUAL, KEY_KP_ADD],
 	"navi_depot": [KEY_4],     # the phone's Navi app (pad: L3; D-pad up is the phone itself)
 	"route_cancel": [KEY_0],   # any route of our own off (Navi, H home), phone open or not
 	"confirm": [KEY_ENTER, KEY_KP_ENTER],
@@ -68,6 +75,9 @@ const PAD_BUTTONS := {
 	"breathe": JOY_BUTTON_LEFT_SHOULDER,
 	"tow": JOY_BUTTON_LEFT_STICK,
 	"home": JOY_BUTTON_RIGHT_STICK,
+	"radio_down": JOY_BUTTON_DPAD_LEFT,
+	"radio_up": JOY_BUTTON_DPAD_RIGHT,
+	"radio_next": JOY_BUTTON_DPAD_DOWN,   # channel 1, 2, off
 	"navi_depot": JOY_BUTTON_LEFT_STICK,
 	"pick_1": JOY_BUTTON_DPAD_LEFT,
 	"pick_2": JOY_BUTTON_DPAD_DOWN,
