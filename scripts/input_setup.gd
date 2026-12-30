@@ -36,6 +36,7 @@ const KEYS := {
 	"route_cancel": [KEY_0],   # any route of our own off (Navi, H home), phone open or not
 	"confirm": [KEY_ENTER, KEY_KP_ENTER],
 	"pause": [KEY_ESCAPE],
+	"fps_counter": [KEY_F3],
 }
 
 # action -> [axis, direction]

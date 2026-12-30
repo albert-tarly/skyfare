@@ -185,6 +185,8 @@ static func set_fullscreen(on: bool) -> void:
 
 ## Windows, panels and dirt on the towers by day (tower_wall.gdshader); off = plain walls, for weaker computers. On by default.
 static func wall_detail() -> bool:
+	if "--quality=low" in OS.get_cmdline_user_args():   # (as a player gets it with Low)
+		return false
 	return bool(_read(SETTINGS).get("wall_detail", true))
 
 
@@ -196,8 +198,10 @@ static func set_wall_detail(on: bool) -> void:
 
 ## Graphics quality (owner, 2026-12-29): how large the city is drawn before it's scaled up to the screen; panels stay sharp.
 ## Medium = 67 %, sharpened (FSR 1): ~10.6 ms a frame instead of 17.5 on a GTX 1050 Ti, room for weather.
-## Low = that without the sharpening, no shadows, plain walls (wall_detail).
+## Low = for old computers (0.8.0, target 30 a second; what it saves: tools/low_cost.gd): half the size, the cheap
+## smoothing of edges (FXAA, free; MSAA cost 1.4 ms on a GTX 1050 Ti), no glow, no shadows, plain walls (wall_detail), fewer cars closer by (traffic.gd), the mirror every other frame (rear_view.gd).
 const QUALITIES := ["high", "medium", "low"]
+const LOW_SCALE := 0.5
 
 
 ## The saved level; "" = none yet (quality_pick.gd measures and picks one). Films, tests and tools are always "high",
@@ -224,8 +228,11 @@ static func apply_quality(tree: SceneTree) -> void:
 	var q := quality()
 	var full := q == "high" or q == ""
 	tree.root.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR if q == "medium" else Viewport.SCALING_3D_MODE_BILINEAR
-	tree.root.scaling_3d_scale = 1.0 if full else 0.67
+	tree.root.scaling_3d_scale = 1.0 if full else (LOW_SCALE if q == "low" else 0.67)
+	tree.root.msaa_3d = Viewport.MSAA_DISABLED if q == "low" else Viewport.MSAA_4X   # (as in project.godot)
+	tree.root.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA if q == "low" else Viewport.SCREEN_SPACE_AA_DISABLED
 	tree.call_group("sky", "apply_quality")
+	tree.call_group("quality", "apply_quality")
 	tree.call_group("city", "apply_wall_detail")
 
 

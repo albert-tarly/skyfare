@@ -13,6 +13,8 @@ extends Node3D
 
 @export var max_cars := 160
 @export var radius := 480.0          # horizontal range kept populated around the player
+const LOW_CARS := 90                 # on Low graphics (career.gd): fewer cars, closer by, so the streets don't look much emptier
+const LOW_RADIUS := 400.0
 @export var vertical_range := 140.0  # cars spawn within this height of the player (clamped to the Lanes)
 @export var turn_chance := 0.3       # chance to turn at each intersection
 
@@ -57,6 +59,7 @@ const HOP_SPEED := 7.0               # m/s up or down when hopping over / under 
 const WRECK_TIME := 9.0              # a wreck falls this long, then it is recycled
 
 var _cars: Array[Dictionary] = []
+var _full: Array = []                # max_cars and radius on High and Medium
 var _grid := {}                      # Vector2i bucket (x, z) -> cars in it (rebuilt every frame)
 var _frame := 0
 var _spark_mat: StandardMaterial3D
@@ -92,10 +95,9 @@ func _ready() -> void:
 	_rng.randomize()
 	_make_materials()
 	_log = "--traffic-log" in OS.get_cmdline_user_args()
-	for i in max_cars:
-		var car := _make_car(_pick_type())
-		_cars.append(car)
-		_respawn(car, true)
+	_full = [max_cars, radius]
+	apply_quality()
+	add_to_group("quality")
 	for i in AUDIO_VOICES:
 		var v := AudioStreamPlayer3D.new()
 		v.bus = "World"
@@ -107,6 +109,26 @@ func _ready() -> void:
 		Sfx.stop_on_exit(v)
 		_voices.append(v)
 		_voice_cars.append(null)
+
+
+## As many cars as the graphics level allows; the rest go or come at once (Settings).
+func apply_quality() -> void:
+	var low := Career.quality() == "low"
+	max_cars = mini(_full[0], LOW_CARS) if low else int(_full[0])
+	radius = minf(_full[1], LOW_RADIUS) if low else float(_full[1])
+	while _cars.size() > max_cars:
+		var gone: Dictionary = _cars.pop_back()
+		for i in _voice_cars.size():
+			if _voice_cars[i] != null and is_same(_voice_cars[i], gone):
+				_voice_cars[i] = null
+		(gone.node as Node).queue_free()
+	while _cars.size() < max_cars:
+		var car := _make_car(_pick_type())
+		_cars.append(car)
+		_respawn(car, true)
+		if _off:
+			(car.node as Node3D).visible = false
+			(car.node as Node3D).global_position = Vector3(0.0, -4000.0, 0.0)
 
 
 func _physics_process(delta: float) -> void:

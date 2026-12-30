@@ -107,7 +107,9 @@ func _ready() -> void:
 
 
 func apply_quality() -> void:
-	_sun.shadow_enabled = Career.quality() != "low"
+	var low := Career.quality() == "low"
+	_sun.shadow_enabled = not low
+	_env.glow_enabled = not low
 
 
 ## A billowing cloud front just outside the last tower row, the full smog height, seen from the

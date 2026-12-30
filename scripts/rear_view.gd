@@ -49,6 +49,7 @@ var _crack: Control
 var _crack_lines: Array[PackedVector2Array] = []
 var _viewport: SubViewport
 var _cam: Camera3D
+var _every_other := false
 
 
 func _ready() -> void:
@@ -92,6 +93,14 @@ func _ready() -> void:
 	add_child(_crack)
 
 	get_viewport().size_changed.connect(_apply_mode)
+	add_to_group("quality")
+	apply_quality()
+	_apply_mode()
+
+
+## Low graphics: a new picture every other frame only (the mirror is the whole city drawn once more).
+func apply_quality() -> void:
+	_every_other = Career.quality() == "low"
 	_apply_mode()
 
 
@@ -107,6 +116,9 @@ func _process(delta: float) -> void:
 		_apply_mode()
 	if not car or mode == Mode.OFF:
 		return
+	if _every_other:
+		var due := Engine.get_process_frames() % 2 == 0
+		_viewport.render_target_update_mode = SubViewport.UPDATE_ONCE if due else SubViewport.UPDATE_DISABLED
 	# The mirror is fixed to the (tilting) body: the cab stays still in the frame and the horizon
 	# rolls instead. Front of the cab, at head height, looking backwards.
 	var body: Node3D = car.call("body")

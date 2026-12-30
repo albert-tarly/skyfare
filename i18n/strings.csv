@@ -1096,3 +1096,7 @@ SET_QUALITY_HINT,"If the game stutters, choose a lower one.","Якщо гра г
 SET_WALLS,"Building detail","Деталізація будівель","Детализация зданий"
 SET_WALLS_ON,"Full","Повна","Полная"
 SET_WALLS_OFF,"Plain walls (faster)","Прості стіни (швидше)","Простые стены (быстрее)"
+CTRL_FPS,"Show frames per second","Показати кадри за секунду","Показать кадры в секунду"
+FPS_MS,"%.0f ms","%.0f мс","%.0f мс"
+FPS_GPU,"graphics %.0f ms","графіка %.0f мс","графика %.0f мс"
+FPS_CPU,"processor %.0f ms","процесор %.0f мс","процессор %.0f мс"
