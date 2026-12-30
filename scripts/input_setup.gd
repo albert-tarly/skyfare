@@ -17,7 +17,9 @@ const KEYS := {
 	"sonar": [KEY_R],
 	"mirror_view": [KEY_M],
 	"front_view": [KEY_F],    # held; on the pad: X held (chase_camera.gd), a tap of it is the mirror
-	"phone": [KEY_TAB],
+	"phone": [KEY_TAB],       # opens and closes it (the pad: "phone_pad", phone.gd `_phone_keys`)
+	"app_prev": [KEY_X],      # the open phone: the app before / after
+	"app_next": [KEY_B],
 	"fare_1": [KEY_1],
 	"fare_2": [KEY_2],
 	"fare_3": [KEY_3],
@@ -56,7 +58,7 @@ const PAD_BUTTONS := {
 	"reset_car": JOY_BUTTON_BACK,
 	"sonar": JOY_BUTTON_Y,
 	"mirror_view": JOY_BUTTON_X,
-	"phone": JOY_BUTTON_DPAD_UP,
+	"phone_pad": JOY_BUTTON_DPAD_UP,   # held, with left / right: the phone's apps
 	"fare_1": JOY_BUTTON_DPAD_LEFT,
 	"fare_2": JOY_BUTTON_DPAD_DOWN,
 	"fare_3": JOY_BUTTON_DPAD_RIGHT,

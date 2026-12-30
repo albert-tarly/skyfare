@@ -65,7 +65,8 @@ car is: quit out in the city and you carry on from that spot.
 | Climb / descend | Space / Ctrl | Right stick Y |
 | Boost | Shift | A |
 | Sonar ping | R | Y |
-| Phone (ride offers -> bank -> Navi -> hidden) | Tab | D-pad up |
+| Phone: open / close | Tab | D-pad up |
+| Phone: previous / next app (ride offers, bank, Navi) | X / B | D-pad up held + left / right |
 | Accept ride 1 / 2 / 3 | 1 / 2 / 3 | D-pad left / down / right |
 | Bank app: pay $1,000 of the debt / pay it all | 1 / 2 | D-pad left / down |
 | Navi app: route to the nearest fuel / food / sleep pods / home (again: next nearest) | 1 / 2 / 3 / 4 | D-pad left / down / right |

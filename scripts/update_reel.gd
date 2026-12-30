@@ -257,7 +257,7 @@ func _process(delta: float) -> void:
 				Engine.time_scale = 1.0
 				_place(Vector3(World.street_centre(-1050.0), LANES_Y, World.street_centre(-245.0)), Vector3.RIGHT, 0.0)
 				_throttle = 0.0
-				_overlay(2).set("_open", false)   # the phone starts closed: Tab x3 = Navi
+				_overlay(2).set("_open", false)   # the phone starts closed: Tab, then B twice = Navi
 				for v: AudioStreamPlayer in Sfx.get("_voice_pool"):   # no room line runs on into the next shot
 					v.stop()
 				var room_sub := home.get("_sub_layer") as CanvasLayer   # nor its subtitle
@@ -274,8 +274,10 @@ func _process(delta: float) -> void:
 		"navi":
 			if at.call(0.3):
 				_say("NEW: Navi app", "fuel, food, sleep pods, home", 3.4)
-			if at.call(0.9) or at.call(1.5) or at.call(2.1):
-				_tap("phone")   # Farewell -> SMOGBANK -> Navi
+			if at.call(0.9):
+				_tap("phone")
+			if at.call(1.5) or at.call(2.1):
+				_tap("app_next")   # Farewell -> SMOGBANK -> Navi
 			if at.call(3.4):
 				_tap("pick_1")   # the nearest fuel: teal route + beam
 			if at.call(5.4):
@@ -340,7 +342,8 @@ func _process(delta: float) -> void:
 			if at.call(0.2):
 				_fade_to(0.0, 0.3)
 			if at.call(0.6):
-				_tap("phone")   # Farewell
+				_overlay(2).set("_app", "farewell")
+				_tap("phone")
 			if at.call(1.6):
 				_tap("fare_1")
 			if at.call(2.4):

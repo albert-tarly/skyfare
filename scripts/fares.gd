@@ -197,7 +197,7 @@ func _physics_process(delta: float) -> void:
 	elif stage == Stage.NONE and (offers.is_empty() or offer_timer <= 0.0):
 		_make_offers()
 	for i in 3:
-		if Input.is_action_just_pressed("fare_%d" % (i + 1)) and not keys_taken:
+		if Input.is_action_just_pressed("fare_%d" % (i + 1)) and not keys_taken and not Input.is_action_pressed("phone_pad"):
 			accept(i)
 	if _test:
 		_run_test(delta)

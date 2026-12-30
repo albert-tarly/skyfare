@@ -1,9 +1,9 @@
 extends CanvasLayer
-## The driver's phone, bottom-left. Tab cycles Farewell (ride offers, 1-3 accepts) -> Bank (the statement:
-## every charge and payout, GameState.ledger, by day; mouse wheel / PgUp PgDn / pad right scroll it) -> Navi (the nearest fuel / food / sleep pods / home:
-## 1-3 or H sets a route there, the same key again the next nearest, 0 cancels; no rides while a route is on)
-## -> hidden. Farewell folds into a small pill while on a ride
-## (Tab then goes Bank <-> hidden), when hidden, or when the mirror takes the bottom of the screen; the
+## The driver's phone, bottom-left. Tab opens and closes it, on the last app used; X / B = the app before / after (pad:
+## D-pad up, held with left / right; owner, 2026-12-30). Apps: Farewell (ride offers, 1-3 accepts), Bank (the statement:
+## every charge and payout, GameState.ledger, by day; mouse wheel / PgUp PgDn / pad right scroll it), Navi (the nearest fuel / food / sleep pods / home:
+## 1-3 or H sets a route there, the same key again the next nearest, 0 cancels; no rides while a route is on).
+## Farewell folds into a small pill when a ride starts, when hidden, or when the mirror takes the bottom of the screen; the
 ## pill pulses when new offers come in. A second pill shows for a few seconds when money moves.
 
 var fares: Node
@@ -30,7 +30,10 @@ var _pill: PanelContainer
 var _pill_label: Label
 var _pill_style: StyleBoxFlat
 var _open := true
-var _app := "farewell"                  # "farewell" / "bank" / "navi": which app the open phone shows
+var _app := "farewell"               # which of APPS the open phone shows, or showed last
+const APPS := ["farewell", "bank", "navi"]
+var _pad_held := false               # D-pad up is down...
+var _pad_done := false               # ... and has already opened the phone or switched apps: letting go won't close it
 var _navi_panel: PanelContainer
 var _navi_text: RichTextLabel
 var _navi_lists := {}                 # kind -> nearest stations (Stations.nearby), refreshed NAVI_EVERY
@@ -125,24 +128,6 @@ func _ready() -> void:
 
 func _process(delta: float) -> void:
 	var riding := int(fares.get("stage")) != 0
-	if Input.is_action_just_pressed("phone"):
-		# Farewell -> Bank -> Navi -> hidden -> Farewell, the same on a ride (Farewell then shows the ride, no offers).
-		if not _open:
-			_open = true
-			_app = "farewell"
-		elif _app == "farewell":
-			_app = "bank"
-		elif _app == "bank" and navigator:
-			_app = "navi"
-			_navi_timer = 0.0
-		else:
-			_open = false
-		_bank_from = 0
-		if _open:
-			Sfx.ui("k/select_001", -6.0, {"farewell": 1.2, "bank": 1.35, "navi": 1.5}[_app])
-		else:
-			Sfx.ui("k/back_001", -6.0, 1.1)
-		_refresh()
 	if riding != _was_riding:   # a ride starts: the open offers fold into the pill (out of the way); ends: back
 		_was_riding = riding
 		if riding and _open and _app == "farewell":
@@ -154,6 +139,7 @@ func _process(delta: float) -> void:
 				_open = true
 				_app = "farewell"
 	var split := mirror != null and int(mirror.get("mode")) == 1
+	_phone_keys(split)
 	var bank := _open and _app == "bank" and not split
 	var navi := _open and _app == "navi" and not split
 	var expanded := _open and _app == "farewell" and not split
@@ -168,9 +154,11 @@ func _process(delta: float) -> void:
 	var can_pay := bank and st != null and st.debt > 0.0 and not st.paused and not st.over
 	var routing := navigator != null and bool(navigator.call("navi_on"))
 	fares.set("keys_taken", bank or navi or routing)   # no rides taken unseen, or while Navi leads (or picks)
-	if bank and st != null and not st.paused and not st.over:
+	if _pad_held:   # left / right switch apps now
+		can_pay = false
+	elif bank and st != null and not st.paused and not st.over:
 		_bank_keys()
-	if navi and st != null and not st.paused and not st.over:
+	if navi and not _pad_held and st != null and not st.paused and not st.over:
 		_navi_keys()
 	if can_pay:
 		for i in 2:
@@ -227,6 +215,47 @@ func _process(delta: float) -> void:
 		_bank_pill.position = Vector2(20, above.position.y - _bank_pill.size.y - 8.0)
 
 
+## Tab: open / close. X / B: the app before / after. The pad has one button for all of it: D-pad up opens at once, but
+## closes only when let go, as it may be held to switch apps. Nothing while the mirror covers the phone's place.
+func _phone_keys(split: bool) -> void:
+	var held := Input.is_action_pressed("phone_pad")
+	var pressed := held and not _pad_held
+	var let_go := _pad_held and not held
+	_pad_held = held
+	if split:
+		_pad_done = true
+		return
+	if pressed:
+		_pad_done = not _open
+	if Input.is_action_just_pressed("phone") or (pressed and not _open) or (let_go and not _pad_done):
+		_show_app(_app, not _open)
+	elif _open:
+		var by := int(Input.is_action_just_pressed("app_next")) - int(Input.is_action_just_pressed("app_prev"))
+		if held and not pressed:
+			by += int(Input.is_action_just_pressed("fare_3")) - int(Input.is_action_just_pressed("fare_1"))
+		if by != 0:
+			_pad_done = true
+			var apps := _apps()
+			_show_app(apps[posmod(apps.find(_app) + signi(by), apps.size())], true)
+
+
+func _apps() -> Array:
+	return APPS if navigator else APPS.slice(0, 2)
+
+
+func _show_app(app: String, open: bool) -> void:
+	_app = app
+	_open = open
+	_bank_from = 0
+	_bank_shown = -1
+	_navi_timer = 0.0
+	if open:
+		Sfx.ui("k/select_001", -6.0, 1.2 + 0.15 * APPS.find(app))
+	else:
+		Sfx.ui("k/back_001", -6.0, 1.1)
+	_refresh()
+
+
 func _on_offers_changed() -> void:
 	if int(fares.get("stage")) == 0 and not (fares.get("offers") as Array).is_empty():
 		Sfx.play("fs/phone_offer", -6.0)
@@ -244,7 +273,7 @@ func _on_booked(e: Dictionary) -> void:
 	var amount := ""
 	if absf(a) >= 1.0:
 		amount = ("+" if a > 0.0 else "−") + Economy.money(absf(a))
-	_bank_pill_label.text = "%s  %s %s   [Tab]" % [tr("BANK_PILL"), amount, tr(str(e.k))]
+	_bank_pill_label.text = "%s  %s %s" % [tr("BANK_PILL"), amount, tr(str(e.k))]
 	_bank_pill_label.add_theme_color_override("font_color", HudKit.GOOD if a > 0.0 else BANK_GREEN)
 	_bank_pill_time = BANK_PILL_TIME
 	_bank_shown = -1
@@ -355,15 +384,15 @@ static func _gap(px: int) -> String:
 	return "\n[font_size=%d] [/font_size]\n" % px
 
 
-## The phone's apps as tabs on top of either screen, the open one lit: Tab goes to the next.
+## The phone's apps as tabs on top of either screen, the open one lit, between the keys that switch them.
 func _tabs(active: String) -> String:
 	var on := "#" + ({"farewell": HudKit.JOB, "bank": BANK_GREEN, "navi": NAVI_TEAL}[active] as Color).to_html(false)
 	var off := "#" + HudKit.DIM.to_html(false)
 	var names := {"farewell": "FAREWELL", "bank": "SMOGBANK", "navi": "NAVI"}
 	var parts: Array[String] = []
-	for app: String in (["farewell", "bank", "navi"] if navigator else ["farewell", "bank"]):
+	for app: String in _apps():
 		parts.append("[color=%s]%s %s[/color]" % [on if app == active else off, "●" if app == active else "○", names[app]])
-	return "[font_size=14]%s   [color=%s]Tab ⇄[/color][/font_size]" % ["   ".join(parts), off]
+	return "[font_size=14][color=%s]X ◄[/color]   %s   [color=%s]► B[/color][/font_size]" % [off, "   ".join(parts), off]
 
 
 func _refresh() -> void:
@@ -461,7 +490,7 @@ func _show_photo(fare: Dictionary) -> void:
 ## 0 (route_cancel) works without the phone too: navigator.gd.
 func _navi_keys() -> void:
 	for i in 3:
-		if Input.is_action_just_pressed("pick_%d" % (i + 1)) and not Input.is_action_just_pressed("phone"):
+		if Input.is_action_just_pressed("pick_%d" % (i + 1)):
 			navigator.call("route_to", NAVI_KINDS[i])
 			Sfx.ui("k/confirmation_001", -8.0)
 			_navi_timer = 0.0

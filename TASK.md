@@ -292,7 +292,7 @@ build from it before that.
 | Title theme | Agreed |
 | Media app on the phone: a Lanes and Crown station with absurd news and adverts, a suburb station with jazz and posh news, a scanner that works everywhere, and MP3s awarded by the leasing company. No stations in the smog or over the sea. Free from the start (owner, 2026-12-30) | Agreed for 0.8.0, [details](docs/plan_0.8.0.md) |
 | Music slightly changes passengers' patience and tips, and the driver's rage (owner, 2026-12-30) | Agreed for 0.8.0 |
-| Phone: Tab opens and closes it, X and B switch apps back and forth (owner, 2026-12-30) | Agreed for 0.8.0 |
+| Phone: Tab opens and closes it, X and B switch apps back and forth (owner, 2026-12-30) | Built, needs playtest |
 | F3 shows FPS, frame time and quality level (owner, 2026-12-30) | Agreed for 0.8.0 |
 | AI voices (ElevenLabs) for everyone, story characters included; the older gibberish-voice idea is dropped | Built, except the story cast |
 | Every spoken line has a subtitle | Built |

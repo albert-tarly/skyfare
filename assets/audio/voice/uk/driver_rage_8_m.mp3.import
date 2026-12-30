@@ -3,11 +3,12 @@
 importer="mp3"
 type="AudioStreamMP3"
 uid="uid://ba3jk560donnk"
-valid=false
+path="res://.godot/imported/driver_rage_8_m.mp3-ce7757784129a7668fc9b0cf04731c1f.mp3str"
 
 [deps]
 
 source_file="res://assets/audio/voice/uk/driver_rage_8_m.mp3"
+dest_files=["res://.godot/imported/driver_rage_8_m.mp3-ce7757784129a7668fc9b0cf04731c1f.mp3str"]
 
 [params]
 
