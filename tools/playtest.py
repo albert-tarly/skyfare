@@ -18,7 +18,7 @@ GODOT = os.path.expandvars(r"%LOCALAPPDATA%\Microsoft\WinGet\Packages\GodotEngin
 GROUPS = [("fares", ["BANK_FARE", "BANK_VOUCHER"]), ("tips", ["BANK_TIP"]), ("lease", ["BANK_LEASE"]),
           ("repairs", ["BANK_REPAIR"]), ("debt", ["BANK_DEBT_PAY"]), ("crash fines", ["BANK_PAX_FINE"]),
           ("police", ["BANK_FINES", "BANK_BRIBE", "BANK_IMPOUND"]), ("fuel", ["BANK_FUEL"]),
-          ("food+pod", ["BANK_FOOD", "BANK_POD", "BANK_SNACK"]), ("Crown toll", ["BANK_TOLL"])]
+          ("food+pod", ["BANK_FOOD", "BANK_POD", "BANK_SNACK"]), ("Crown toll", ["BANK_TOLL"]), ("permits", ["BANK_SMOG", "BANK_CROWN", "BANK_AUTO"])]
 
 
 def seeds(text):
@@ -156,6 +156,8 @@ def add_up(out):
             nets = [round(d["end"] - d["start"]) for d in r["days"]]
             last = r["days"][-1] if r["days"] else {}
             say(f"   seed {r['seed']}: bank change per day {nets}, debt {last.get('debt', 0):.0f}, rating {last.get('rating', 0)}, {r['why']}")
+            if r.get("permits"):
+                say("      permits: " + ", ".join(f"{p['id']} on day {p['day']} after {p['rides']} rides" for p in r["permits"]))
         money = collections.Counter()
         time = collections.Counter()
         for d in days:

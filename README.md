@@ -21,7 +21,9 @@ Look after yourself and the car:
   bed at home for free, in purple **SLEEP PODS** ($50), or nap anywhere (above the smog a patrol may wake you with a stop).
 - **Hunger** speeds up fatigue and rage. Eat (G) at orange food stalls (cheap in the smog, pricey up top).
 - **Rage** (no tips, bad ratings, crashes) makes passengers impatient; hold V to breathe.
-- The **Crown** charges an airspace toll per second. A **totalled** car sinks slowly in flames, adds $10,000
+- A new taxi has no sonar and gets no smog or Crown rides. The leasing depot on floor 400 (G at its counter) fits the **Smog
+  Permit** (sonar + smog rides; free after 20 rides, or $2,000), the **Crown Permit** ($5,000 after 20 rides) and the auto-sonar ($2,000).
+- The **Crown** charges an airspace toll per second, until you have its permit. A **totalled** car sinks slowly in flames, adds $10,000
   to your debt (paid off $500 each morning with the lease), and the leasing company leaves a new car,
   with a new number plate, at their depot on floor 400 (north side of your home tower, in the Lanes).
 - **Police** (Sky Patrol) patrol the Lanes and the Crown, not the smog. A patrol that sees you speeding
@@ -64,12 +66,13 @@ car is: quit out in the city and you carry on from that spot.
 | Strafe | Q / E | Right stick X |
 | Climb / descend | Space / Ctrl | Right stick Y |
 | Boost | Shift | A |
-| Sonar ping | R | Y |
+| Sonar ping (needs the Smog Permit); held: auto-sonar off / on | R | Y |
 | Phone: open / close | Tab | D-pad up |
 | Phone: previous / next app (ride offers, bank, Navi) | X / B | D-pad up held + left / right |
 | Accept ride 1 / 2 / 3 | 1 / 2 / 3 | D-pad left / down / right |
 | Bank app: pay $1,000 of the debt / pay it all | 1 / 2 | D-pad left / down |
-| Navi app: route to the nearest fuel / food / sleep pods / home (again: next nearest) | 1 / 2 / 3 / 4 | D-pad left / down / right |
+| Navi app: route to the nearest fuel / food / sleep pods (again: next nearest) | 1 / 2 / 3 | D-pad left / down / right |
+| Navi app: route to the leasing depot | 4 | L3 |
 | Cancel your route (Navi or home), phone open or not | 0 | |
 | Full screen on / off | F11 or Alt+Enter | |
 | Use: eat at a food stall; at home use the picked thing | G | B |

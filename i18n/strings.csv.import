@@ -13,7 +13,7 @@ dest_files=["res://i18n/strings.en.translation", "res://i18n/strings.uk.translat
 
 [params]
 
-compress=1
+compress=0
 delimiter=0
 unescape_keys=false
 unescape_translations=true

@@ -32,6 +32,8 @@ Not in 0.8.0: depot upgrades (engine, tank, armour), payment refusals, retiremen
 - A totalled car doesn't lose permits, sonar or auto-sonar **(D)**.
 - The tutorial keeps its sonar lesson: the training car has the permit **(D)**. Creative careers start with both permits **(D)**.
 - Until the permit the HUD shows no sonar gauge, and R says where to get one **(D)**.
+- Built on 2026-12-30, needs the owner's playtest: the counter in the depot's hall (stop, G), Navi leads there with 4 (pad: L3),
+  Farewell counts the rides up to the permits, R held switches the auto-sonar **(D)**.
 
 ## 3. Phone
 

@@ -88,7 +88,7 @@ not be immune to the fog, and the smog must not become a layered cloud (both wer
 | Turns in 45° steps; two taps turn into the cross street | Built |
 | Keyboard and gamepad both fully playable | Built |
 | Chase camera plus rear-view mirror: corner inset (default), split screen or off. No full cockpit | Built |
-| Sonar: a red ring that reveals surfaces through the smog; hard crashes damage it | Built. From 0.8.0 it comes with the Smog Permit (section 6) |
+| Sonar: a red ring that reveals surfaces through the smog; hard crashes damage it | Built; comes with the Smog Permit since 0.8.0 (section 6) |
 | Visible damage: sparks, soot, cracks from 50 %, blood from 75 %; repairs clear it | Built |
 | 100 % damage = totalled: $10,000 debt, paid $500 a day or any time in the bank app; new car at the leasing depot | Built |
 | Crashing with a passenger on board: the leasing company fines you $100 per hard hit (at most 3 a ride); wrecking the car with them inside adds $1,000 to the debt (owner, 2026-12-25) | Built |
@@ -97,7 +97,7 @@ not be immune to the fog, and the smog must not become a layered cloud (both wer
 
 ### Upgrades
 - Sold and fitted at the **Fly-By-Night Leasing depot** on floor 400, so players have a reason to fly there.
-- In 0.8.0: automatic sonar pings for $2,000 (needs the Smog Permit). After 0.8.0: engine, fuel tank, armour, sonar range.
+- In 0.8.0: automatic sonar pings for $2,000 (needs the Smog Permit). Built, needs playtest. After 0.8.0: engine, fuel tank, armour, sonar range.
 - Purpose: make day 10 play differently from day 1, and bring the career down to its target length (section 6).
 - Draft extras: comfort interior (better tips), police scanner, paint.
 - Open: prices, number of levels, and whether a totalled car loses its upgrades.
@@ -139,8 +139,8 @@ retire (phone, home, or flying to the beach), and whether the lease and firing s
 | Crown toll of $1 per second without a permit | Built |
 | Bank statement on the phone for every payment in and out | Built |
 | A career of **25-35 game days, 6-9 hours** | Agreed. Now about 94 days (23 hours) for a good driver |
-| Smog Permit, which brings the sonar (below) | Agreed for 0.8.0 (owner, 2026-12-30) |
-| Crown Permit (below) | Agreed for 0.8.0 (owner, 2026-12-30) |
+| Smog Permit, which brings the sonar (below) | Built, needs playtest (owner, 2026-12-30) |
+| Crown Permit (below) | Built, needs playtest (owner, 2026-12-30) |
 
 **Pacing target** (Draft): about $300-700 net per day early, $1,500 mid-career, $4,000 or more late.
 

@@ -287,6 +287,8 @@ func _moment(moment: String, react := false, delay := 0.0) -> bool:
 		n = n % keys.size() + 1   # never the same line twice running
 	if moment == "LOST_COPS" and n == 1 and not _flags.get("lost_in_smog", false):
 		n = randi_range(2, keys.size())   # "...the smog is bad for you" only after losing them in the smog
+	if moment == "SMOG_IN" and n == 1 and not state.has("smog"):
+		n = randi_range(2, keys.size())   # "...sonar on..." only with one
 	if moment == "DAWN":
 		n = dawn_line(state, int(_last.get(moment, 0)))
 	if moment == "GARAGE" and n == 2 and not state.rule("lease"):

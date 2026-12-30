@@ -20,7 +20,7 @@ const BANK_STEP := 3                 # entries a notch of the wheel
 const BANK_PAGE := 8                 # ... PgUp / PgDn, the pad
 const BANK_GREEN := Color(0.3, 0.85, 0.75)   # the bank app's own accent (Farewell is taxi yellow)
 const NAVI_TEAL := Color(0.31, 0.76, 0.85)    # the Navi app's (and its route beam's) accent
-const NAVI_KINDS := ["fuel", "food", "pod", "home"]
+const NAVI_KINDS := ["fuel", "food", "pod", "depot", "home"]
 
 var _panel: PanelContainer
 var _text: RichTextLabel              # Farewell: the driver's profile, then the ride or the lock line
@@ -392,7 +392,7 @@ func _tabs(active: String) -> String:
 	var parts: Array[String] = []
 	for app: String in _apps():
 		parts.append("[color=%s]%s %s[/color]" % [on if app == active else off, "●" if app == active else "○", names[app]])
-	return "[font_size=14][color=%s]X ◄[/color]   %s   [color=%s]► B[/color][/font_size]" % [off, "   ".join(parts), off]
+	return "[font_size=14][color=%s]%s ◄[/color]   %s   [color=%s]► %s[/color][/font_size]" % [off, KeyCaps.cap("X"), "   ".join(parts), off, KeyCaps.cap("B")]
 
 
 func _refresh() -> void:
@@ -407,7 +407,7 @@ func _refresh() -> void:
 		_pill_label.text = tr("PHONE_PILL_EMPTY")
 	else:
 		_pill_label.text = tr("PHONE_PILL_OFFERS") % offers.size()
-	_pill_label.text += "   [Tab]"
+	_pill_label.text += "   " + KeyCaps.cap("Tab")
 
 	var st: GameState = fares.get("state")
 	var job := "#" + HudKit.JOB.to_html(false)
@@ -435,6 +435,7 @@ func _refresh() -> void:
 			_text.text = out
 		return
 	_show_photo({})
+	out += _permit_line(st)
 	if routing:   # offers keep coming in, but can't be taken until the route is done or cancelled
 		out += "\n\n[color=#%s]%s[/color]" % [NAVI_TEAL.to_html(false), _esc(tr("PHONE_NAVI_LOCK") % _goal_text())]
 	if out != _text.text:
@@ -458,8 +459,8 @@ func _refresh() -> void:
 		if "Suburbs" in layers:
 			tags.append("[color=#7fd6c8]%s[/color]" % _esc(tr("TAG_SUBURBS")))
 		var who := _esc(Passengers.name_text(o.get("name", {})))   # a name, not the type: you see who at the pickup
-		out += "\n\n[font_size=22][color=%s][b]%d[/b]   %s[/color][/font_size]   [color=%s]%s  ★%.1f[/color]   %s" % [
-			job, i + 1, Economy.money(o.price), dim, who, o.passenger_rating, "  ".join(tags)]
+		out += "\n\n[font_size=22][color=%s]%s   %s[/color][/font_size]   [color=%s]%s  ★%.1f[/color]   %s" % [
+			job, KeyCaps.cap(str(i + 1)), Economy.money(o.price), dim, who, o.passenger_rating, "  ".join(tags)]
 		out += "\n" + _esc(StopNames.display_name(o.pickup_info) + "  →  " + StopNames.display_name(o.dropoff_info))
 		out += "\n[color=%s]%s[/color]" % [dim, _esc(tr("PHONE_OFFER_2") % [Economy.distance(to_pickup),
 			World.floor_at(pickup.y), Economy.distance(o.trip)])]
@@ -467,6 +468,22 @@ func _refresh() -> void:
 		_esc(tr("PHONE_HINT"))]
 	if out != _offers.text:
 		_offers.text = out
+
+
+## Farewell, before the permits: how far the next one is, or that it's waiting at the depot.
+func _permit_line(st: GameState) -> String:
+	if st == null or Career.tutorial or (st.has("smog") and st.has("crown")):
+		return ""
+	var ready := st.completed >= Economy.PERMIT_RIDES
+	var text := ""
+	if not ready:
+		text = tr("PHONE_PERMIT_WAIT_BOTH" if not st.has("smog") else "PHONE_PERMIT_WAIT_CROWN") % [st.completed, Economy.PERMIT_RIDES]
+	elif not st.has("smog"):
+		text = tr("PHONE_PERMIT_SMOG")
+	else:
+		text = tr("PHONE_PERMIT_CROWN") % Economy.money(Economy.CROWN_PERMIT_PRICE)
+	var now := ready and (not st.has("smog") or st.money >= Economy.CROWN_PERMIT_PRICE)   # (there to be had)
+	return "\n\n[color=#%s]%s[/color]" % [(HudKit.GOOD if now else HudKit.DIM).to_html(false), _esc(text)]
 
 
 ## The rider's photo beside the ride card once they're on board (`fare` empty: none). Made once per ride.
@@ -494,6 +511,11 @@ func _navi_keys() -> void:
 			navigator.call("route_to", NAVI_KINDS[i])
 			Sfx.ui("k/confirmation_001", -8.0)
 			_navi_timer = 0.0
+	# (4 is the cheap repair on the garage pad, L3 the tow with an empty tank)
+	if Input.is_action_just_pressed("navi_depot") and not car.call("is_at_garage") and float(needs.get("fuel")) > 0.0:
+		navigator.call("route_to", "depot")
+		Sfx.ui("k/confirmation_001", -8.0)
+		_navi_timer = 0.0
 
 
 func _find_stations() -> void:
@@ -509,7 +531,7 @@ func _goal_text() -> String:
 	var d := Economy.distance(Vector2(t.x - p.x, t.z - p.z).length())
 	if bool(navigator.get("home")):
 		return "%s \u00b7 %s" % [tr("NAVI_HOME"), d]
-	return "%s \u00b7 %s" % [Stations.display_name(navigator.get("service")), d]
+	return "%s \u00b7 %s" % [navigator.call("service_name"), d]
 
 
 func _refresh_navi() -> void:
@@ -528,6 +550,10 @@ func _refresh_navi() -> void:
 		if kind == "home":
 			to = navigator.call("home_target")
 			price = tr("NAVI_FREE")
+		elif kind == "depot":
+			st = navigator.DEPOT
+			to = st.pos
+			price = tr("NAVI_DEPOT_NOTE")
 		else:
 			var list: Array = _navi_lists.get(kind, [])
 			if not service.is_empty() and int(service.type) == navigator.call("kind_type", kind):
@@ -548,7 +574,7 @@ func _refresh_navi() -> void:
 					state_note = tr("NAVI_FATIGUE") % int(needs.get("fatigue"))
 					price = Economy.money(Economy.POD_PRICE)
 		var active := (kind == "home" and bool(navigator.get("home"))) or (not st.is_empty() and st == service)
-		var head := "[color=%s][b]%s[/b][/color]   [b]%s[/b]" % [teal, "H" if kind == "home" else str(i + 1), _esc(tr("NAVI_" + kind.to_upper()))]
+		var head := "[color=%s][b]%s[/b][/color]   [b]%s[/b]" % [teal, KeyCaps.cap("H" if kind == "home" else str(i + 1)), _esc(tr("NAVI_" + kind.to_upper()))]
 		if state_note != "":
 			head += "  [color=%s]\u00b7 %s[/color]" % [dim, _esc(state_note)]
 		if active:

@@ -405,7 +405,9 @@ func _find_stop(origin: Vector3, min_blocks: int, max_blocks: int) -> Dictionary
 		else:
 			stop = _air_stop(cell)
 		# Roof stops hover just above the roof, wall stops a few metres from the wall.
-		if stop.is_empty() or not _is_clear(stop.pos, 2.0 if stop.kind == "roof" else 4.0):
+		if stop.is_empty() or not Permits.allows(state.gear, World.layer_at(stop.pos)):   # no permit, no rides there
+			continue
+		if not _is_clear(stop.pos, 2.0 if stop.kind == "roof" else 4.0):
 			continue
 		if stop.kind == "air" and not _is_clear(_person_spot(stop), 3.0):
 			continue
@@ -457,9 +459,11 @@ func _house_stop(cell: Vector2i) -> Dictionary:
 
 func _random_height() -> float:
 	var roll := _rng.randf()
+	if not state.has("crown"):   # (its share goes to the others, not to nowhere)
+		roll = maxf(roll, _crown_share)
 	if roll < _crown_share:
 		return _rng.randf_range(World.CROWN_BOTTOM + 15.0, World.CITY_TOP - 40.0)
-	if roll < _crown_share + 0.3:
+	if roll < _crown_share + 0.3 and state.has("smog"):
 		return _rng.randf_range(150.0, World.SMOG_TOP - 40.0)
 	return _rng.randf_range(World.TRAFFIC_MIN, World.TRAFFIC_MAX)
 
@@ -943,7 +947,7 @@ func _line_stop(type: String, pickup: Dictionary, dropoff: Dictionary) -> Dictio
 		else:
 			y = _rng.randf_range(World.CROWN_BOTTOM + 15.0, World.CITY_TOP - 40.0)
 		var s := _wall_stop(base + off, y)
-		if not s.is_empty() and _is_clear(s.pos, 4.0) and not _near_station(s.pos) and not _near_station(s.approach):
+		if not s.is_empty() and Permits.allows(state.gear, World.layer_at(s.pos)) and _is_clear(s.pos, 4.0) and not _near_station(s.pos) and not _near_station(s.approach):
 			if LINE_STOP_NAMES.has(what):
 				s.name = {"key": LINE_STOP_NAMES[what]}
 			s.line = LINE_STOPS[type][0]

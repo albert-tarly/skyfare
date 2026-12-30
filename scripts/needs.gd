@@ -215,7 +215,7 @@ func _tick_body(delta: float, moving: bool, pace := 1.0) -> void:
 
 
 func _crown_toll(delta: float, p: Vector3) -> void:
-	var inside := p.y >= World.CROWN_BOTTOM and state.rule("tolls")
+	var inside := p.y >= World.CROWN_BOTTOM and state.rule("tolls") and not state.has("crown")
 	if inside and not _in_crown:
 		state.say(tr("MSG_CROWN_TOLL") % Economy.money(Economy.CROWN_TOLL_PER_SECOND))
 	_in_crown = inside

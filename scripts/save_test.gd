@@ -824,6 +824,70 @@ func _case_stats() -> void:
 	_check(int(old.from) == 9 and int(old.rides) == 0 and CareerStats.per_ten(old) < 0.0, "an older career counts from today")
 
 
+## Permits (permits.gd): an older career, a new one, buying at the depot's counter, what's saved, which rides come.
+func _case_permits() -> void:
+	await _start(LANES, {"completed": 30})   # (no "gear": from before 0.8.0)
+	_same([state.has("smog"), state.has("crown"), state.has("auto")], [true, false, false], "an older career")
+	var none := {"smog": false, "crown": false, "auto": false, "auto_on": true, "told": ["blind"]}
+	await _start(LANES, {"completed": 5, "gear": none, "sonar": 100.0})
+	_same([state.has("smog"), car.get("has_sonar")], [false, false], "no permit, no sonar")
+	_check(not state.buy("crown") and not state.buy("auto"), "the others aren't on sale yet")
+	_same(state.money, 5000.0, "nothing paid", 5.0)
+	var bad := 0
+	var seen := 0
+	for i in 25:
+		fares.call("_make_offers")
+		for o: Dictionary in fares.get("offers"):
+			seen += 1
+			for p: Vector3 in [o.pickup, o.dropoff]:
+				bad += int(World.layer_at(p) in ["Smog", "Crown"])
+	_check(seen > 40 and bad == 0, "no rides in the smog or the Crown (%d of %d offers)" % [bad, seen])
+	var v := await _again()
+	_same(state.has("smog"), false, "still none after loading")
+	_same(v[0].offers, v[1].offers, "the same offers")
+	var depot: Node = main.get_node("Depot")
+	_to(Vector3(4.0, World.LEASE_PAD_Y + 1.5, 0.0))
+	await _frames(5)
+	_check(depot.call("here"), "at the counter")
+	var had := state.money
+	depot.call("open")
+	depot.call("pick", "smog")
+	_same(had - state.money, float(Economy.SMOG_PERMIT_PRICE), "paid", 1.0)
+	_same([state.has("smog"), car.get("has_sonar")], [true, true], "the sonar is in")
+	depot.call("pick", "crown")
+	_check(not state.has("crown"), "no Crown Permit after 5 rides")
+	v = await _again()   # (left with the counter open)
+	_same([state.has("smog"), state.paused, car.get("scripted")], [true, false, false], "saved, and the counter is closed")
+	state.completed = Economy.PERMIT_RIDES
+	state.money = 9000.0
+	_check(state.buy("crown") and state.buy("auto"), "both the others")
+	_same(state.money, 9000.0 - Economy.CROWN_PERMIT_PRICE - Economy.AUTO_SONAR_PRICE, "paid for both", 1.0)
+	state.set_auto_sonar(false)
+	await _again()
+	_same([state.has("crown"), state.has("auto"), state.auto_sonar()], [true, true, false], "all saved, switched off too")
+	state.gear.smog = false
+	_same([Permits.price("smog", 19), Permits.price("smog", 20)], [Economy.SMOG_PERMIT_PRICE, 0], "free after 20 rides")
+	state.gear.smog = true
+	had = state.money
+	_to(Vector3(35.0, World.CROWN_BOTTOM + 40.0, 300.0))
+	await _frames(60)
+	_same(state.money, had, "no toll with the permit", 0.01)
+	state.gear.crown = false
+	await _frames(60)
+	_check(state.money < had - 0.5, "toll without it")
+	state.gear.crown = true
+	var smog := 0
+	var crown := 0
+	_to(LANES)
+	for i in 40:
+		fares.call("_make_offers")
+		for o: Dictionary in fares.get("offers"):
+			var l := [World.layer_at(o.pickup), World.layer_at(o.dropoff)]
+			smog += int("Smog" in l)
+			crown += int("Crown" in l)
+	_check(smog > 0 and crown > 0, "smog and Crown rides with the permits (%d, %d)" % [smog, crown])
+
+
 func _case_repair() -> void:
 	await _start(LANES, {"where": "home", "damage": 70.0, "sonar": 50.0})
 	await _until(func() -> bool: return bool(home.get("inside")) and not cut.get("busy"))

@@ -262,6 +262,19 @@ func _ready() -> void:
 	needs.set("police", police)
 	_hud.set("police", police)
 
+	# The leasing depot's counter: permits and the auto-sonar (depot.gd).
+	var depot := Depot.new()
+	depot.name = "Depot"
+	depot.car = car
+	depot.state = _state
+	depot.fares = fares
+	depot.needs = needs
+	depot.police = police
+	depot.cutscenes = cutscenes
+	depot.home = _home
+	add_child(depot)
+	_hud.set("depot", depot)
+
 	# Spoken lines in the cab with subtitles: passengers (fares.gd) and the driver's self-talk.
 	var talk := RideTalk.new()
 	talk.name = "RideTalk"
@@ -321,7 +334,7 @@ func _ready() -> void:
 
 	if Playtester.wanted() != "":   # `-- --playtest=<driver>`: a test player at the keys (playtester.gd)
 		var tester := Playtester.new()
-		tester.refs = {"car": car, "state": _state, "fares": fares, "needs": needs, "police": police, "phone": phone,
+		tester.refs = {"depot": depot, "car": car, "state": _state, "fares": fares, "needs": needs, "police": police, "phone": phone,
 			"navigator": navigator, "cutscenes": cutscenes, "home": _home}
 		add_child(tester)
 

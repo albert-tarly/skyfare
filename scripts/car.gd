@@ -42,6 +42,7 @@ const TURN_STEP := PI / 4.0          # one A/D tap: an eighth turn
 
 var looks := true                    # false: nobody watches (playtester.gd without a screen), the people needn't move
 var damage := 0.0                    # 0..100 %
+var has_sonar := true                # it comes with the Smog Permit (GameState.gear)
 var sonar_health := 100.0            # 0 = sonar broken (see Sonar); knocked down by hard crashes
 var mirror_y := 0.95                 # rear-view camera height inside the cab
 var plate := ""                      # rear number plate text (Plates); a new car gets a new one
@@ -376,7 +377,7 @@ func _check_impacts(before: Vector3) -> void:
 			if damage < 100.0:
 				hurt.emit(dealt)
 			var strength := clampf(impact / 40.0, 0.1, 1.0)
-			if strength >= Economy.SONAR_HIT_MIN:
+			if has_sonar and strength >= Economy.SONAR_HIT_MIN:
 				sonar_health = maxf(0.0, sonar_health - Economy.SONAR_HIT * strength)
 			_last_hit_msec = now
 			_last_spark_msec = now

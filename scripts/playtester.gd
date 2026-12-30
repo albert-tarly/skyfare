@@ -12,14 +12,14 @@ extends Node
 ## react = s from seeing to pressing; aim = how far off a corner is taken (s); judge = error of their feeling for
 ## speed (share); miss = chance to overlook a thing in the way at first; cruise / corner / smog = m/s they dare;
 ## trust = how far they think they see in the smog (1 = the truth); boost = m/s on long straights above the smog (0 = never); browse = s to read the phone; repair = damage % that
-## sends them home; bribe = how often they try it; greedy = 0: money per minute .. 1: the biggest number.
+## sends them home; buy = $ they keep when they buy the Smog Permit early (1e9 = they wait till it's free); bribe = how often they try it; greedy = 0: money per minute .. 1: the biggest number.
 const DRIVERS := {
 	"careful": {"trust": 1.0, "react": 0.22, "aim": 0.03, "judge": 0.04, "miss": 0.003, "cruise": 52.0, "corner": 34.0, "smog": 34.0,
-		"boost": 0.0, "browse": 6.0, "repair": 30.0, "bribe": 0.0, "greedy": 0.0},
+		"boost": 0.0, "browse": 6.0, "repair": 30.0, "bribe": 0.0, "greedy": 0.0, "buy": 1e9},
 	"average": {"trust": 1.0, "react": 0.25, "aim": 0.04, "judge": 0.06, "miss": 0.007, "cruise": 55.0, "corner": 38.0, "smog": 38.0,
-		"boost": 0.0, "browse": 5.0, "repair": 45.0, "bribe": 0.3, "greedy": 0.3},
+		"boost": 0.0, "browse": 5.0, "repair": 45.0, "bribe": 0.3, "greedy": 0.3, "buy": 3500.0},
 	"careless": {"trust": 1.25, "react": 0.29, "aim": 0.07, "judge": 0.11, "miss": 0.018, "cruise": 55.0, "corner": 46.0, "smog": 45.0,
-		"boost": 90.0, "browse": 3.5, "repair": 65.0, "bribe": 0.5, "greedy": 0.8},
+		"boost": 90.0, "browse": 3.5, "repair": 65.0, "bribe": 0.5, "greedy": 0.8, "buy": 700.0},
 }
 const LOOK_EVERY := 0.1          # s between two looks at the road
 const SIGHT := 170.0             # m: clear air
@@ -31,6 +31,7 @@ const PICTURE := 0.7             # s of a move they picture, before letting go o
 const FUEL_LOW := 28.0
 const TIRED := 72.0
 const HUNGRY := 68.0
+const PERMIT_KEEP := 1500.0      # $ they keep when they buy the Crown Permit or the auto-sonar
 const LEFT_OVER := 700.0         # $ they keep for the morning lease when they pay for a full repair
 
 var refs := {}                   # main.gd: car, state, fares, needs, police, phone, navigator, cutscenes, home, sonar
@@ -52,6 +53,7 @@ var _yaw_due := 0                # turn taps on their way
 var _yaw_aim := 0.0
 var _turned := 0.0
 var _wait := 0.0                 # busy reading / pressing menu keys
+var _bought: Array = []          # permits: {id, day, rides, money}
 var _goal := {}                  # a station or home they're going to: {what, pos, approach, ns, kind}
 var _legs: Array = []             # the route in their head: straight legs [{to, dir}] ...
 var _leg := 0
@@ -240,7 +242,7 @@ func _write(why: String) -> void:
 	var f := FileAccess.open(_out, FileAccess.WRITE)
 	if f:
 		f.store_string(JSON.stringify({"repair_price": Economy.REPAIR_PER_PERCENT, "driver": who, "seed": _seed, "why": why, "days": _report, "rides": _rides,
-			"hits": _hits, "fines": _fines, "wrecks": _wrecks}, " "))
+			"hits": _hits, "fines": _fines, "wrecks": _wrecks, "permits": _bought}, " "))
 		f.close()
 
 
@@ -437,6 +439,9 @@ func _process(delta: float) -> void:
 		if _wait <= 0.0:
 			_tap("pick_2" if _rng.randf() < float(me.bribe) else "pick_1", 2.0)
 		return
+	if bool(refs.depot.get("is_open")):
+		_at_counter()
+		return
 	if state.paused or bool(car.get("scripted")):
 		_let_go()
 		_wait = maxf(_wait, 1.2)   # (then they read what came up)
@@ -558,11 +563,38 @@ func _errand() -> String:
 		return "home" if home_far < 1300.0 or state.money < Economy.POD_PRICE or not _near(Stations.Type.POD) else "pod"
 	if float(needs.get("hunger")) > HUNGRY and state.money > 70.0 and _near(Stations.Type.FOOD):   # (none in the suburbs)
 		return "food"
+	if _wish() != "" and Vector2(p.x, p.z).length() < 2500.0:
+		return "depot"
 	return ""
 
 
 func _near(type: int) -> bool:
 	return not Stations.nearby(type, car.global_position, 1).is_empty()
+
+
+## What they want from the depot now: a permit's id or "".
+func _wish() -> String:
+	for id: String in Permits.IDS:
+		if state.has(id) or Permits.locked(id, state.gear, state.completed) != "":
+			continue
+		var cost := Permits.price(id, state.completed)
+		if cost == 0 or state.money - cost > (float(me.buy) if id == "smog" else PERMIT_KEEP):
+			return id
+	return ""
+
+
+func _at_counter() -> void:
+	_let_go()
+	if _wait > 0.0:
+		return
+	var id := _wish()
+	if id == "":
+		_goal = {}
+		_tap("use", 1.0)
+		return
+	_bought.append({"id": id, "day": state.day(), "rides": state.completed, "money": roundi(state.money)})
+	print("[play] day %d, ride %d: %s for $%d" % [state.day(), state.completed, id, Permits.price(id, state.completed)])
+	_tap("pick_%d" % (Permits.IDS.find(id) + 1), 1.5)
 
 
 ## Sets the route on the phone's Navi (H for home), key by key.
@@ -582,7 +614,7 @@ func _navi(what: String) -> void:
 		if not (bool(phone.get("_open")) and str(phone.get("_app")) == "navi"):
 			_tap("app_next" if bool(phone.get("_open")) else "phone", 0.5)
 		else:
-			_tap("pick_%d" % (["fuel", "food", "pod"].find(what) + 1), 0.6)
+			_tap("navi_depot" if what == "depot" else "pick_%d" % (["fuel", "food", "pod"].find(what) + 1), 0.6)
 		return
 	_goal = nav.call("_service_info", nav.get("service"))
 	_goal["what"] = what
@@ -602,6 +634,11 @@ func _goal_over() -> void:
 		"pod":
 			if float(needs.get("fatigue")) < 30.0:
 				_goal = {}
+		"depot":
+			if _wish() == "":
+				_goal = {}
+			elif bool(refs.depot.call("here")) and _wait <= 0.0:
+				_tap("use", 1.0)
 	if _goal.is_empty() and bool(refs.navigator.call("navi_on")):
 		_tap("route_cancel")
 
@@ -812,7 +849,8 @@ func _fly(info: Dictionary) -> void:
 	if smog and not near_stop:   # climbing or diving too: not both at full speed
 		want = minf(want, sqrt(maxf(pow(float(me.smog), 2) * 1.5 - vel.y * vel.y, 150.0)))
 	# The sonar in the smog, about every two seconds.
-	if (smog or (p.y < World.SMOG_TOP + 120.0 and y < World.SMOG_TOP)) and _t - _ping_at > 1.9 and float(car.get("sonar_health")) > 0.0:
+	if (smog or (p.y < World.SMOG_TOP + 120.0 and y < World.SMOG_TOP)) and _t - _ping_at > 1.9 and float(car.get("sonar_health")) > 0.0 \
+			and state.has("smog"):
 		_ping_at = _t
 		_keys.append([_t, "sonar", true])
 		_keys.append([_t + 0.06, "sonar", false])

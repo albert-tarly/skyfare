@@ -35,6 +35,7 @@ const KEYS := {
 	"patch_up": [KEY_4],       # at the garage pad: only the critical damage (1-3 are the phone's rides)
 	"bank_older": [KEY_PAGEDOWN],   # the phone's bank statement (the mouse wheel too: phone.gd)
 	"bank_newer": [KEY_PAGEUP],
+	"navi_depot": [KEY_4],     # the phone's Navi app (pad: L3; D-pad up is the phone itself)
 	"route_cancel": [KEY_0],   # any route of our own off (Navi, H home), phone open or not
 	"confirm": [KEY_ENTER, KEY_KP_ENTER],
 	"pause": [KEY_ESCAPE],
@@ -67,6 +68,7 @@ const PAD_BUTTONS := {
 	"breathe": JOY_BUTTON_LEFT_SHOULDER,
 	"tow": JOY_BUTTON_LEFT_STICK,
 	"home": JOY_BUTTON_RIGHT_STICK,
+	"navi_depot": JOY_BUTTON_LEFT_STICK,
 	"pick_1": JOY_BUTTON_DPAD_LEFT,
 	"pick_2": JOY_BUTTON_DPAD_DOWN,
 	"pick_3": JOY_BUTTON_DPAD_RIGHT,

@@ -21,16 +21,22 @@ func _init() -> void:
 	rng.seed = 2049
 	print("Skyfare economy simulator: %d careers per strategy, goal %s" % [RUNS, Economy.money(Economy.GOAL)])
 	print("%-16s %12s %12s %10s %10s %12s" % ["strategy", "net/day", "rides/day", "goal day", "fired %", "day1-3 net"])
-	for strategy in ["anything", "best_price", "no_smog", "no_crown"]:
+	# Permits (permits.gd): "all" = both from the start (before 0.8.0); "wait" = the smog one free after PERMIT_RIDES;
+	# "early" = bought as soon as there is money. The Crown one when it is on sale and there is enough left.
+	for strategy in ["anything", "best_price", "no_smog", "no_crown", "wait", "early"]:
 		_report(strategy)
 	quit()
 
 
+var _smog := true                    # the permits this career has now
+var _crown := true
+
+
 func _height(crown_share: float) -> float:
 	var r := rng.randf()
-	if r < crown_share:
+	if r < crown_share and _crown:
 		return rng.randf_range(World.CROWN_BOTTOM + 15.0, World.CITY_TOP - 40.0)
-	if r < crown_share + 0.3:
+	if r < crown_share + 0.3 and _smog:
 		return rng.randf_range(150.0, World.SMOG_TOP - 40.0)
 	return rng.randf_range(World.TRAFFIC_MIN, World.TRAFFIC_MAX)
 
@@ -113,6 +119,8 @@ func _career(strategy: String) -> Dictionary:
 	var total_net := 0.0
 	var early_net := 0.0
 	var rides := 0
+	_smog = not strategy in ["wait", "early"]
+	_crown = _smog
 	for day in range(1, MAX_DAYS + 1):
 		if day == 4:
 			early_net = total_net / 3.0
@@ -127,6 +135,14 @@ func _career(strategy: String) -> Dictionary:
 		money -= Economy.MEAL_LANES * 1.5   # one or two meals a day
 		var time := WORK_SECONDS
 		while time > 0.0:
+			if not _smog and (rides >= Economy.PERMIT_RIDES or (strategy == "early" and money > Economy.SMOG_PERMIT_PRICE + 700.0)):
+				_smog = true
+				money -= Permits.price("smog", rides)
+				time -= 40.0   # to the depot and back
+			if not _crown and rides >= Economy.PERMIT_RIDES and money > Economy.CROWN_PERMIT_PRICE + 1500.0:
+				_crown = true
+				money -= Economy.CROWN_PERMIT_PRICE
+				time -= 40.0
 			var offers := [_offer(y), _offer(y), _offer(y)]
 			var o := _pick(offers, strategy)
 			if o.is_empty():

@@ -35,6 +35,7 @@ var completed := 0                   # rides taken to the drop-off (the Farewell
 ## b: balance after, d: debt added (a totalled car: no money moves, the debt grows)}.
 var ledger: Array[Dictionary] = []
 var stats := CareerStats.fresh(1)    # career_stats.gd
+var gear := Permits.fresh(false)     # permits and the auto-sonar (permits.gd)
 var over := false
 var time_scale := 1.0
 var locale := "en"
@@ -51,6 +52,45 @@ var tutorial_lesson := 1
 ## damage, patience; see rules.gd)
 func rule(id: String) -> bool:
 	return bool(rules.get(id, true))
+
+
+## Is this fitted: "smog" (permit + sonar), "crown" (permit), "auto" (the auto-sonar)?
+func has(id: String) -> bool:
+	return bool(gear.get(id, false))
+
+
+## Buys it at the depot (depot.gd). False: not on sale yet, or not enough money.
+func buy(id: String) -> bool:
+	var cost := Permits.price(id, completed)
+	if has(id) or Permits.locked(id, gear, completed) != "" or (cost > 0 and not spend(cost, "BANK_" + id.to_upper())):
+		return false
+	gear[id] = true
+	_fit()
+	save_game()
+	return true
+
+
+func auto_sonar() -> bool:
+	return has("auto") and bool(gear.auto_on)
+
+
+func set_auto_sonar(on: bool) -> void:
+	gear.auto_on = on
+	Sfx.play("k/select_001", -6.0, 1.3 if on else 1.0)
+	say(tr("MSG_AUTO_ON" if on else "MSG_AUTO_OFF"))
+
+
+## True the first time only: a message sent once a career.
+func tell(what: String) -> bool:
+	if what in gear.told:
+		return false
+	(gear.told as Array).append(what)
+	return true
+
+
+func _fit() -> void:
+	if car:
+		car.set("has_sonar", has("smog"))
 
 
 ## Saves go to the career slot the menu picked (Career.slot; slot 0 = test runs).
@@ -86,6 +126,8 @@ func _ready() -> void:
 			rules = Rules.normalized({})
 			for id: String in rules:
 				rules[id] = false   # the tutorial switches them on lesson by lesson (tutorial.gd)
+		gear = Permits.fresh(creative, Career.tutorial)
+		_fit()
 	locale = Career.locale()   # one language for the whole game (menu Settings)
 	for a in args:
 		if a.begins_with("--fast-clock="):
@@ -237,7 +279,7 @@ func add_rating(stars: float) -> void:
 
 
 func say(text: String, level := "feed", id := "") -> void:
-	print("[game] ", text)
+	print("[game] ", KeyCaps.plain(text))
 	message.emit(text, level, id)
 
 
@@ -308,6 +350,7 @@ func _write_save(extra: Dictionary) -> void:
 		"completed": completed,
 		"ledger": ledger,
 		"stats": stats,
+		"gear": gear,
 		"damage": car.get("damage") if car else 0.0,
 		"sonar": car.get("sonar_health") if car else 100.0,
 		"plate": car.get("plate") if car else "",
@@ -362,6 +405,10 @@ func load_game() -> bool:
 	strikes = int(d.get("strikes", 0))
 	stats = CareerStats.from_save(d, day())
 	rides = int(d.get("rides", 0))
+	gear = Permits.from_save(d)
+	if Career.tutorial:
+		gear.crown = false
+	_fit()
 	lease_paid = bool(d.get("lease_paid", false))
 	completed = int(d.get("completed", rides))   # (older saves only counted all of them)
 	creative = bool(d.get("creative", false))

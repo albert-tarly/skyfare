@@ -24,6 +24,7 @@ var needs: Node
 var police: Node
 var talk: Node                       # RideTalk: its subtitle strip sits between the mirror and the job card
 var mirror: CanvasLayer
+var depot: Node                      # the counter at the leasing depot (depot.gd)
 var garage_prompts: Array[Dictionary] = []   # set by main on the garage pad: {key, text, enabled, note}
 
 const M := 20.0                      # screen margin
@@ -599,9 +600,8 @@ func _update_job() -> bool:
 			_job_name.text = tr("HOME_PANEL") % World.HOME_FLOOR
 			_job_info.text = tr("HOME_PANEL_2") % [away, _floors_arrow(t, p)]
 		else:
-			var st: Dictionary = navigator.get("service")
 			_job_head.text = tr("JOB_NAVI")
-			_job_name.text = Stations.display_name(st) + " · " + tr("FLOOR") % World.floor_at(t.y)
+			_job_name.text = str(navigator.call("service_name")) + " · " + tr("FLOOR") % World.floor_at(t.y)
 			_job_info.text = tr("NAVI_PANEL_2") % [away, _floors_arrow(t, p)]
 		_job_info.add_theme_color_override("font_color", HudKit.INFO)
 		_patience_row.visible = false
@@ -709,6 +709,9 @@ func _update_cluster() -> void:
 			_sonar.text = tr("HUD_SONAR_PCT") % roundi(sonar)
 	_sonar.add_theme_color_override("font_color", [HudKit.GOOD, HudKit.WARN, HudKit.DANGER, HudKit.DANGER][band])
 	_sonar.modulate.a = HudKit.pulse() if band == 3 else 1.0
+	_sonar.visible = state.has("smog")
+	if state.auto_sonar() and band < 3:
+		_sonar.text += " " + tr("HUD_SONAR_AUTO")
 
 
 # ---------------------------------------------------------------- I prompts
@@ -717,6 +720,8 @@ func _update_prompts(inside: bool) -> void:
 	var list: Array[Dictionary] = []
 	if not inside:
 		list.append_array(garage_prompts)
+		if depot:
+			list.append_array(depot.call("prompts"))
 		if needs:
 			list.append_array(needs.call("prompts"))
 		# Sonar dead or nearly asleep, no ride: offer the way home.

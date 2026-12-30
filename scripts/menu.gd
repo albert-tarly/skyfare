@@ -943,7 +943,7 @@ func _rules_changed() -> void:
 
 const RULES := [
 	["RULES_JOB_T", "RULES_JOB"], ["RULES_MONEY_T", "RULES_MONEY"], ["RULES_RATING_T", "RULES_RATING"],
-	["RULES_BODY_T", "RULES_BODY"], ["RULES_LAYERS_T", "RULES_LAYERS"], ["RULES_COAST_T", "RULES_COAST"],
+	["RULES_BODY_T", "RULES_BODY"], ["RULES_LAYERS_T", "RULES_LAYERS"], ["RULES_PERMITS_T", "RULES_PERMITS"], ["RULES_COAST_T", "RULES_COAST"],
 	["RULES_POLICE_T", "RULES_POLICE"],
 ]
 
@@ -958,6 +958,9 @@ func _rules_text(i: int) -> String:
 			return tr(key) % [Economy.RATING_FIRE_BELOW, Economy.RATING_MIN_RIDES]
 		"RULES_LAYERS":
 			return tr(key) % [Economy.SMOG_MULTIPLIER, Economy.CROWN_MULTIPLIER]
+		"RULES_PERMITS":
+			return tr(key) % [Economy.PERMIT_RIDES, Economy.money(Economy.SMOG_PERMIT_PRICE), Economy.money(Economy.CROWN_PERMIT_PRICE),
+				Economy.money(Economy.AUTO_SONAR_PRICE)]
 		"RULES_COAST":
 			return tr(key) % Economy.SUBURB_MULTIPLIER
 		"RULES_POLICE":
@@ -998,7 +1001,7 @@ const CONTROLS := [
 	["CTRL_FLY", "W / S", "RT / LT"], ["CTRL_TURN", "A / D", "L-stick ← →"], ["CTRL_STRAFE", "Q / E", "R-stick ← →"],
 	["CTRL_UPDOWN", "Space / Ctrl", "R-stick ↑ ↓"], ["CTRL_BOOST", "Shift", "A"], ["CTRL_SONAR", "R", "Y"],
 	["CTRL_PHONE", "Tab", "D-pad ↑"], ["CTRL_APPS", "X / B", "D-pad ↑ + ← →"], ["CTRL_ACCEPT", "1 / 2 / 3", "D-pad ← ↓ →"], ["CTRL_MIRROR", "M", "X"], ["CTRL_FRONT", "F", "X"],
-	["CTRL_NAVI", "1-4", "D-pad ← ↓ →"], ["CTRL_ROUTE_OFF", "0", "—"],
+	["CTRL_NAVI", "1-3, H", "D-pad ← ↓ →, R3"], ["CTRL_NAVI_DEPOT", "4", "L3"], ["CTRL_ROUTE_OFF", "0", "—"],
 	["CTRL_USE", "G", "B"], ["CTRL_SLEEP", "Z", "RB"], ["CTRL_BREATHE", "V", "LB"], ["CTRL_TOW", "T", "L3"],
 	["CTRL_HOME", "H", "R3"], ["CTRL_RESET", "Backspace", "Back"], ["CTRL_SKIP", "Enter", "Start"],
 	["CTRL_MENU", "Esc", "Start"], ["CTRL_FPS", "F3", "—"],
@@ -1025,7 +1028,7 @@ func _screen_controls() -> void:
 	for row in CONTROLS:
 		for i in 3:
 			var l := Label.new()
-			l.text = tr(row[0]) if i == 0 else str(row[i])
+			l.text = tr(row[0]) if i == 0 else KeyCaps.keys(str(row[i])) if i == 1 else str(row[i])
 			l.add_theme_font_size_override("font_size", 20)
 			l.add_theme_color_override("font_color", TEXT if i == 0 else Color(1.0, 0.85, 0.5))
 			grid.add_child(l)

@@ -85,21 +85,10 @@ static func vbox(sep := 4, parent: Node = null) -> VBoxContainer:
 static func keycap(key: String, text: String, enabled := true, size := 18, note := "") -> HBoxContainer:
 	var h := hbox(10)
 	if key != "":
-		var cap := PanelContainer.new()
-		cap.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		var s := style(Color(0.95, 0.96, 1.0, 0.92 if enabled else 0.3), Color(0, 0, 0, 0), 0, 5, 0.0)
-		s.content_margin_left = 8
-		s.content_margin_right = 8
-		s.content_margin_top = 1
-		s.content_margin_bottom = 1
-		cap.add_theme_stylebox_override("panel", s)
-		var k := Label.new()
-		k.text = key
-		k.add_theme_font_size_override("font_size", size - 2)
-		k.add_theme_color_override("font_color", Color(0.05, 0.06, 0.1))
-		k.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		cap.add_child(k)
-		h.add_child(cap)
+		var k := label(size + 4, Color.WHITE, h)
+		k.text = KeyCaps.cap(key)
+		k.modulate.a = 1.0 if enabled else 0.35
+		k.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	var t := label(size, INFO if enabled else DIM, h)
 	t.text = text
 	t.vertical_alignment = VERTICAL_ALIGNMENT_CENTER

@@ -24,7 +24,10 @@ const HOME_FRONT_X :=World.HOME_GARAGE_HALF_LEN + 7.5   # the route ends in the 
 var car: Node3D
 var fares: Node
 var home := false                    # routing to the home garage (H)
-var service := {}                    # the station the Navi app routes to (Stations.at), or {}
+var service := {}                    # the station the Navi app routes to (Stations.at), DEPOT (the leasing depot), or {}
+## The leasing depot as a "station": its counter, the beam in front of its mouth.
+const DEPOT := {"kind": "depot", "type": -1, "pos": Vector3(4.0, World.LEASE_PAD_Y + 1.5, 0.0),
+	"beam": Vector3(World.TOWER_FACE + 9.0, World.LEASE_PAD_Y, 0.0)}
 var service_rank := 0                # which of the nearest of its type (the same key again: the next one)
 var _home_beam: MeshInstance3D
 var _beam_mat: StandardMaterial3D
@@ -106,7 +109,7 @@ func _process(delta: float) -> void:
 		info = _service_info(service)
 	_home_beam.visible = info != null and (home or not service.is_empty())
 	if _home_beam.visible:
-		var at: Vector3 = _home_info().pos if home else (service.pos as Vector3)
+		var at: Vector3 = _home_info().pos if home else (service.get("beam", service.pos) as Vector3)
 		_home_beam.global_position = Vector3(at.x, at.y + 250.0 if not home else _home_info().pos.y, at.z)
 		_beam_mat.albedo_color = Color(HOME_COLOR if home else SERVICE_COLOR, 0.22)
 	if info == null:
@@ -151,7 +154,8 @@ func _update_home(on_ride: bool) -> void:
 		home = not home
 		service = {}
 		state.say(tr("HOME_ROUTE_ON") if home else tr("HOME_ROUTE_OFF"))
-	if not service.is_empty() and car.global_position.distance_to(service.pos) < SERVICE_ARRIVED:
+	if not service.is_empty() and (World.at_depot(car.global_position) if service.kind == "depot"
+			else car.global_position.distance_to(service.pos) < SERVICE_ARRIVED):
 		service = {}
 		state.say(tr("NAVI_ARRIVED"))
 	if home and World.at_home_garage(car.global_position):
@@ -170,6 +174,12 @@ func route_to(kind: String) -> void:
 		service = {}
 		home = true
 		state.say(tr("HOME_ROUTE_ON"))
+		return
+	if kind == "depot":
+		service = DEPOT
+		service_rank = 0
+		home = false
+		state.say(tr("NAVI_DEPOT_ON"))
 		return
 	var type := kind_type(kind)
 	var list := Stations.nearby(type, car.global_position, NAVI_CHOICES)
@@ -208,6 +218,8 @@ static func kind_type(kind: String) -> int:
 
 ## Route target for a station: wall pads from the street in front of them, rooftops over the roof.
 func _service_info(st: Dictionary) -> Dictionary:
+	if st.kind == "depot":   # in from the avenue east of the tower
+		return {"pos": st.pos, "approach": Vector3(World.BLOCK / 2.0, (st.pos as Vector3).y, 0.0), "ns": true, "kind": "wall"}
 	var land := Stations.landing_xf(st).origin
 	if st.kind == "roof":
 		return {"pos": land, "approach": land, "ns": true, "kind": "roof"}
@@ -218,7 +230,12 @@ func _service_info(st: Dictionary) -> Dictionary:
 
 ## Where our own route ends (home garage or the station), for the HUD.
 func goal_target() -> Vector3:
-	return _home_info().pos if home else Stations.landing_xf(service).origin
+	return _home_info().pos if home else (_service_info(service).pos as Vector3)
+
+
+## What it's called ("Navi leads to ...").
+func service_name() -> String:
+	return tr("NAVI_DEPOT") if service.kind == "depot" else Stations.display_name(service)
 
 
 ## The taxi backs into the home garage (home.gd): the route home is done.
@@ -274,6 +291,10 @@ func _entry_points(p: Vector3) -> Array[Vector3]:
 	var sz := World.street_centre(p.z)
 	var out: Array[Vector3] = []
 	var half := World.BLOCK / 2.0
+	if World.at_depot(p):   # out by its mouth, not through the glass (_plan_from)
+		out.append(Vector3(half, p.y, half))
+		out.append(Vector3(half, p.y, -half))
+		return out
 	if absf(p.z - sz) < IN_STREET:    # in an east-west street
 		var x0 := floorf((p.x - half) / World.BLOCK) * World.BLOCK + half
 		out.append(Vector3(x0, p.y, sz))
@@ -294,6 +315,10 @@ func _plan_from(p: Vector3, b: Vector3, info: Dictionary) -> Array[Vector3]:
 	var t: Vector3 = info.pos
 	var ap: Vector3 = info.approach
 	var pts: Array[Vector3] = [p, b]
+	if World.at_depot(p):
+		if info.kind == "wall" and World.at_depot(t):
+			return [p, t]
+		pts = [p, Vector3(b.x, p.y, 0.0), b]
 	var out_p := p.z > World.CITY_EDGE_Z
 	var out_t := t.z > World.CITY_EDGE_Z
 	if out_t and not out_p:

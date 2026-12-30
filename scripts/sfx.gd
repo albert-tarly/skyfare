@@ -32,6 +32,7 @@ var _last_hover := 0
 
 
 func _ready() -> void:
+	KeyCaps.dress_all()   # not a sound, but this is the one thing that runs before any text is shown
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_make_buses()
 	_game = Node.new()

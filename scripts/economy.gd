@@ -88,7 +88,13 @@ const REFUEL_RATE := 25.0            # units per second at a pump
 const STOP_STATION_GAP := 45.0       # metres: ride stops keep this far from station pads (docking = 22 m)
 const DOCK_REFUEL_SCALE := 1.25      # station pump cut-in: seconds on the pad = units / REFUEL_RATE * this
 const TOW_FEE := 300                 # out of fuel: tow home with a little fuel
-const CROWN_TOLL_PER_SECOND := 1.0   # Crown airspace toll (Sky-Tier Permit comes later)
+const CROWN_TOLL_PER_SECOND := 1.0   # Crown airspace toll, until the Crown Permit
+
+# Permits and the auto-sonar, fitted at the leasing depot (owner, 2026-12-30; permits.gd)
+const PERMIT_RIDES := 20             # completed rides: the Smog Permit is free from here, the Crown one on sale
+const SMOG_PERMIT_PRICE := 2000      # ... the Smog Permit before that
+const CROWN_PERMIT_PRICE := 5000
+const AUTO_SONAR_PRICE := 2000
 
 # Needs, per real second (a day is 15 real minutes). 0 = fine, 100 = critical.
 const FATIGUE_FLYING := 0.16         # ~10 minutes of flying to exhaustion
