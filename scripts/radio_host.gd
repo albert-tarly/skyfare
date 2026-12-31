@@ -18,6 +18,9 @@ const LEVEL := 1.0                   # dB
 const UNDER := -9.0                  # ... while somebody in the cab talks over it
 const BREAKS := {"crown": [["OPEN", "NEWS", "NEWS", "CLOSE", "AD"], ["JINGLE", "AD"], ["OPEN", "NEWS", "NEWS", "CLOSE"], ["AD", "JINGLE"]],
 	"palace": [["OPEN", "NEWS", "NEWS", "CLOSE"], ["JINGLE"], ["JINGLE", "OPEN", "NEWS", "NEWS", "CLOSE"]]}
+# "And now the traffic / the weather": only as the last piece of a bulletin (owner, 2027-01-01). A new row that begins like that belongs here
+# (case `bulletins` in save_test.gd finds the forgotten ones).
+const LAST := ["NEWS_CROWN_11", "NEWS_PALACE_8"]
 # The news music swells between the pieces, as on a real radio, but softly (owner, 2026-12-30: a quick jump was "too crispy", one flat level less real).
 const BED := -8.0                    # dB, the news music alone ...
 const BED_UNDER := -13.0             # ... and under the announcer
@@ -109,7 +112,7 @@ func run(delta: float, station: String, clear: float, speaking: bool, halted := 
 	if _queue.is_empty():
 		_queue = (BREAKS.get(station, [[]]) as Array).pick_random().duplicate()
 	while not _queue.is_empty():
-		var key := _pick("%s_%s_" % [_queue.pop_front(), station.to_upper()])
+		var key := _next_key(station)
 		if key.begins_with("OPEN") and not _bed_on and _start_bed():   # the music first, then the voice
 			_queue.push_front("OPEN")
 			_next = BED_IN
@@ -118,6 +121,12 @@ func run(delta: float, station: String, clear: float, speaking: bool, halted := 
 			_begin(key)
 			return
 	_next = EVERY.x
+
+
+## The next piece of the break, taken off the queue ("" = nothing to read for it).
+func _next_key(station: String) -> String:
+	var kind := str(_queue.pop_front())
+	return _pick("%s_%s_" % [kind, station.to_upper()], LAST if kind == "NEWS" and "NEWS" in _queue else [])
 
 
 func _more_news() -> bool:
@@ -202,11 +211,12 @@ func _caption(text: String) -> void:
 
 
 ## A piece of this kind that hasn't been heard yet; all heard = from the start, only not the last one again. "" = no takes.
-func _pick(kind: String) -> String:
+## `but` = pieces that don't fit here (they stay unheard, for later).
+func _pick(kind: String, but: Array = []) -> String:
 	var all: Array = []
 	var n := 1
 	while tr(kind + str(n)) != kind + str(n):
-		if _path(kind + str(n)) != "" and kind + str(n) != _last:
+		if _path(kind + str(n)) != "" and kind + str(n) != _last and not kind + str(n) in but:
 			all.append(kind + str(n))
 		n += 1
 	if all.is_empty():

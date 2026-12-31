@@ -70,7 +70,12 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           bash tools/release_notes.sh "${GITHUB_REF_NAME#v}" > notes.md
-          gh release create "$GITHUB_REF_NAME" build/* --verify-tag --title "Skyfare ${GITHUB_REF_NAME#v}" --notes-file notes.md
+          if gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1; then   # the tag was moved: the same release, new files and text
+            gh release upload "$GITHUB_REF_NAME" build/* --clobber
+            gh release edit "$GITHUB_REF_NAME" --notes-file notes.md
+          else
+            gh release create "$GITHUB_REF_NAME" build/* --verify-tag --title "Skyfare ${GITHUB_REF_NAME#v}" --notes-file notes.md
+          fi
 
       - name: Replace the latest-build release
         if: github.ref_type != 'tag'

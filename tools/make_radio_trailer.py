@@ -22,8 +22,8 @@ MUSIC_DIR = os.path.join(ROOT, "assets", "audio", "music")
 CUT = [
     ("r_dial", "dial", 0.0, 6.6, {"fade_in": 0.5, "game": -9}),
     ("r_city", "city", 0.0, None, {"air": [["jingle_crown_3", 0.3]], "title": "Diamond Station · 106.6", "game": -6, "rest": 0.2}),
-    ("r_city", "traffic", 0.0, None, {"air": [["open_crown_1", 0.9], ["news_crown_11", 3.4]], "game": -13, "rest": 0.2}),
-    ("r_city", "smog", 0.0, None, {"air": [["news_crown_4", 0.3], ["close_crown_1", 7.3]], "rest": 0.3}),
+    ("r_city", "smog", 0.0, None, {"air": [["open_crown_1", 0.9], ["news_crown_4", 3.4]], "rest": 0.2}),
+    ("r_city", "traffic", 0.0, None, {"air": [["news_crown_11", 0.3], ["close_crown_1", 4.8]], "game": -13, "rest": 0.3}),   # (last, as in the game)
     ("r_driver", "driver", 0.0, None, {"air": [["ad_crown_7", 0.3]], "rest": 0.7}),
     ("r_exec", "exec", 0.2, None, {"rest": 0.5}),
     ("r_coast", "coast", 0.0, None, {"air": [["jingle_palace_2", 0.8]], "title": "Rich FM · 90.4", "rest": 0.2}),

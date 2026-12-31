@@ -10,7 +10,7 @@ const TYPES := ["EXEC", "VIP", "PARTIER", "SHADY", "TOURIST", "COUPLE", "ELDER",
 const CASES := ["offers", "pickup", "called_off", "boarding", "hello", "types", "getting_off", "window_closed", "corner",
 	"pull_over", "stop", "stop_pax", "stop_line", "chase", "manhunt", "smog_chase", "arrest", "receipt", "jail", "nap", "wreck", "wreck_chase",
 	"empty_tank", "tow", "fuel", "food", "pod", "arriving", "leaving", "room", "repair", "breathe", "restart", "no_twice",
-	"fresh_rides", "talks", "floors"]
+	"fresh_rides", "talks", "floors", "announcers", "bulletins"]
 
 static var started := false
 
@@ -1113,6 +1113,59 @@ func _case_announcers() -> void:
 	await _frames(3)
 	_same([host.on_air, rt.aired, rt.on_break], ["", "", false], "sound off: no announcer, no subtitle")
 	Sfx.apply_volume("master", 0.8)
+
+
+## The order inside the news: the traffic report and the weather only at the end (RadioHost.LAST), in all three languages.
+func _case_bulletins() -> void:
+	await _start(LANES, {"radio": {"on": "", "t": 5.0}})
+	var host: RadioHost = main.get_node("Radio").get("host")
+	var was := TranslationServer.get_locale()
+	for lang: String in ["en", "uk", "ru"]:
+		TranslationServer.set_locale(lang)
+		for station: String in ["crown", "palace"]:
+			var name_ := "%s, %s: " % [lang, station]
+			var all: Array = []
+			var forgotten: Array = []
+			var n := 1
+			while tr("NEWS_%s_%d" % [station.to_upper(), n]) != "NEWS_%s_%d" % [station.to_upper(), n]:
+				var key := "NEWS_%s_%d" % [station.to_upper(), n]
+				all.append(key)
+				for start: String in ["And now", "And finally", "А тепер", "І наостанок", "І насамкінець", "А теперь", "И напоследок", "И наконец"]:
+					if tr(key).begins_with(start) and not key in RadioHost.LAST:
+						forgotten.append(key)
+				n += 1
+			_same(forgotten, [], name_ + "every \"and now...\" is in RadioHost.LAST")
+			var early: Array = []
+			var twice := 0
+			var heard := {}
+			var closing := 0
+			state.radio.said = []
+			for i in 400:
+				var plan: Array = []
+				for b: Array in RadioHost.BREAKS[station]:
+					if "NEWS" in b:
+						plan = b
+				host.set("_queue", plan.duplicate())
+				var news: Array = []
+				while not (host.get("_queue") as Array).is_empty():
+					var key: String = host.call("_next_key", station)
+					if key == "":
+						continue
+					host.set("_last", key)
+					(state.radio.said as Array).append(key)
+					if key.begins_with("NEWS_"):
+						news.append(key)
+						heard[key] = true
+				for k: String in news.slice(0, -1):
+					if k in RadioHost.LAST:
+						early.append(k)
+				closing += int(news.size() == 2 and news[1] in RadioHost.LAST)
+				twice += int(news.size() != 2 or news[0] == news[1])
+			_same(early, [], name_ + "400 bulletins, traffic and weather never before other news")
+			_same(twice, 0, name_ + "two different pieces in each")
+			_same(heard.size(), all.size(), name_ + "every piece still gets on the air")
+			_check(closing > 10, name_ + "%d of them end with it" % closing)
+	TranslationServer.set_locale(was)
 
 
 ## Permits (permits.gd): an older career, a new one, buying at the depot's counter, what's saved, which rides come.
