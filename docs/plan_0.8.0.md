@@ -69,6 +69,7 @@ with exactly these names; nearest: Diamond Radio UK, Diamond FM (dead US mark), 
 
 **MP3 awards.** The story: the fare you see is your 10 %, the company keeps 90 %. A song when the fares you've earned reach
 $5,000, $10,000, $25,000, $50,000 and $75,000 (owner, 2026-12-30), with a proud message ("You made us $50,000!" at $5,000). Money itself doesn't change. Tips don't count **(D)**.
+Every car totalled takes its $10,000 off that sum, paid off or not; a song already given stays (owner, 2027-01-01).
 The sixth song comes at the win, not from fares: it plays over the beach ending and then joins the MP3s; one for a male driver, one for a female (owner, 2026-12-30).
 
 Built 2026-12-30: radio.gd `AWARDS` / `_awards`, key 4 (pad: D-pad down after the channels), < / > = another song; careers already past a sum get theirs one by one.

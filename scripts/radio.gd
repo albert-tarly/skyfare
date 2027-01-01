@@ -11,7 +11,7 @@ extends Node
 const STATIONS := ["crown", "palace", "scanner", "mp3"]   # what can be on
 const CHANNELS := ["crown", "palace"]              # the assigned ones: keys 1, 2
 const TRACKS := {"crown": ["synthwave", "breakbeat"], "palace": ["secrets_in_the_smog", "noir_jazz", "orchestral"], "scanner": []}
-## MP3s (key 4, plays anywhere, no static): the company's thanks, one for each Economy.SONG_AT of fares; the last one comes with the win.
+## MP3s (key 4, plays anywhere, no static): the company's thanks, one for each Economy.SONG_AT of fares less the cars totalled; the last one comes with the win.
 ## state.radio.songs = the ones they have, song / song_t = where it stopped.
 const AWARDS := ["rusty_workhorse_taxi", "thanks_to_the_skyline", "iron_signal", "salt_air_luxury", "great_big_town"]
 const WIN_SONGS := ["empty_heart_heavy_hands", "tailored_coat"]   # a man at the wheel, a woman
@@ -209,7 +209,7 @@ func _awards(delta: float) -> void:
 	if _award_quiet < AWARD_AFTER:
 		return
 	_award_quiet = 0.0
-	var earned := CareerStats.fares(state.stats)
+	var earned := CareerStats.worth(state.stats)
 	for i in AWARDS.size():
 		if earned >= float(Economy.SONG_AT[i]) and give(state, AWARDS[i]):
 			var made: float = float(Economy.SONG_AT[i]) * Economy.COMPANY_TIMES

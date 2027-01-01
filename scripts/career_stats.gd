@@ -36,9 +36,14 @@ static func money(s: Dictionary, amount: float, what: String, day: int) -> void:
 		s.best_day_no = day
 
 
-## Earned in fares, vouchers too, tips not: what the MP3 awards go by (radio.gd).
+## Earned in fares, vouchers too, tips not.
 static func fares(s: Dictionary) -> float:
 	return float((s["in"] as Dictionary).get("BANK_FARE", 0.0)) + float((s["in"] as Dictionary).get("BANK_VOUCHER", 0.0))
+
+
+## What the MP3 awards go by (radio.gd): the fares less every car totalled, its debt paid off or not (owner, 2027-01-01).
+static func worth(s: Dictionary) -> float:
+	return fares(s) - float(s.wrecks) * Economy.TOTALLED_DEBT
 
 
 ## A passenger was taken to the drop-off.
