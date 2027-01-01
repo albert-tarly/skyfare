@@ -1,7 +1,7 @@
 """Cuts the radio trailer of 0.8.0 (about 80 s) from the r_* shots of scripts/trailer_shots.gd.
 
   python tools/render_trailer.py --project <copy> --out <folder> --lang uk r_dial r_city r_driver r_exec r_coast r_vip r_patrol r_shady r_award r_partier logo
-  python tools/make_radio_trailer.py --shots <folder> --out export/trailer/<name>.mp4 [--lang uk]
+  python tools/make_radio_trailer.py --shots <folder> --out export/trailer/<name>.mp4 [--lang uk] [--tall]   (tall = 9:16, the shots filmed with --tall too)
 
 The shots carry the game's own sound (engine, city, passengers); the radio itself (music, static, announcers) is laid on here, so
 that a song runs on over a cut. CUT = the pictures, each as long as what is said over it; MUSIC = which song from which clip.
@@ -46,8 +46,9 @@ def main():
     p.add_argument("--out", required=True)
     p.add_argument("--lang", default="uk", choices=["en", "uk", "ru"])
     p.add_argument("--song-from", type=float, default=60.0, help="s into the award song")
+    p.add_argument("--tall", action="store_true")
     a = p.parse_args()
-    w, h = 1920, 1080
+    w, h = (1080, 1920) if a.tall else (1920, 1080)
     tmp = os.path.splitext(os.path.abspath(a.out))[0] + "_parts"
     os.makedirs(tmp, exist_ok=True)
     table = caption_table(a.lang)
@@ -143,15 +144,17 @@ def main():
     if abs(seconds(wav) - total) > 0.2:
         raise SystemExit("the sound is %.1f s, the film %.1f s" % (seconds(wav), total))
 
+    # (tall: bigger, above the buttons the apps lay over the bottom of the picture)
+    size, side, edge, title, top = (58, 70, int(h * 0.15), 72, 170) if a.tall else (44, 240, 46, 64, 60)
     with open(os.path.join(tmp, "subs.ass"), "w", encoding="utf-8") as f:
         f.write("[Script Info]\nPlayResX: %d\nPlayResY: %d\nWrapStyle: 0\n\n[V4+ Styles]\nFormat: Name,Fontname,Fontsize,PrimaryColour,OutlineColour,"
                 "BackColour,Bold,BorderStyle,Outline,Shadow,Alignment,MarginL,MarginR,MarginV\n" % (w, h))
-        f.write("Style: Say,Roboto,44,&H00FFFFFF,&H00100810,&H80000000,0,1,3,1,2,240,240,46\n")
-        f.write("Style: Air,Roboto,44,&H00D9BEFF,&H00100810,&H80000000,1,1,4,1,2,240,240,46\n")   # the Radio app's pink
-        f.write("Style: Title,Roboto,64,&H00AD73FF,&H00100810,&H80000000,1,1,3,1,7,70,60,60\n")
+        f.write("Style: Say,Roboto,%d,&H00FFFFFF,&H00100810,&H80000000,0,1,3,1,2,%d,%d,%d\n" % (size, side, side, edge))
+        f.write("Style: Air,Roboto,%d,&H00D9BEFF,&H00100810,&H80000000,1,1,4,1,2,%d,%d,%d\n" % (size, side, side, edge))   # the Radio app's pink
+        f.write("Style: Title,Roboto,%d,&H00AD73FF,&H00100810,&H80000000,1,1,3,1,7,70,60,%d\n" % (title, top))
         f.write("\n[Events]\nFormat: Layer,Start,End,Style,Text\n")
         for s, e, text, style in sorted(subs):
-            f.write("Dialogue: 0,%s,%s,%s,%s\n" % (stamp(s), stamp(e), style, text))
+            f.write("Dialogue: 0,%s,%s,%s,%s\n" % (stamp(s), stamp(e), style, text.replace(" є.", "\\hє.")))   # (never a line that begins with "є.")
         for s, e, text in titles:
             f.write("Dialogue: 1,%s,%s,Title,{\\fad(150,300)}%s\n" % (stamp(s), stamp(e), text))
     esc = lambda x: x.replace("\\", "/").replace(":", "\\:")

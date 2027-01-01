@@ -1144,7 +1144,10 @@ func _clear_way() -> void:
 
 ## The phone, big, with its Radio app open, bottom left as in the game.
 func _radio_phone(big: float) -> void:
-	big *= get_viewport().get_visible_rect().size.y / 1080.0   # (the same share of the picture in drafts)
+	var vs := get_viewport().get_visible_rect().size
+	big *= vs.y / 1080.0   # (the same share of the picture in drafts)
+	if tall:
+		big = 2.1 * vs.x / 1080.0   # (the whole width, over the taxi)
 	for c in get_tree().root.find_children("*", "CanvasLayer", true, false):
 		if c.get_script() and str(c.get_script().resource_path).ends_with("/phone.gd"):
 			_keep = [c]
@@ -1152,7 +1155,7 @@ func _radio_phone(big: float) -> void:
 			c.set("_open", true)
 			c.visible = true
 			c.scale = Vector2(big, big)
-			c.offset = Vector2(0.0, get_viewport().get_visible_rect().size.y * (1.0 - big))
+			c.offset = Vector2(0.0, vs.y * (1.0 - big)) if not tall else Vector2(0.0, vs.y * 0.53 - (vs.y - 18.0) * big)
 
 
 func _behind() -> void:
@@ -1193,7 +1196,7 @@ func _shot_r_city() -> void:
 		t[0] += get_process_delta_time()
 		var p := _car().global_position
 		var a := lerpf(-0.9, 0.7, smoothstep(0.0, 6.5, t[0]))
-		_outside(p + Vector3(-9.5 * cos(a), 2.6, 9.5 * sin(a)), p + Vector3(3.0, 0.4, 0.0), 58.0)
+		_outside(p + Vector3(-9.5 * cos(a), 2.6, 9.5 * sin(a)), p + Vector3(3.0 if not tall else 1.5, 0.4, 0.0), 58.0)
 	_in("city")
 	await _s(6.5)
 	_out("city")
@@ -1202,7 +1205,7 @@ func _shot_r_city() -> void:
 	await _place(Vector3(World.street_centre(-1050.0), LANES + 110.0, World.street_centre(STREET)), Vector3.RIGHT, 40.0)
 	_cover = func() -> void:
 		var p := _car().global_position
-		_outside(p + Vector3(13.0, 2.6, 5.0), p - Vector3(24.0, -2.0, 2.0), 60.0)
+		_outside(p + Vector3(13.0, 2.6, 5.0), p - Vector3(24.0, -2.0, 2.0 if not tall else 3.0), 60.0)   # (tall: nearer the middle, the jam still in the picture)
 	_jam()
 	await _s(0.3)
 	_in("traffic")
@@ -1213,7 +1216,7 @@ func _shot_r_city() -> void:
 	await _place(Vector3(World.street_centre(-1050.0), World.SMOG_TOP + 14.0, World.street_centre(STREET)), Vector3.RIGHT, 40.0)
 	_cover = func() -> void:
 		var p := _car().global_position
-		_outside(p + Vector3(-10.0, 5.5, -4.5), p + Vector3(12.0, -1.0, 1.0), 60.0)
+		_outside(p + Vector3(-10.0, 5.5, -4.5), p + Vector3(12.0, -1.0, 1.0 if not tall else 2.0), 60.0)
 	await _s(0.3)
 	_in("smog")
 	await _s(11.5)

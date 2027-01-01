@@ -87,7 +87,7 @@ func pick(id: String) -> void:
 	if state.has(id) or not state.buy(id):
 		Sfx.ui("k/error_003", -6.0)
 		return
-	Sfx.ui("fs/repair_wrench", -6.0)
+	Sfx.ui("fs/cash" if id == "crown" else "fs/repair_wrench", -6.0)   # (a permit alone: nothing to fit to the car; owner, 2027-01-01)
 	state.say(tr("MSG_FITTED_" + id.to_upper()), "good", "permit")
 	_draw_card()
 
@@ -178,6 +178,6 @@ func _messages(delta: float) -> void:
 			Sfx.play("fs/phone_offer", -6.0)
 			state.send_permit(id)   # (stays in the phone's Messages app)
 			var text := tr("MSG_PERMIT_" + id.to_upper())
-			state.say(text if id == "smog" else text % Economy.money(Economy.CROWN_PERMIT_PRICE), "good", "permit_" + id)
+			state.say(text if id == "smog" else text % Economy.money(Economy.CROWN_PERMIT_PRICE), "good", "permit_" + id, "messages")
 			_quiet = 0.0   # (the other one a little later)
 			return

@@ -18,6 +18,7 @@ const CROWN_MULTIPLIER := 2.2
 const SUBURB_MULTIPLIER := 1.3       # long trips out to the coast (they also pay by distance)
 const SUBURB_OFFER_SHARE := 0.125    # share of city offers that go out to the suburbs
 const TIP_MAX := 0.3                 # up to +30% for a very happy passenger
+const TIP_STARS := 4                 # fewer stars than this = no tip (owner, 2027-01-01); only a bonus promised on the screen is paid (Shady, Streamer)
 const TIP_FROM := 61.0               # no tip at this patience or less (a ride of ~0.85 x the estimate)
 
 # Stars (owner, 2026-12-20): on time (the estimate) = 4, a third faster = 5, 3 only when late by well over half.

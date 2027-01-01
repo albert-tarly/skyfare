@@ -5,7 +5,7 @@ extends Node
 
 ## A message for the player. `level`: "feed" (routine, small, top-left), "good" / "warn" / "danger"
 ## (a banner, top centre). `id`: the same id twice refreshes one banner instead of stacking two.
-signal message(text: String, level: String, id: String)
+signal message(text: String, level: String, id: String, app: String)
 signal game_over(title: String, text: String)
 signal moved(amount: float, what: String)   # any money in or out, with its BANK_* key (the HUD's fly-in)
 signal morning()                     # 06:00: a new day began and the lease was taken (or missed)
@@ -299,12 +299,13 @@ func add_rating(stars: float) -> void:
 	if rides >= Economy.RATING_MIN_RIDES and rating() < Economy.RATING_FIRE_BELOW and rule("firing"):
 		_end(tr("END_FIRED_TITLE"), tr("END_FIRED_RATING") % Economy.RATING_FIRE_BELOW)
 	elif rides >= Economy.RATING_WARN_RIDES and rating() < Economy.RATING_WARN_BELOW and rule("firing"):
-		say(tr("MSG_RATING_LOW") % [rating(), Economy.RATING_FIRE_BELOW], "warn", "rating")
+		say(tr("MSG_RATING_LOW") % [rating(), Economy.RATING_FIRE_BELOW], "warn", "rating", "farewell")
 
 
-func say(text: String, level := "feed", id := "") -> void:
+## `app` = the phone app it comes from (PhoneIcons.COLORS): its icon stands by the text.
+func say(text: String, level := "feed", id := "", app := "") -> void:
 	print("[game] ", KeyCaps.plain(text))
-	message.emit(text, level, id)
+	message.emit(text, level, id, app)
 
 
 ## The computer's language if the game has it (e.g. "uk_UA" -> "uk"), otherwise English.
@@ -329,13 +330,13 @@ func _charge_lease(for_day := -1) -> void:
 	if money < 0.0:
 		strikes += 1
 		Sfx.play("k/error_003", -2.0, 0.7)
-		say(tr("MSG_LEASE_MISSED") % [d, strikes, Economy.MAX_STRIKES], "danger")
+		say(tr("MSG_LEASE_MISSED") % [d, strikes, Economy.MAX_STRIKES], "danger", "", "bank")
 		if strikes >= Economy.MAX_STRIKES and rule("firing"):
 			_end(tr("END_FIRED_TITLE"), tr("END_FIRED_LEASE"))
 	else:
 		strikes = 0
 		lease_paid = lease > 0.0
-		say(tr("MSG_LEASE_PAID") % [d, Economy.money(due)], "good")
+		say(tr("MSG_LEASE_PAID") % [d, Economy.money(due)], "good", "", "bank")
 
 
 ## The career ends some other way (e.g. jail, police.gd).

@@ -239,7 +239,7 @@ func _to_bed(t: float) -> void:
 	_m.key(a + 4.15, {"f": 0.05, "lift": heel})
 	_m.key(a + 5.15, PadMoves.spot(bed, {"f": -1.38, "hy": 0.0}))
 	_m.marks["close"] = a + 4.9
-	_m.sounds = [[_m.marks.hatch, "k/impactMetal_light_003", -16.0, 0.6], [_m.marks.close + 0.9, "k/impactMetal_light_004", -12.0, 0.6]]
+	_m.sounds = [[_m.marks.close + 0.9, "k/impactMetal_light_004", -12.0, 0.6]]   # (opening: only the motor; owner, 2027-01-01)
 	length = a + 6.4
 	_light.position = Vector3(-2.7, 1.2, 1.6)
 	_views = [[0.0, Vector3(4.6, 0.7, 2.4), Vector3(1.2, -0.2, -0.1), Vector3(4.4, 0.65, 2.2)],

@@ -33,7 +33,6 @@ const CAREER_W := 440.0
 const GOAL_W := 200.0
 const DELTA_SHOWN := 2
 const DELTA_TIME := 3.0               # s a money move stays next to the balance
-const PENALTIES := ["BANK_FINES", "BANK_IMPOUND", "BANK_PAX_FINE"]   # the only money out shown in red (owner, 2026-12-20)
 const FEED_TIME := 5.0
 const FEED_MAX := 3
 const FEED_Y := 0.34                 # notices end this far down the screen (above the car)
@@ -374,7 +373,7 @@ func _on_moved(amount: float, what: String) -> void:
 			e.amount = float(e.amount) + amount
 			e.time = _now
 			return
-	var color := HudKit.GOOD if amount > 0.0 else (HudKit.DANGER if what in PENALTIES else HudKit.INFO)
+	var color := HudKit.GOOD if amount > 0.0 else (HudKit.DANGER if what in HudKit.PENALTIES else HudKit.INFO)
 	var l := HudKit.label(17, color, _delta)
 	l.visible = false
 	_deltas.append({"amount": amount, "key": what, "time": _now, "label": l})
@@ -382,16 +381,16 @@ func _on_moved(amount: float, what: String) -> void:
 
 # ---------------------------------------------------------------- D feed, C banners
 
-func _on_message(text: String, level: String, id: String) -> void:
+func _on_message(text: String, level: String, id: String, app: String) -> void:
 	if level == "feed":
-		_feed_add(text)
+		_feed_add(text, app)
 	else:
-		_banner(text, level, id)
+		_banner(text, level, id, app)
 
 
 ## A notice: big text, and its hint on a smaller second line: the part after a line break, or a closing
 ## "(...)" (owner, 2026-12-10: "Navi: Fuel, nearest (0 cancels)" -> "0 cancels" under it).
-func _feed_add(text: String) -> void:
+func _feed_add(text: String, app := "") -> void:
 	for f in _feed:   # the same notice again: refresh it instead of stacking a copy
 		if str(f.text) == text:
 			f.time = _now
@@ -409,8 +408,19 @@ func _feed_add(text: String) -> void:
 	for part in [[main, 26, HudKit.NOTICE, 8], [hint, 19, HudKit.INFO, 6]]:
 		if str(part[0]) == "":
 			continue
-		var l := HudKit.label(int(part[1]), part[2], box)
+		var l := HudKit.label(int(part[1]), part[2])
 		l.text = str(part[0])
+		if app != "" and l.text == main:   # its app's icon in front, the two together in the middle
+			var row := HudKit.hbox(12, box)
+			row.alignment = BoxContainer.ALIGNMENT_CENTER
+			row.add_child(PhoneIcons.one(app, 24.0, true))
+			row.add_child(l)
+			l.add_theme_constant_override("outline_size", int(part[3]))
+			if l.get_theme_font("font").get_string_size(l.text, HORIZONTAL_ALIGNMENT_LEFT, -1, int(part[1])).x > FEED_W - 60.0:
+				l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+				l.custom_minimum_size.x = FEED_W - 60.0
+			continue
+		box.add_child(l)
 		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		l.add_theme_constant_override("outline_size", int(part[3]))
@@ -432,7 +442,7 @@ func _update_feed(now: float) -> void:
 
 ## A banner: shown if there's room (a danger pushes out a lesser one), else it waits its turn.
 ## The same id (or the same text) again only refreshes it.
-func _banner(text: String, level: String, id := "") -> void:
+func _banner(text: String, level: String, id := "", app := "") -> void:
 	var key := id if id != "" else text
 	var now := _now
 	for b in _banners:
@@ -448,7 +458,7 @@ func _banner(text: String, level: String, id := "") -> void:
 			b.text = text
 			b.level = level
 			return
-	var nb := {"key": key, "text": text, "level": level, "until": 0.0, "node": null, "label": null}
+	var nb := {"key": key, "text": text, "level": level, "until": 0.0, "app": app, "node": null, "label": null}
 	if level == "danger":
 		_queue.push_front(nb)
 	else:
@@ -482,9 +492,13 @@ func _update_banners(now: float) -> void:
 		var b: Dictionary = _queue.pop_front()
 		b.until = now + float(BANNER_TIME[b.level])
 		var p := HudKit.panel()
-		var l := HudKit.label(19, HudKit.INFO, p)
+		var row := HudKit.hbox(12, p)
+		if str(b.app) != "":
+			row.add_child(PhoneIcons.one(str(b.app), 26.0))
+		var l := HudKit.label(19, HudKit.INFO, row)
+		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		l.custom_minimum_size.x = TOP_W - 30.0
+		l.custom_minimum_size.x = TOP_W - 30.0 - (38.0 if str(b.app) != "" else 0.0)
 		b.node = p
 		b.label = l
 		_style_banner(b)

@@ -37,9 +37,9 @@ Not in 0.8.0: depot upgrades (engine, tank, armour), payment refusals, retiremen
 
 ## 3. Phone
 
-- Tab opens and closes the phone, on the last app used. X = previous app, B = next.
+- Tab opens the phone, always on Farewell, then goes to the next app; Shift+Tab = the one before; X closes it (owner, 2027-01-01).
 - Gamepad: D-pad up opens and closes; held, with left / right, it switches apps.
-- Apps: Farewell, Messages (what the leasing company writes stays there; owner, 2026-12-30), SMOGBANK, Navi, and the new media app. How to play and the tutorial must show the new keys.
+- Apps, in this order (owner, 2027-01-01): Farewell, Navi, Messages (what the leasing company writes stays there; owner, 2026-12-30), SMOGBANK, and the new media app. How to play and the tutorial must show the new keys.
 
 ## 4. Media app
 

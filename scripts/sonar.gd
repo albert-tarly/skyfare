@@ -86,12 +86,12 @@ func _process(delta: float) -> void:
 				Economy.money(Economy.SMOG_PERMIT_PRICE)], "warn", "permit")
 		elif b == 3:
 			_cooldown_left = cooldown
-			Sfx.play("k/error_004", -10.0, 0.7)   # dead click
+			_fail_sound(b)
 			if state:
 				state.say(tr("MSG_SONAR_OFFLINE"))
 		elif b == 2 and randf() < MISFIRE_CHANCE:
 			_cooldown_left = cooldown
-			Sfx.play("k/computerNoise_000", -12.0, 0.8, "Effects", 0.0, 0.5)   # a sputter, no ping
+			_fail_sound(b)
 			if state:
 				state.say(tr("MSG_SONAR_MISFIRE"))
 		else:
@@ -117,13 +117,22 @@ func _auto(delta: float, off: bool, band: int) -> void:
 			_held = -1.0
 			state.set_auto_sonar(not state.auto_sonar())
 	_auto_left -= delta
-	if not state.auto_sonar() or off or band == 3 or state.paused or not World.in_smog(car.global_position):
+	if not state.auto_sonar() or off or state.paused or not World.in_smog(car.global_position):
 		return
 	if _auto_left <= 0.0 and _cooldown_left <= 0.0:
 		_auto_left = AUTO_EVERY
-		if band == 2 and randf() < MISFIRE_CHANCE:
+		if band == 3 or band == 2 and randf() < MISFIRE_CHANCE:   # (heard, as by hand; owner, 2027-01-01)
+			_fail_sound(band)
 			return
 		ping(-9.0)
+
+
+## No ping came out: a dead click (offline) or a sputter (a misfire), by hand and from the auto-sonar alike.
+func _fail_sound(band: int) -> void:
+	if band == 3:
+		Sfx.play("k/error_004", -10.0, 0.7)
+	else:
+		Sfx.play("k/computerNoise_000", -12.0, 0.8, "Effects", 0.0, 0.5)
 
 
 ## Sends a ping as far as the sonar's health allows (tests call this directly).

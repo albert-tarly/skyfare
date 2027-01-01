@@ -921,6 +921,7 @@ func _unfold_order(want: Dictionary, delta: float) -> void:
 ## One physics step: works out what they are doing, poses the body (Models.pose with `lean`, the car's
 ## sway) and moves the hands.
 func pose(lean: Vector2, delta: float) -> void:
+	_sway = lean.x
 	_t += delta
 	var want := _stance(delta)
 	if type == "STREAMER" and SELFIE_HAND == "L":
@@ -1635,6 +1636,14 @@ func _flat_bag() -> bool:
 	return _lap is SwingBag and (_lap as SwingBag).flat
 
 
+## The VIP woman's elbows with her hands on the bag: room between them and her body (owner, 2027-01-01). [sitting straight, leaning
+## all the way towards that arm (the shoulder comes down to the hand: further out, or the elbow goes into her side), away from it
+## (the shoulder goes up: lower, or the elbow lifts like a wing)]; x = out.
+const PURSE_ELBOW := [Vector3(0.7, -0.33, 0.17), Vector3(0.85, -0.2, 0.15), Vector3(0.6, -0.4, 0.2)]
+const PURSE_LEAN := 0.3      # rad: all the way
+var _sway := 0.0             # the cab's sideways lean now (+ = to their right)
+
+
 ## Hand `h` towards anchor `what` (wrist spot, person space), smoothed; elbow out and back.
 func _place_hand(h: String, what: String, delta: float) -> void:
 	var ik: SkeletonModifier3D = _ik.get(h)
@@ -1771,6 +1780,10 @@ func _place_hand(h: String, what: String, delta: float) -> void:
 		pole = Vector3(s * 0.6, -0.15, 0.3)
 	elif what == "ring":
 		pole = Vector3(s * 0.45, -0.6, -0.2)
+	elif what == "purse" and type == "VIP" and _lap is SwingBag:
+		var tip := clampf(_sway * s / PURSE_LEAN, -1.0, 1.0)   # (+ = towards this arm)
+		var out := (PURSE_ELBOW[0] as Vector3).lerp(PURSE_ELBOW[1 if tip > 0.0 else 2], absf(tip))
+		pole = Vector3(s * out.x, out.y, out.z)
 	elif what in ["purse", "stick"]:   # elbows by the sides, a little out
 		pole = Vector3(s * 0.35, -0.5, 0.2)
 	elif what == "brace":   # the elbow out to the side and forward: the arm swings round to the bag

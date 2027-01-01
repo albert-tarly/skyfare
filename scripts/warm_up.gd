@@ -42,6 +42,8 @@ func _ready() -> void:
 			_jobs.append(_face.bind(m, skin))
 	_jobs.append(LipTrack.at.bind("", 0.0))   # (reads the mouths' file)
 	_jobs.append(_camera)
+	for id: String in Radio.TRACKS.crown + Radio.TRACKS.palace + Radio.AWARDS + ["noise_fm"]:   # (else the Radio app's first opening waits for them)
+		_jobs.append(Radio._stream.bind(id))
 	for type: String in Passengers.TYPES:
 		var row: Dictionary = Passengers.TYPES[type]
 		var style := int(row.get("style", 0))

@@ -612,7 +612,7 @@ func _navi(what: String) -> void:
 	var phone: Node = refs.phone
 	if (nav.get("service") as Dictionary).is_empty():
 		if not (bool(phone.get("_open")) and str(phone.get("_app")) == "navi"):
-			_tap("app_next" if bool(phone.get("_open")) else "phone", 0.5)
+			_tap("phone", 0.5)   # (opens it, then the next app)
 		else:
 			_tap("navi_depot" if what == "depot" else "pick_%d" % (["fuel", "food", "pod"].find(what) + 1), 0.6)
 		return
@@ -653,7 +653,7 @@ func _choose() -> void:
 		_tap("route_cancel")
 		return
 	if not (bool(phone.get("_open")) and str(phone.get("_app")) == "farewell"):
-		_tap("app_next" if bool(phone.get("_open")) else "phone", 0.5)
+		_tap("phone", 0.5)   # (opens it, then the next app)
 		return
 	if offers.is_empty():
 		return

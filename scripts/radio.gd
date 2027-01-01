@@ -215,7 +215,7 @@ func _awards(delta: float) -> void:
 			var made: float = float(Economy.SONG_AT[i]) * Economy.COMPANY_TIMES
 			Sfx.play("fs/phone_offer", -6.0)
 			state.send("FAREWELL_NAME", "SONG", [made, TITLES[AWARDS[i]]])
-			state.say(tr("MSG_SONG") % [Economy.money(made), TITLES[AWARDS[i]]], "good", "song")
+			state.say(tr("MSG_SONG") % [Economy.money(made), TITLES[AWARDS[i]]], "good", "song", "radio")
 			return
 
 
@@ -460,7 +460,7 @@ func _volume_keys(delta: float) -> void:
 		Career.set_volume("music", v)
 		Sfx.apply_volume("music", v)
 	if not app_open:   # (the app shows it itself)
-		state.say(tr("RADIO_VOLUME") % roundi(v * 100.0), "feed", "radio_volume")
+		state.say(tr("RADIO_VOLUME") % roundi(v * 100.0), "feed", "radio_volume", "radio")
 
 
 func _play(now: Dictionary, silent: bool, scanner: bool) -> void:

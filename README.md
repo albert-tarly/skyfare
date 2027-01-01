@@ -67,8 +67,8 @@ car is: quit out in the city and you carry on from that spot.
 | Climb / descend | Space / Ctrl | Right stick Y |
 | Boost | Shift | A |
 | Sonar ping (needs the Smog Permit); held: auto-sonar off / on | R | Y |
-| Phone: open / close | Tab | D-pad up |
-| Phone: previous / next app (ride offers, Messages, bank, Navi, Radio) | X / B | D-pad up held + left / right |
+| Phone: open / close | Tab / X | D-pad up |
+| Phone: previous / next app (ride offers, Navi, Messages, bank, Radio) | Shift+Tab / Tab | D-pad up held + left / right |
 | Accept ride 1 / 2 / 3 | 1 / 2 / 3 | D-pad left / down / right |
 | Bank app: pay $1,000 of the debt / pay it all | 1 / 2 | D-pad left / down |
 | Navi app: route to the nearest fuel / food / sleep pods (again: next nearest) | 1 / 2 / 3 | D-pad left / down / right |

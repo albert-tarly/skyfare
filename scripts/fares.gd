@@ -242,7 +242,7 @@ func _physics_process(delta: float) -> void:
 func accept(index: int) -> void:
 	if stage != Stage.NONE:
 		Sfx.play("k/error_001", -10.0)
-		state.say(tr("PHONE_BUSY"))
+		state.say(tr("PHONE_BUSY"), "feed", "", "farewell")
 		return
 	if index >= offers.size():
 		return
@@ -258,7 +258,7 @@ func accept(index: int) -> void:
 	_show_marker(fare.pickup_info, Color(1.0, 0.8, 0.2), true)
 	state.save_game()
 	state.say(tr("MSG_ACCEPTED") % [Economy.money(fare.price),
-		StopNames.display_name(fare.pickup_info), StopNames.display_name(fare.dropoff_info)])
+		StopNames.display_name(fare.pickup_info), StopNames.display_name(fare.dropoff_info)], "feed", "", "farewell")
 
 
 func _make_offers() -> void:
@@ -728,7 +728,7 @@ func _complete() -> void:
 	var tip: float = s.tip
 	if s.paid:
 		paid_rides += 1
-		state.say(tr("MSG_PAID") % [Economy.money(pay), Economy.money(tip), stars], "good" if stars >= 3 else "warn")
+		state.say(tr("MSG_PAID") % [Economy.money(pay), Economy.money(tip), stars], "good" if stars >= 3 else "warn", "", "farewell")
 		Sfx.play("fs/cash", -6.0)
 		if tip > 0.0:
 			var tw := create_tween()
@@ -737,7 +737,7 @@ func _complete() -> void:
 		if stars <= 2:
 			Sfx.play("k/error_003", -8.0, 0.8)
 	else:
-		state.say(tr("MSG_NOT_PAID"), "warn")
+		state.say(tr("MSG_NOT_PAID"), "warn", "", "farewell")
 		Sfx.play("k/error_003", -4.0, 0.8)
 	for note: String in s.notes:
 		state.say(note.trim_prefix("!"), "warn" if note.begins_with("!") else "good")
@@ -783,6 +783,7 @@ func _settle() -> Dictionary:
 	var tip := pay * Economy.TIP_MAX * clampf((patience - Economy.TIP_FROM) / (100.0 - Economy.TIP_FROM), 0.0, 1.0) * (1.0 - dmg / 200.0) * float(fare.get("tip_rate", 1.0))
 	var bumps: int = fare.bumps
 	var hard: int = fare.hard
+	var promised := 0.0   # a bonus agreed on the way: paid whatever the stars
 	match str(fare.type):
 		"EXEC":
 			var est: float = fare.est
@@ -807,7 +808,7 @@ func _settle() -> Dictionary:
 				notes.append(_ptr("MSG_PAX_PARTIER_TRIPLE"))
 		"SHADY":
 			if fare.tail == "lost":
-				tip += float(fare.price) * Economy.PAX_SHADY_TAIL_BONUS
+				promised = float(fare.price) * Economy.PAX_SHADY_TAIL_BONUS
 		"ELDER":
 			if bumps == 0:
 				stars = 5
@@ -819,13 +820,16 @@ func _settle() -> Dictionary:
 		"STREAMER":
 			if fare.dare_done:
 				stars += 1
-				tip += float(fare.price) * Economy.PAX_STREAMER_DARE
+				promised = float(fare.price) * Economy.PAX_STREAMER_DARE
 			if hard > 0:
 				stars -= 2
 		"WORKER":
 			tip = tip if fare.tips else 0.0
 	out.stars = clampi(stars, 1, 5)
 	out.pay = roundf(pay)
+	if out.stars < Economy.TIP_STARS:
+		tip = 0.0
+	tip += promised
 	tip *= 1.0 + Economy.RADIO_TIP * clampf(float(fare.get("radio", 0.0)) / maxf(float(fare.t), 1.0), -1.0, 1.0)
 	out.tip = roundf(tip)
 	out.paid = true
@@ -1239,13 +1243,13 @@ func moved() -> void:
 ## Key 0 on the way to a pickup: the driver drops the ride for a fee (no star lost).
 func _call_off() -> void:
 	state.charge(Economy.CALL_OFF_FEE, "BANK_CALL_OFF")
-	state.say(tr("MSG_CALLED_OFF") % Economy.money(Economy.CALL_OFF_FEE), "warn")
+	state.say(tr("MSG_CALLED_OFF") % Economy.money(Economy.CALL_OFF_FEE), "warn", "", "farewell")
 	Sfx.play("k/error_003", -4.0, 0.8)
 	_finish()
 
 
 func _cancelled() -> void:
-	state.say(tr("MSG_CANCELLED"), "warn")
+	state.say(tr("MSG_CANCELLED"), "warn", "", "farewell")
 	Sfx.play("k/error_003", -4.0, 0.8)
 	state.add_rating(2)
 	_finish()

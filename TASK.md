@@ -196,7 +196,7 @@ Both are fitted at the Fly-By-Night Leasing depot; a phone message says when one
 | Farewell app offers a choice of rides and shows a name, never the passenger type | Built |
 | Each passenger's own rating hints at their type (ranges overlap; Old-Timers highest, Partiers lowest); lower-rated rides pay more, up to +15 %, for their risk; shown on the ride card and in the app during the ride (owner, 2026-12-28) | Built, needs playtest |
 | Pickups at wall pads, rooftops, mid-air platforms and suburb houses, with names and addresses | Built |
-| Patience, pay, tips and stars that react to how you fly. On time = 4 stars, a third faster = 5, 3 only when late by well over half (owner, 2026-12-20) | Built |
+| Patience, pay, tips and stars that react to how you fly. On time = 4 stars, a third faster = 5, 3 only when late by well over half (owner, 2026-12-20). 3 stars or fewer = no tip, except a bonus promised on the screen: the Shady's tail, the Streamer's dare (owner, 2027-01-01) | Built |
 | Passengers only say what is true for the ride (tips, stars, floors, the driver's rating). A hello that names a place sends a share of rides there: Exec "Paragon Tower, top floor", Crown resident "Halcyon Gallery, level 3" (Farewell shows the same name). The driver says the real rating 3.5-5.0 ("Don't ask" below), chat: cool 4.7+, mid, gross under 3.5 (owner, 2026-12-21) | Built, voiced (owner-reviewed takes in; ru Partier goodbye female: owner makes it by hand) |
 | 10 types with their own rules, events and voiced dialogue in 3 languages | Built |
 | Varied looks, skin tones, hair and clothes; same-sex couples and partners | Built |
@@ -292,7 +292,7 @@ build from it before that.
 | Title theme | Agreed |
 | Media app on the phone: a Lanes and Crown station with absurd news and adverts, a suburb station with jazz and posh news, a scanner that works everywhere, and MP3s awarded by the leasing company. No stations in the smog or over the sea. Free from the start (owner, 2026-12-30) | Agreed for 0.8.0, [details](docs/plan_0.8.0.md) |
 | Music slightly changes passengers' patience and tips, and the driver's rage (owner, 2026-12-30) | Built for music (at most 10 %), needs playtest; adverts and MP3s to come |
-| Phone: Tab opens and closes it, X and B switch apps back and forth (owner, 2026-12-30) | Built, needs playtest |
+| Phone: Tab opens it (on Farewell) and goes to the next app, Shift+Tab to the one before, X closes it; folded = app icons with red badges (owner, 2027-01-01). Shift+Tab is also the Steam overlay's own key: settle before the Steam build | Built, needs playtest |
 | F3 shows FPS, frame time and quality level (owner, 2026-12-30) | Agreed for 0.8.0 |
 | AI voices (ElevenLabs) for everyone, story characters included; the older gibberish-voice idea is dropped | Built, except the story cast |
 | Every spoken line has a subtitle | Built |

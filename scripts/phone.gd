@@ -1,12 +1,12 @@
 extends CanvasLayer
-## The driver's phone, bottom-left. Tab opens and closes it, on the last app used; X / B = the app before / after (pad:
-## D-pad up, held with left / right; owner, 2026-12-30). Apps: Farewell (ride offers, 1-3 accepts), Messages (GameState.inbox:
-## they stay there, the unread count on its tab and on the pill), Bank (the statement:
+## The driver's phone, bottom-left. Tab opens it, always on Farewell (owner, 2027-01-01), then goes to the next app, Shift+Tab to the one before, X closes it
+## (pad: D-pad up, held with left / right). Apps: Farewell (ride offers, 1-3 accepts), Messages (GameState.inbox:
+## they stay there, the unread count on its tab and on its icon), Bank (the statement:
 ## every charge and payout, GameState.ledger, by day; mouse wheel / PgUp PgDn / pad right scroll it), Navi (the nearest fuel / food / sleep pods / home:
 ## 1-3 or H sets a route there, the same key again the next nearest, 0 cancels; no rides while a route is on), Radio (< / >
 ## held = auto scan, a tap = a step by hand; 1 / 2 = the assigned channels, 3 = off; radio.gd).
-## Farewell folds into a small pill when a ride starts, when hidden, or when the mirror takes the bottom of the screen; the
-## pill pulses when new offers come in. A second pill shows for a few seconds when money moves.
+## Folded (a ride starts, closed, the mirror takes the bottom of the screen) it is a pill: the apps as icons with red badges
+## (phone_icons.gd) and a few words on what matters now; the pill pulses when new offers come in. A second pill shows for a few seconds when money moves.
 
 var fares: Node
 var car: Node3D
@@ -15,16 +15,16 @@ var navigator: Node
 var needs: Node
 var radio: Radio
 
-const WIDTH := 440.0
+const WIDTH := 476.0   # (the tabs' row: five icons with their names)
 const PULSE_TIME := 4.0
 const BANK_PILL_TIME := 5.0
 const BANK_LINES := 11               # lines of the statement at a time, the days' headings too
 const BANK_STEP := 3                 # entries a notch of the wheel
 const BANK_PAGE := 8                 # ... PgUp / PgDn, the pad
-const BANK_GREEN := Color(0.3, 0.85, 0.75)   # the bank app's own accent (Farewell is taxi yellow)
-const NAVI_TEAL := Color(0.31, 0.76, 0.85)    # the Navi app's (and its route beam's) accent
-const RADIO_PINK := Color(1.0, 0.45, 0.68)    # the Radio app's
-const MAIL_LILAC := Color(0.74, 0.68, 1.0)    # the Messages app's
+const BANK_GREEN := PhoneIcons.BANK_GREEN   # the bank app's own accent (Farewell is taxi yellow)
+const NAVI_TEAL := PhoneIcons.NAVI_TEAL    # the Navi app's (and its route beam's) accent
+const RADIO_PINK := PhoneIcons.RADIO_PINK    # the Radio app's
+const MAIL_LILAC := PhoneIcons.MAIL_LILAC    # the Messages app's
 const MAIL_LINES := 5                # messages at a time
 const NAVI_KINDS := ["fuel", "food", "pod", "depot", "home"]
 
@@ -34,10 +34,16 @@ var _offers: RichTextLabel            # Farewell: the ride offers (see-through w
 const OFFERS_LOCKED := 0.4            # ... their opacity then
 var _pill: PanelContainer
 var _pill_label: Label
+var _icons := PhoneIcons.new()
+var _seen: Array = []                 # offers that were there while Farewell was open: no badge for them
+var _fined := false                  # a penalty was taken since the bank app was last open
 var _pill_style: StyleBoxFlat
 var _open := true
-var _app := "farewell"               # which of APPS the open phone shows, or showed last
-const APPS := ["farewell", "messages", "bank", "navi", "radio"]
+var _app := "farewell"               # which of APPS the open phone shows
+const APPS := ["farewell", "navi", "messages", "bank", "radio"]   # (their order; owner, 2027-01-01: Navi second)
+var _shift_t := 0.0                  # s Shift has been down
+var _shift_back := false             # ... and it has switched an app since
+const SHIFT_FRESH := 0.6             # Shift is the boost too: held longer than this while flying, Tab still goes forward
 var _pad_held := false               # D-pad up is down...
 var _pad_done := false               # ... and has already opened the phone or switched apps: letting go won't close it
 var _mail_panel: PanelContainer
@@ -76,6 +82,7 @@ func _ready() -> void:
 	add_child(_panel)
 	_text = RichTextLabel.new()
 	_text.bbcode_enabled = true
+	_text.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS   # (the tabs' icons)
 	_text.fit_content = true
 	_text.scroll_active = false
 	_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -106,11 +113,20 @@ func _ready() -> void:
 	_pill_style.content_margin_right = 14.0
 	_pill.add_theme_stylebox_override("panel", _pill_style)
 	add_child(_pill)
-	_pill_label = HudKit.label(17, HudKit.JOB, _pill)
+	var folded := HudKit.hbox(14, _pill)
+	folded.add_child(_icons)
+	var line := ColorRect.new()
+	line.color = Color(1, 1, 1, 0.18)
+	line.custom_minimum_size = Vector2(1, 22)
+	line.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	line.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	folded.add_child(line)
+	_pill_label = HudKit.label(17, HudKit.JOB, folded)
 	_bank_panel = HudKit.panel(Color(0.03, 0.06, 0.07, 0.92), Color(BANK_GREEN, 0.8), 2, 14.0)
 	add_child(_bank_panel)
 	_bank_text = RichTextLabel.new()
 	_bank_text.bbcode_enabled = true
+	_bank_text.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	_bank_text.fit_content = true
 	_bank_text.scroll_active = false
 	_bank_text.custom_minimum_size.x = WIDTH
@@ -122,6 +138,7 @@ func _ready() -> void:
 	add_child(_navi_panel)
 	_navi_text = RichTextLabel.new()
 	_navi_text.bbcode_enabled = true
+	_navi_text.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	_navi_text.fit_content = true
 	_navi_text.scroll_active = false
 	_navi_text.custom_minimum_size.x = WIDTH
@@ -140,7 +157,9 @@ func _ready() -> void:
 	_mail_panel.add_child(_mail_text)
 	_bank_pill = HudKit.panel(Color(0.03, 0.06, 0.07, 0.88), Color(BANK_GREEN, 0.8), 2, 14.0)
 	add_child(_bank_pill)
-	_bank_pill_label = HudKit.label(17, BANK_GREEN, _bank_pill)
+	var moved := HudKit.hbox(10, _bank_pill)
+	moved.add_child(PhoneIcons.one("bank", 22.0))
+	_bank_pill_label = HudKit.label(17, BANK_GREEN, moved)
 	fares.connect("offers_changed", _on_offers_changed)
 	var st: GameState = fares.get("state")
 	if st:
@@ -161,6 +180,9 @@ func _process(delta: float) -> void:
 				_open = true
 				_app = "farewell"
 	var split := mirror != null and int(mirror.get("mode")) == 1
+	_shift_t = _shift_t + delta if Input.is_physical_key_pressed(KEY_SHIFT) else 0.0
+	if _shift_t == 0.0:
+		_shift_back = false
 	_phone_keys(split)
 	var bank := _open and _app == "bank" and not split
 	var navi := _open and _app == "navi" and not split
@@ -205,11 +227,11 @@ func _process(delta: float) -> void:
 				var paid := st.pay_debt(float(Economy.DEBT_PAY_STEP) if i == 0 else st.debt)
 				if paid > 0.0:
 					Sfx.ui("k/confirmation_001", -6.0)
-					st.say(tr("MSG_DEBT_PAID") % [Economy.money(paid), Economy.money(st.debt)], "good", "debt")
+					st.say(tr("MSG_DEBT_PAID") % [Economy.money(paid), Economy.money(st.debt)], "good", "debt", "bank")
 					st.save_game()
 				else:
 					Sfx.ui("k/error_003", -6.0)
-					st.say(tr("MSG_DEBT_NO_MONEY"), "warn", "debt")
+					st.say(tr("MSG_DEBT_NO_MONEY"), "warn", "debt", "bank")
 				_bank_shown = -1
 	if bank and _bank_shown != _ledger().size():
 		_refresh_bank()
@@ -264,7 +286,7 @@ func _process(delta: float) -> void:
 		_bank_pill.position = Vector2(20, above.position.y - _bank_pill.size.y - 8.0)
 
 
-## Tab: open / close. X / B: the app before / after. The pad has one button for all of it: D-pad up opens at once, but
+## Tab: open (on Farewell), then the next app; Shift+Tab: the one before; X: close (owner, 2027-01-01). The pad has one button for all of it: D-pad up opens at once, but
 ## closes only when let go, as it may be held to switch apps. Nothing while the mirror covers the phone's place.
 func _phone_keys(split: bool) -> void:
 	var held := Input.is_action_pressed("phone_pad")
@@ -276,16 +298,35 @@ func _phone_keys(split: bool) -> void:
 		return
 	if pressed:
 		_pad_done = not _open
-	if Input.is_action_just_pressed("phone") or (pressed and not _open) or (let_go and not _pad_done):
-		_show_app(_app, not _open)
-	elif _open:
-		var by := int(Input.is_action_just_pressed("app_next")) - int(Input.is_action_just_pressed("app_prev"))
+	var tab := Input.is_action_just_pressed("phone")
+	if not _open:
+		if tab or pressed:
+			_show_app("farewell", true)
+	elif Input.is_action_just_pressed("phone_close") or (let_go and not _pad_done):
+		_show_app(_app, false)
+	else:
+		var by := 0
+		if tab:
+			by = -1 if _goes_back() else 1
 		if held and not pressed:
 			by += int(Input.is_action_just_pressed("fare_3")) - int(Input.is_action_just_pressed("fare_1"))
 		if by != 0:
 			_pad_done = true
 			var apps := _apps()
 			_show_app(apps[posmod(apps.find(_app) + signi(by), apps.size())], true)
+
+
+## Is the Shift that is down meant for Tab, or is it the boost?
+func _goes_back() -> bool:
+	if _shift_t <= 0.0:
+		return false
+	var flying := false
+	for a in ["throttle", "climb", "descend", "strafe_left", "strafe_right"]:
+		flying = flying or Input.is_action_pressed(a)
+	if flying and _shift_t > SHIFT_FRESH and not _shift_back:
+		return false
+	_shift_back = true
+	return true
 
 
 func _apps() -> Array:
@@ -300,8 +341,17 @@ func _show_app(app: String, open: bool) -> void:
 	_navi_timer = 0.0
 	_mail_from = 0
 	_mail_new.clear()
-	if open and app == "messages":
-		_refresh_mail()
+	if open:   # filled before it's seen, not at the next tick (owner, 2027-01-01: the Radio app came up empty)
+		match app:
+			"messages":
+				_refresh_mail()
+			"bank":
+				_refresh_bank()
+			"navi":
+				_find_stations()
+				_refresh_navi()
+			"radio":
+				_refresh_radio()
 	if open:
 		Sfx.ui("k/select_001", -6.0, 1.2 + 0.15 * APPS.find(app))
 	else:
@@ -326,7 +376,9 @@ func _on_booked(e: Dictionary) -> void:
 	var amount := ""
 	if absf(a) >= 1.0:
 		amount = ("+" if a > 0.0 else "−") + Economy.money(absf(a))
-	_bank_pill_label.text = "%s  %s %s" % [tr("BANK_PILL"), amount, tr(str(e.k))]
+	if str(e.k) in HudKit.PENALTIES:
+		_fined = true
+	_bank_pill_label.text = ("%s %s" % [amount, tr(str(e.k))]).strip_edges()
 	_bank_pill_label.add_theme_color_override("font_color", HudKit.GOOD if a > 0.0 else BANK_GREEN)
 	_bank_pill_time = BANK_PILL_TIME
 	_bank_shown = -1
@@ -386,7 +438,7 @@ func _refresh_bank() -> void:
 	var last := _bank_last()
 	if last > 0:
 		out += _gap(8) + "[color=%s]%s %s   %s[/color]" % [dim, "▲" if _bank_from > 0 else "△", "▼" if _bank_from < last else "▽", _esc(tr("BANK_SCROLL"))]
-	out += _gap(12) + "[color=%s]%s[/color]" % [dim, _esc(tr("BANK_HINT"))]
+	out += _keys_line(_gap(12))
 	_bank_text.text = out
 
 
@@ -483,7 +535,7 @@ func _refresh_mail() -> void:
 	var last := _mail_last()
 	if last > 0:
 		out += _gap(8) + "[color=%s]%s %s   %s[/color]" % [dim, "▲" if _mail_from > 0 else "△", "▼" if _mail_from < last else "▽", _esc(tr("BANK_SCROLL"))]
-	out += "\n\n[color=%s]%s[/color]" % [dim, _esc(tr("BANK_HINT"))]
+	out += _keys_line()
 	out = _tabs("messages") + out   # (after the reading, so its own count is right)
 	if out != _mail_text.text:
 		_mail_text.text = out
@@ -494,20 +546,26 @@ static func _gap(px: int) -> String:
 	return "\n[font_size=%d] [/font_size]\n" % px
 
 
-## The phone's apps as tabs on top of either screen, the open one lit, between the keys that switch them.
+## The phone's apps as tabs on top of either screen, the open one lit (_tabs).
+## The last line of every app: the phone's own keys.
+func _keys_line(before := "\n\n") -> String:
+	return before + "[color=#%s]%s[/color]" % [HudKit.DIM.to_html(false), _esc(tr("PHONE_KEYS"))]
+
+
 func _tabs(active: String) -> String:
-	var on := "#" + ({"farewell": HudKit.JOB, "bank": BANK_GREEN, "navi": NAVI_TEAL, "radio": RADIO_PINK, "messages": MAIL_LILAC}[active] as Color).to_html(false)
+	var on := "#" + (PhoneIcons.COLORS[active] as Color).to_html(false)
 	var off := "#" + HudKit.DIM.to_html(false)
 	var names := {"farewell": "FAREWELL", "bank": "SMOGBANK", "navi": "NAVI", "radio": "RADIO", "messages": "MESSAGES"}
 	var st: GameState = fares.get("state")
 	var unread := st.unread() if st else 0
 	var parts: Array[String] = []
 	for app: String in _apps():
-		var tab := "[color=%s]%s%s[/color]" % [on if app == active else off, "● " if app == active else "", names[app]]
+		var tab := "[img width=16 height=16 color=%s]%s[/img]\u2060\u00a0[color=%s]%s[/color]" % [
+			on if app == active else off, PhoneIcons.path(app), on if app == active else off, ("[b]%s[/b]" if app == active else "%s") % names[app]]
 		if app == "messages" and unread > 0:
 			tab += " [color=#%s][b]%d[/b][/color]" % [MAIL_LILAC.to_html(false), unread]
 		parts.append(tab)
-	return "[font_size=14][color=%s]%s ◄[/color]  %s  [color=%s]► %s[/color][/font_size]" % [off, KeyCaps.cap("X"), "  ".join(parts), off, KeyCaps.cap("B")]
+	return "[font_size=13]%s[/font_size]" % "     ".join(parts)
 
 
 func _refresh() -> void:
@@ -517,18 +575,17 @@ func _refresh() -> void:
 	if stage != 0:
 		_pill_label.text = tr("PHONE_PILL_RIDE")
 	elif routing:
-		_pill_label.text = tr("PHONE_PILL_NAVI") % _goal_text()
+		_pill_label.text = _goal_text()
 	elif offers.is_empty():
 		_pill_label.text = tr("PHONE_PILL_EMPTY")
 	else:
-		_pill_label.text = tr("PHONE_PILL_OFFERS") % offers.size()
+		_pill_label.text = Plural.n(offers.size(), "WORD_OFFERS")
 	var st: GameState = fares.get("state")
 	var unread := st.unread() if st else 0
 	if unread > _unread:
 		_pulse = PULSE_TIME
 	_unread = unread
-	if unread > 0:
-		_pill_label.text += "  ·  " + Plural.n(unread, "WORD_NEW_MESSAGES")
+	_badges(offers if stage == 0 else [], stage != 0, routing, unread)
 	_pill_label.text += "   " + KeyCaps.cap("Tab")
 
 	var job := "#" + HudKit.JOB.to_html(false)
@@ -550,7 +607,7 @@ func _refresh() -> void:
 		out += "\n\n[color=%s]%s[/color]" % [dim, _esc(tr("PHONE_ON_RIDE_NOTE"))]
 		if stage == 1:
 			out += "\n[color=%s]%s[/color]" % [dim, _esc(tr("PHONE_CALL_OFF") % Economy.money(Economy.CALL_OFF_FEE))]
-		out += "\n\n[color=%s]%s[/color]" % [dim, _esc(tr("PHONE_HINT_RIDE"))]
+		out += _keys_line()
 		_show_photo(fare if stage == 2 else {})
 		if out != _text.text:
 			_text.text = out
@@ -586,12 +643,27 @@ func _refresh() -> void:
 		out += "\n[color=%s]%s[/color]" % [dim, _esc(tr("PHONE_OFFER_2") % [Economy.distance(to_pickup),
 			World.floor_at(pickup.y), Economy.distance(o.trip)])]
 	out += "\n\n[color=%s]%s   ·   %s[/color]" % [dim, _esc(tr("PHONE_NEW_IN") % maxi(0, int(fares.get("offer_timer")))),
-		_esc(tr("PHONE_HINT"))]
+		_esc(tr("PHONE_HINT"))] + _keys_line(_gap(8))
 	if out != _offers.text:
 		_offers.text = out
 
 
 ## Farewell, before the permits: how far the next one is, or that it's waiting at the depot.
+func _badges(offers: Array, riding: bool, routing: bool, unread: int) -> void:
+	if _panel.visible:
+		_seen = offers.duplicate()
+	if _bank_panel.visible:
+		_fined = false
+	var fresh := offers.filter(func(o: Dictionary) -> bool: return not _seen.any(func(s: Dictionary) -> bool: return is_same(o, s))).size()
+	var off := PhoneIcons.OFF
+	_icons.show_state(_apps(), {
+		"farewell": [HudKit.JOB if riding or not offers.is_empty() else off, str(fresh) if fresh > 0 else ""],
+		"messages": [MAIL_LILAC if unread > 0 else off, str(unread) if unread > 0 else ""],
+		"bank": [BANK_GREEN if _fined else off, "." if _fined else ""],
+		"navi": [NAVI_TEAL if routing else off, ""],
+		"radio": [RADIO_PINK if radio and radio.on() != "" else off, ""]})
+
+
 func _permit_line(st: GameState) -> String:
 	if st == null or Career.tutorial or (st.has("smog") and st.has("crown")):
 		return ""
@@ -710,7 +782,7 @@ func _refresh_navi() -> void:
 			line += " \u00b7 " + Stations.display_name(st)
 		out += "\n%s   [color=%s]%s[/color]" % [_esc(line), dim, _esc(price)]
 	var hint := tr("NAVI_HINT_RIDE") if on_ride else tr("NAVI_HINT")
-	out += "\n\n[color=%s]%s[/color]" % [dim, _esc(hint)]
+	out += "\n\n[color=%s]%s[/color]" % [dim, _esc(hint)] + _keys_line(_gap(8))
 	if out != _navi_text.text:
 		_navi_text.text = out
 
@@ -793,7 +865,8 @@ func _refresh_radio() -> void:
 	var pink := "#" + RADIO_PINK.to_html(false)
 	var dim := "#" + HudKit.DIM.to_html(false)
 	var out := _tabs("radio") + "\n\n" + _dial_strip()
-	out += "\n[color=%s]%s[/color]" % [dim, _esc(tr("RADIO_DIAL_HINT" if radio.on() != "mp3" else "RADIO_MP3_HINT"))]
+	if radio.on() != "mp3":   # (what < > do stands by the thing they change; owner, 2027-01-01)
+		out += "\n[color=%s]%s[/color]" % [dim, _esc(tr("RADIO_DIAL_HINT"))]
 	var loud := roundi(Career.volume("music") * 20.0)
 	out += "\n\n%s   [font_size=13][color=%s]%s[/color][color=#3a4048]%s[/color][/font_size]   [color=%s]%s / %s[/color]" % [
 		_esc(tr("RADIO_VOLUME") % (loud * 5)), pink, "▮".repeat(ceili(loud * 0.75)), "▮".repeat(15 - ceili(loud * 0.75)), dim, KeyCaps.cap("-"), KeyCaps.cap("+")]
@@ -822,7 +895,9 @@ func _refresh_radio() -> void:
 	if not all.is_empty():
 		note = "♪ %s · %d / %d · %s" % [Radio.TITLES[radio.song()], all.find(radio.song()) + 1, all.size(), tr("RADIO_MP3_NOTE")]
 	out += "\n[color=%s]%s[/color]" % [dim, _esc(note)]
-	out += "\n\n[color=%s]%s[/color]" % [dim, _esc(tr("RADIO_HINT") % tr("RADIO_TURN_ON" if radio.on() == "" else "RADIO_TURN_OFF"))]
+	if radio.on() == "mp3":
+		out += "\n[color=%s]%s[/color]" % [dim, _esc(tr("RADIO_MP3_HINT"))]
+	out += "\n\n[color=%s]%s[/color]" % [dim, _esc(tr("RADIO_HINT") % tr("RADIO_TURN_ON" if radio.on() == "" else "RADIO_TURN_OFF"))] + _keys_line(_gap(8))
 	if out != _radio_text.text:
 		_radio_text.text = out
 

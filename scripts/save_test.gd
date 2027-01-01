@@ -693,7 +693,7 @@ func _case_nap() -> void:
 	await _start(LANES, {"police": {"grace": 9000.0}})
 	var notes: Array = []   # game seconds of each "nodding off"
 	var clock := [0.0, 0, 0.0]   # time, flashes, the blink before
-	state.message.connect(func(text: String, _l: String, _i: String) -> void:
+	state.message.connect(func(text: String, _l: String, _i: String, _a: String) -> void:
 		if text == tr("MSG_NODDING"):
 			notes.append(clock[0]))
 	for i in 60 * 45:

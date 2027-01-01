@@ -6,6 +6,7 @@ extends RefCounted
 ## Colours mean the same everywhere: white info, green good / money in, orange warning, red danger,
 ## red + blue police, taxi yellow only for the job and the route (like the route line and Farewell).
 
+const PENALTIES := ["BANK_FINES", "BANK_IMPOUND", "BANK_PAX_FINE"]   # the only money out shown in red (owner, 2026-12-20)
 const INFO := Color(0.93, 0.95, 1.0)
 const DIM := Color(0.8, 0.84, 0.92, 0.6)
 const GOOD := Color(0.42, 0.93, 0.56)

@@ -144,7 +144,7 @@ func _update_home(on_ride: bool) -> void:
 			home = false
 		service = {}
 		if Input.is_action_just_pressed("home") and not state.paused:
-			state.say(tr("HOME_ROUTE_BUSY"))
+			state.say(tr("HOME_ROUTE_BUSY"), "feed", "", "navi")
 		return
 	# 0 = cancel whatever route of our own is on (owner, 2026-12-10: not only in the Navi app)
 	if Input.is_action_just_pressed("route_cancel") and navi_on() and not state.paused and not state.over:
@@ -153,14 +153,14 @@ func _update_home(on_ride: bool) -> void:
 	if Input.is_action_just_pressed("home") and not state.paused and not state.over:
 		home = not home
 		service = {}
-		state.say(tr("HOME_ROUTE_ON") if home else tr("HOME_ROUTE_OFF"))
+		state.say(tr("HOME_ROUTE_ON") if home else tr("HOME_ROUTE_OFF"), "feed", "", "navi")
 	if not service.is_empty() and (World.at_depot(car.global_position) if service.kind == "depot"
 			else car.global_position.distance_to(service.pos) < SERVICE_ARRIVED):
 		service = {}
-		state.say(tr("NAVI_ARRIVED"))
+		state.say(tr("NAVI_ARRIVED"), "feed", "", "navi")
 	if home and World.at_home_garage(car.global_position):
 		home = false
-		state.say(tr("HOME_ARRIVED"))
+		state.say(tr("HOME_ARRIVED"), "feed", "", "navi")
 
 
 ## The Navi app: route to "home" or to the nearest "fuel" / "food" / "pod" station; asking for the
@@ -168,29 +168,29 @@ func _update_home(on_ride: bool) -> void:
 func route_to(kind: String) -> void:
 	var state: GameState = fares.get("state")
 	if fares.call("target_info") != null:
-		state.say(tr("HOME_ROUTE_BUSY"))
+		state.say(tr("HOME_ROUTE_BUSY"), "feed", "", "navi")
 		return
 	if kind == "home":
 		service = {}
 		home = true
-		state.say(tr("HOME_ROUTE_ON"))
+		state.say(tr("HOME_ROUTE_ON"), "feed", "", "navi")
 		return
 	if kind == "depot":
 		service = DEPOT
 		service_rank = 0
 		home = false
-		state.say(tr("NAVI_DEPOT_ON"))
+		state.say(tr("NAVI_DEPOT_ON"), "feed", "", "navi")
 		return
 	var type := kind_type(kind)
 	var list := Stations.nearby(type, car.global_position, NAVI_CHOICES)
 	if list.is_empty():
-		state.say(tr("NAVI_NONE"))
+		state.say(tr("NAVI_NONE"), "feed", "", "navi")
 		return
 	var same := not service.is_empty() and int(service.type) == type
 	service_rank = (service_rank + 1) % list.size() if same else 0
 	service = list[service_rank]
 	home = false
-	state.say(tr("NAVI_ROUTE_ON") % [tr("NAVI_" + kind.to_upper()), tr("NAVI_RANK_%d" % (service_rank + 1))])
+	state.say(tr("NAVI_ROUTE_ON") % [tr("NAVI_" + kind.to_upper()), tr("NAVI_RANK_%d" % (service_rank + 1))], "feed", "", "navi")
 
 
 ## Navi off (and the route home).
@@ -199,7 +199,7 @@ func cancel() -> void:
 		return
 	_clear()
 	var state: GameState = fares.get("state")
-	state.say(tr("NAVI_OFF"))
+	state.say(tr("NAVI_OFF"), "feed", "", "navi")
 
 
 func _clear() -> void:
@@ -243,7 +243,7 @@ func arrived() -> void:
 	if home:
 		home = false
 		var state: GameState = fares.get("state")
-		state.say(tr("HOME_ARRIVED"))
+		state.say(tr("HOME_ARRIVED"), "feed", "", "navi")
 
 
 ## Route target for the home garage: the street in front of its mouth (facing east), reached

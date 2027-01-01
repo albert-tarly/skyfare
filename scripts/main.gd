@@ -403,7 +403,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 
 
-func _message_sound(_text: String, level: String, _id: String) -> void:
+func _message_sound(_text: String, level: String, _id: String, _app: String) -> void:
 	match level:
 		"feed":
 			Sfx.play("k/tick_002", -20.0)

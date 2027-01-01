@@ -17,9 +17,8 @@ const KEYS := {
 	"sonar": [KEY_R],
 	"mirror_view": [KEY_M],
 	"front_view": [KEY_F],    # held; on the pad: X held (chase_camera.gd), a tap of it is the mirror
-	"phone": [KEY_TAB],       # opens and closes it (the pad: "phone_pad", phone.gd `_phone_keys`)
-	"app_prev": [KEY_X],      # the open phone: the app before / after
-	"app_next": [KEY_B],
+	"phone": [KEY_TAB],       # opens it, then the next app; with Shift the one before (the pad: "phone_pad", phone.gd `_phone_keys`)
+	"phone_close": [KEY_X],
 	"fare_1": [KEY_1],
 	"fare_2": [KEY_2],
 	"fare_3": [KEY_3],

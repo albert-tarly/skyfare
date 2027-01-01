@@ -39,7 +39,7 @@ func _ready() -> void:
 	_caption.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	bar.add_child(_caption)
 	if which != "phone":   # the phone panel would cover the view
-		_at(0.05, "", _tap("phone"))
+		_at(0.05, "", _tap("phone_close"))
 	call("_case_" + which)
 
 
