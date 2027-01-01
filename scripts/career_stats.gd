@@ -41,9 +41,10 @@ static func fares(s: Dictionary) -> float:
 	return float((s["in"] as Dictionary).get("BANK_FARE", 0.0)) + float((s["in"] as Dictionary).get("BANK_VOUCHER", 0.0))
 
 
-## What the MP3 awards go by (radio.gd): the fares less every car totalled, its debt paid off or not (owner, 2027-01-01).
+## What the MP3 awards go by (radio.gd): the fares less every car totalled, its debt paid off or not. The company
+## makes COMPANY_TIMES the fare, so a $10,000 car is $1,000 of fares (owner, 2027-01-01: the first song at $6,000 after one wreck).
 static func worth(s: Dictionary) -> float:
-	return fares(s) - float(s.wrecks) * Economy.TOTALLED_DEBT
+	return fares(s) - float(s.wrecks) * Economy.TOTALLED_DEBT / Economy.COMPANY_TIMES
 
 
 ## A passenger was taken to the drop-off.
