@@ -27,6 +27,8 @@ SHOTS = {"room": [], "garage": [], "city": [], "exec": ["--hello=1"], "tourist":
          "shady": [], "police": [], "lost": [], "arrive": [], "fridge": [], "tea": [], "tv": [], "bed": [], "again": [], "logo": []}
 # the radio trailer (tools/make_radio_trailer.py): filmed only when asked for by name
 RADIO = {k: [] for k in ("r_dial", "r_city", "r_driver", "r_exec", "r_coast", "r_vip", "r_patrol", "r_shady", "r_award", "r_partier")}
+# the bounce teaser (tools/make_bounce_teaser.py): the same
+RADIO.update({k: [] for k in ("b_game", "g_hedge", "g_pool", "b_lawn", "b_bush", "b_hedge", "b_pool")})
 
 
 def film(shot, a, size, fps, slots):

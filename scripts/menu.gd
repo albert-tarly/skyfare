@@ -65,6 +65,7 @@ var _ask_no := Callable()
 var _over_title := ""                # the end-of-career screen
 var _over_text := ""
 var _leaving := false                # _go(): the scene is about to reload
+var cursor_hidden := false           # the mouse cursor shows only on the menu's screens (_cursor)
 var _tut_focused := false            # the tutorial button got the focus once (new players)
 
 
@@ -124,7 +125,22 @@ func _update_stay() -> void:
 	_show(_screen_title)
 
 
+## The game itself is played without the mouse: no cursor while driving, in cut-ins or at home, only on a menu screen
+## (pause, skip a scene?, the end) (owner, 2027-01-01). Set on a change only. The studios in tools/ have sliders: left alone.
+func _cursor() -> void:
+	var hide_it := state != null and not _root.visible and not _leaving and get_tree().get_script() == null
+	if hide_it != cursor_hidden:
+		cursor_hidden = hide_it
+		Input.mouse_mode = Input.MOUSE_MODE_HIDDEN if hide_it else Input.MOUSE_MODE_VISIBLE
+
+
+func _exit_tree() -> void:
+	if cursor_hidden:
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+
+
 func _process(delta: float) -> void:
+	_cursor()
 	# A finished career never plays on: whatever closed the end screen or unpaused the game, put it back.
 	if state and state.over and _over_title != "" and not _leaving and (not _root.visible or not get_tree().paused):
 		push_warning("[menu] the end screen was closed or the game unpaused after the career ended: reopened")

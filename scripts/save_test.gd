@@ -10,7 +10,7 @@ const TYPES := ["EXEC", "VIP", "PARTIER", "SHADY", "TOURIST", "COUPLE", "ELDER",
 const CASES := ["offers", "pickup", "called_off", "boarding", "hello", "types", "getting_off", "window_closed", "corner",
 	"pull_over", "stop", "stop_pax", "stop_line", "chase", "manhunt", "smog_chase", "arrest", "receipt", "jail", "nap", "wreck", "wreck_chase",
 	"empty_tank", "tow", "fuel", "food", "pod", "arriving", "leaving", "room", "repair", "breathe", "restart", "no_twice",
-	"fresh_rides", "talks", "floors", "announcers", "bulletins"]
+	"fresh_rides", "talks", "floors", "announcers", "bulletins", "cursor"]
 
 static var started := false
 
@@ -544,6 +544,40 @@ func _case_window_closed() -> void:
 	state.notification(NOTIFICATION_WM_CLOSE_REQUEST)
 	await _play()
 	_same_ride([a, _view()])
+
+
+## No mouse cursor in the game, only on the menu's screens. In a window (not --headless) the real cursor is asked too.
+func _case_cursor() -> void:
+	await _start()
+	await _cursor_is(true, "driving")
+	menu.call("_open_pause")
+	await _cursor_is(false, "the pause menu")
+	menu.call("_resume")
+	await _cursor_is(true, "driving on")
+	menu.call("ask_skip", "board")
+	await _cursor_is(false, "skip such scenes?")
+	(menu.get("_back") as Callable).call()
+	await _cursor_is(true, "the answer given")
+	_on_board("EXEC")
+	await _cursor_is(true, "with a passenger")
+	menu.call("_open_pause")
+	await get_tree().process_frame
+	menu.call("_exit_to_menu")
+	await _scene(false)
+	await _cursor_is(false, "the title")
+	menu.call("_play", Career.slot)
+	await _scene(true)
+	await _cursor_is(true, "a career loaded")
+	state.end_career("The end", "A test")
+	await _cursor_is(false, "the end screen")
+
+
+func _cursor_is(gone: bool, where: String) -> void:
+	for i in 3:
+		await get_tree().process_frame
+	_same(menu.get("cursor_hidden"), gone, where)
+	if DisplayServer.get_name() != "headless":
+		_same(Input.mouse_mode == Input.MOUSE_MODE_HIDDEN, gone, where + ", the real cursor")
 
 
 func _case_corner() -> void:

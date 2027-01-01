@@ -29,6 +29,7 @@ var _ram := 0.0
 var _calm := true                 # no police
 var _keep: Array = []             # canvas layers that may show
 var _mirror_full := false
+var _mirror_game := false       # the game's own mirror and flight panel, larger
 var _cover: Callable              # each frame: the camera for whoever speaks
 var _takes := {}
 var _own: CanvasLayer
@@ -417,7 +418,9 @@ func _show_layers() -> void:
 ## The mirror's own picture over the whole screen (the driver's half face, the passenger behind).
 func _show_mirror() -> void:
 	var m := _mirror()
-	m.visible = _mirror_full
+	m.visible = _mirror_full or _mirror_game
+	if _mirror_game:
+		_gameplay_screen()
 	if not _mirror_full:
 		return
 	m.layer = 5
@@ -445,7 +448,7 @@ func _physics_process(_delta: float) -> void:
 	var right := car.global_transform.basis.x
 	_press("throttle", _throttle)
 	_press("boost", 1.0 if _boost else 0.0)
-	_press("brake", 1.0 if _throttle == 0.0 and car.velocity.length() > 1.0 else 0.0)
+	_press("brake", 1.0 if _throttle == 0.0 and car.velocity.dot(_dir) > 1.0 else 0.0)
 	var lat := 0.0
 	if _ram != 0.0:
 		lat = _ram * 0.6
@@ -1368,3 +1371,437 @@ func _shot_r_award() -> void:
 	_in("award")
 	await _s(5.5)
 	_out("award")
+
+
+# ---------------------------------------------------------------- the bounce teaser (0.8.0; cut: tools/make_bounce_teaser.py)
+
+## Straight lines across the plots near the taxi with nothing hard in the way: [score, start, direction, towards the street].
+## `want` = "lawn" or "green" (hedges, bushes): the line with the most of it under the taxi.
+func _soft_lines(want: String) -> Array:
+	var space := _car().get_world_3d().direct_space_state
+	var c := Vector2i(roundi(_car().global_position.x / World.BLOCK), roundi(_car().global_position.z / World.BLOCK))
+	var box := PhysicsShapeQueryParameters3D.new()
+	box.shape = BoxShape3D.new()
+	(box.shape as BoxShape3D).size = Vector3(3.2, 2.6, 3.2)
+	box.exclude = [_car().get_rid()]
+	var out: Array = []
+	for cx in range(c.x - 5, c.x + 6):
+		for cz in range(c.y - 4, c.y + 5):
+			for p: Dictionary in SuburbGen.plots(Vector2i(cx, cz)):
+				var hr: float = p.hr
+				if hr < 20.0:
+					continue
+				for off in range(1, 18):
+					var from: Vector3 = (p.centre as Vector3) + (p.front as Vector3) * (float(p.hf) - off) - (p.right as Vector3) * (hr - 2.0)
+					from.y = 0.0
+					var good := 0
+					var hard := 0
+					var x := 0.0
+					while x < hr * 2.0 - 4.0 and hard == 0:
+						var at := from + (p.right as Vector3) * x
+						box.transform = Transform3D(Basis((p.right as Vector3), Vector3.UP, (p.front as Vector3)), at + Vector3.UP * 2.1)
+						for h in space.intersect_shape(box, 8):
+							if not (h.collider as Node).is_in_group("soft"):
+								hard += 1
+						var ray := space.intersect_ray(PhysicsRayQueryParameters3D.create(at + Vector3.UP * 6.0, at, 0xFFFFFFFF, [_car().get_rid()]))
+						if not ray.is_empty() and (ray.collider as Node).is_in_group("soft"):
+							good += int((ray.collider as Node).is_in_group("lawn") == (want == "lawn"))
+						x += 1.5
+					if hard == 0:
+						out.append([good, from, p.right, p.front, hr * 2.0 - 4.0])
+	out.sort_custom(func(a: Array, b: Array) -> bool: return a[0] > b[0])
+	return out
+
+
+var _hop := -1.0          # height of the hops over what it bounced off, m; < 0 = no hopping
+var _up_for := 0.0
+var _rise := 0.42         # s it climbs after each bounce
+var _hops := 0
+
+## Down until it springs off something soft, then up for a moment, again and again; never down onto a road or a driveway.
+func _hopping() -> void:
+	if _hop < 0.0:
+		return
+	_up_for -= get_process_delta_time()
+	var p := _car().global_position
+	var ahead := false
+	for k in [0.0, 2.5, 5.0, 7.5]:
+		ahead = ahead or SuburbGen.paved(p + _dir * k)
+	_alt = 1.0 + _hop if _up_for > 0.0 or ahead else -6.0
+
+
+func _bounce_ready(hour := 10.5) -> void:
+	_hour(hour)
+	_radio_quiet()
+	_way_clear = false
+	_throttle = 0.0
+	await _place(Vector3(World.street_centre(-700.0), 40.0, World.BEACH_Z - 4.0 * World.BLOCK), Vector3.RIGHT, 0.0)
+	_car().connect("brushed", func(_st: float, green: bool) -> void:
+		_up_for = _rise
+		_hops += 1
+		print("[hop] %d %s" % [_frame(), "green" if green else "lawn"]))
+	_car().connect("crashed", func(_st: float) -> void: print("trailer: CRASHED at %d" % _frame()))
+	_car().connect("splashed", func(_st: float) -> void:
+		_wet = true
+		_up_for = _rise
+		print("[splash] %d" % _frame()))
+
+
+func _bounce_line(seg: String, want: String, nth: int, hop: float, secs: float) -> void:
+	var lines := _soft_lines(want)
+	print("[lines] %s: %d, best %s" % [want, lines.size(), lines.slice(0, 3)])
+	if lines.size() <= nth:
+		print("trailer: no clear line")
+		return
+	var l: Array = lines[nth]
+	_hop = hop
+	_throttle = 0.22
+	await _place((l[1] as Vector3) + Vector3.UP * 5.0, l[2], 15.0)
+	var street: Vector3 = l[3]
+	_cover = func() -> void:
+		_hopping()
+		var p := _car().global_position
+		p.y = 1.5 + p.y * 0.25   # (the camera stays: it's the taxi that jumps)
+		_outside(p + _dir * 8.0 + street * 6.0 + Vector3.UP * 3.2, p + Vector3.UP * 0.5, 48.0)
+	_in(seg)
+	await _s(secs)
+	_out(seg)
+	_hop = -1.0
+
+
+func _shot_b_lawn() -> void:
+	await _bounce_ready()
+	await _bounce_line("lawn", "lawn", 0, 4.0, 4.0)
+
+
+## What lies on the ground near the taxi, a ray each metre: {Vector2i: top of the hedge or bush there, m}.
+func _green_map() -> Dictionary:
+	var space := _car().get_world_3d().direct_space_state
+	var c := _car().global_position
+	var out := {}
+	for x in range(int(c.x) - 210, int(c.x) + 211):
+		for z in range(int(c.z) - 210, int(c.z) + 211):
+			var h := space.intersect_ray(PhysicsRayQueryParameters3D.create(Vector3(x, 7.0, z), Vector3(x, 0.0, z), 0xFFFFFFFF, [_car().get_rid()]))
+			if not h.is_empty() and (h.collider as Node).is_in_group("soft") and not (h.collider as Node).is_in_group("lawn") and (h.position as Vector3).y > 0.9:
+				out[Vector2i(x, z)] = (h.position as Vector3).y
+	return out
+
+
+## Whether the taxi has room from `a` along `dir` for `far` m (only soft things in the way).
+func _room_along(a: Vector3, dir: Vector3, far: float) -> bool:
+	var q := PhysicsShapeQueryParameters3D.new()
+	q.shape = BoxShape3D.new()
+	(q.shape as BoxShape3D).size = Vector3(4.5, 5.0, 4.5)
+	q.exclude = [_car().get_rid()]
+	var x := 0.0
+	while x <= far:
+		q.transform = Transform3D(Basis(), a + dir * x + Vector3.UP * 3.9)
+		for h in _car().get_world_3d().direct_space_state.intersect_shape(q, 8):
+			if not (h.collider as Node).is_in_group("soft"):
+				return false
+		x += 2.0
+	return true
+
+
+## The game's mirror over the whole width and its flight panel, bottom right: both readable on a phone.
+func _gameplay_screen() -> void:
+	var vs := get_viewport().get_visible_rect().size
+	var m := _mirror()
+	m.set("mode", 1)
+	var k := vs.x / 580.0
+	m.scale = Vector2(k, k)
+	m.offset = Vector2(-(vs.x - 580.0) * k, 0.0)
+	(m.get("_viewport") as SubViewport).size = Vector2i(Vector2(540.0, 180.0) * k)
+	var hud: CanvasLayer = (_cuts().get("overlays") as Array)[0]
+	hud.visible = true
+	var big := 1.7 * vs.x / 1080.0
+	hud.scale = Vector2(big, big)
+	var keep: Control = hud.get("_cluster")
+	hud.offset = Vector2(vs.x * (1.0 - big), vs.y * 0.96 - (keep.position.y + keep.size.y) * big)
+	for c in hud.find_children("*", "Control", true, false):
+		if c.get_parent() == keep.get_parent() and c != keep:
+			c.visible = false
+
+
+## From the game's own camera, the split mirror on: a steep dive onto a lawn and on, head first, into a round bush.
+func _shot_b_game() -> void:
+	await _bounce_vip()
+	var green := _green_map()
+	var found: Array = []
+	for k: Vector2i in green:
+		if not (green.has(k + Vector2i(1, 0)) and green.has(k + Vector2i(0, 1)) and green.has(k + Vector2i(1, 1))) or green[k] < 1.5:
+			continue
+		for d: Vector2i in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+			var dir := Vector3(d.x, 0, d.y)
+			var at := Vector3(k.x + 0.5, 0.0, k.y + 0.5)
+			var ok := true
+			for x in range(4, 38):   # nothing but lawn before it
+				for w in [-2, 0, 2]:
+					var g := k - d * x + Vector2i(d.y, d.x) * int(w)
+					ok = ok and not green.has(g) and not SuburbGen.paved(Vector3(g.x, 0, g.y)) and SuburbGen.pool_at(Vector3(g.x, 0, g.y), -1.0) == 0.0
+			if ok and _room_along(at - dir * 36.0, dir, 48.0):
+				var land := at - dir * LAND_BEFORE
+				for h in range(6, 46, 4):   # the way down
+					ok = ok and _room_along(land - dir * (h * DIVE_SLOPE) + Vector3.UP * (h - 3.0), dir, 1.0)
+				if ok:
+					found.append([green[k], at, dir])
+	found.sort_custom(func(a: Array, b: Array) -> bool: return a[0] > b[0])
+	print("[lines] dives %d %s" % [found.size(), found.slice(0, 3)])
+	if found.is_empty():
+		print("trailer: no place to dive")
+		return
+	var at: Vector3 = found[0][1]
+	var dir: Vector3 = found[0][2]
+	_keep = [(_cuts().get("overlays") as Array)[0]]
+	_mirror_game = true
+	_throttle = 0.42
+	await _place(at - dir * (LAND_BEFORE + 40.0 * DIVE_SLOPE) + Vector3.UP * 42.0, dir, 23.0)
+	_behind()
+	_alt = 42.0
+	_hops = 0
+	_rise = 0.0
+	_in("game")
+	await _s(0.35)
+	_alt = -60.0
+	await _until(func() -> bool: return _hops > 0, 4.0)
+	_throttle = 0.0     # the landing throws it up: ease off, settle, then full speed at the bush
+	_alt = -4.0
+	await _s(0.45)
+	_throttle = 1.0
+	await _until(func() -> bool: return (at - _car().global_position).dot(dir) < 12.0, 4.0)
+	await _until(func() -> bool: return _car().velocity.dot(dir) < 6.0, 2.0)   # into it
+	_alt = 1.0
+	_throttle = 0.35
+	print("[bush] %d at %.1f m, %.1f high" % [_frame(), (at - _car().global_position).dot(dir), _car().global_position.y])
+	await _s(0.55)
+	_alt = 9.0     # over it
+	await _s(1.1)
+	_out("game")
+
+
+var _wet := false     # it has been in the water
+
+func _bounce_vip() -> void:
+	_hour(10.5)
+	await _place(Vector3(World.street_centre(-1050.0), LANES, World.street_centre(STREET)), Vector3.RIGHT, 0.0)
+	_drive = false
+	_ride("VIP", "f", 1, 2)
+	_aboard()
+	await _bounce_ready()
+
+
+func _as_played() -> void:
+	_keep = [(_cuts().get("overlays") as Array)[0]]
+	_mirror_game = true
+	_behind()
+
+
+## The hedge again, from behind.
+func _shot_g_hedge() -> void:
+	await _bounce_vip()
+	var green := _green_map()
+	var found: Array = []
+	for k: Vector2i in green:
+		for d: Vector2i in [Vector2i(1, 0), Vector2i(0, 1)]:
+			var n := 0
+			while not green.has(k - d) and green.has(k + d * n):
+				n += 1
+			if n >= 40 and _room_along(Vector3(k.x, 0, k.y) - Vector3(d.x, 0, d.y) * 10.0, Vector3(d.x, 0, d.y), n + 8):
+				found.append([n, Vector3(k.x, green[k], k.y), Vector3(d.x, 0, d.y)])
+	found.sort_custom(func(a: Array, b: Array) -> bool: return a[0] > b[0])
+	print("[lines] hedges %d %s" % [found.size(), found.slice(0, 3)])
+	var dir: Vector3 = found[0][2]
+	_throttle = 0.25
+	_rise = 0.36
+	await _place((found[0][1] as Vector3) + dir * 1.0 + Vector3.UP * 4.0, dir, 15.0)
+	_as_played()
+	_cover = func() -> void:
+		_up_for -= get_process_delta_time()
+		_alt = 6.0 if _up_for > 0.0 else -6.0
+	_in("hedge")
+	await _s(3.0)
+	_out("hedge")
+
+
+## A dive into a pool from behind, and hopping in it.
+func _shot_g_pool() -> void:
+	await _bounce_vip()
+	var c := Vector2i(roundi(_car().global_position.x / World.BLOCK), roundi(_car().global_position.z / World.BLOCK))
+	var found: Array = []
+	for cx in range(c.x - 5, c.x + 6):
+		for cz in range(c.y - 4, c.y + 4):
+			for p: Dictionary in SuburbGen.plots(Vector2i(cx, cz)):
+				var to: Vector3 = (p.house.pos as Vector3) - (p.centre as Vector3)
+				var r := SuburbGen._pool(p, to.dot(p.right), to.dot(p.front), p.house.size.x, p.house.size.z)
+				if minf(r.size.x, r.size.y) < 7.0:
+					continue
+				var m := r.get_center()
+				var at: Vector3 = (p.centre as Vector3) + (p.right as Vector3) * m.x + (p.front as Vector3) * m.y
+				at.y = 0.0
+				for d: Vector3 in [p.right, -(p.right as Vector3), p.front, -(p.front as Vector3)]:
+					var long := r.size.x if absf(d.dot(p.right)) > 0.5 else r.size.y
+					var into := at - d * (long * 0.5 - 3.0)
+					var ok := _room_along(into, d, long - 6.0)
+					for h in range(4, 34, 2):
+						ok = ok and _room_along(into - d * (h * POOL_SLOPE) + Vector3.UP * (h - 2.0), d, 1.0)
+					# The camera's place behind the taxi while it hops must be free too.
+					ok = ok and _room_along(at - d * 9.0 + Vector3.UP * 1.5, d, 6.0)
+					if ok:
+						found.append([long * minf(r.size.x, r.size.y), into, d, at, long])
+	found.sort_custom(func(a: Array, b: Array) -> bool: return a[0] > b[0])
+	print("[lines] pools %d %s" % [found.size(), found.slice(0, 3)])
+	if found.is_empty():
+		print("trailer: no pool to dive into")
+		return
+	var into: Vector3 = found[0][1]
+	var dir: Vector3 = found[0][2]
+	var at: Vector3 = found[0][3]
+	_throttle = 0.33
+	await _place(into - dir * 24.0 * POOL_SLOPE + Vector3.UP * 25.0, dir, 18.0)
+	_as_played()
+	_alt = 25.0
+	_hops = 0
+	_rise = 0.45
+	_up_for = 0.0
+	_in("pool")
+	await _s(0.1)
+	_alt = -60.0
+	await _until(func() -> bool: return float(_car().global_position.y) < 2.0, 4.0)
+	_cover = func() -> void:   # hop on the spot, gently on towards the pool's middle
+		_up_for -= get_process_delta_time()
+		_alt = 5.5 if _up_for > 0.0 else -6.0
+		_throttle = clampf((at - _car().global_position).dot(dir) * 0.02, 0.0, 0.12)
+	# The driver's own remark, as in the game (self_talk.gd _on_splashed): 0.7 s after the splash, with the lips.
+	await _until(func() -> bool: return _wet, 2.0)
+	await _s(0.7)
+	_talk().play([Passengers.line("SELF_WATER_1", true, true)], "self", true)
+	print("[say] %d" % _frame())
+	await _s(0.2)
+	await _until(func() -> bool: return not _talk().busy(), 8.0)
+	print("[said] %d" % _frame())
+	_cover = Callable()   # and away over the house
+	_throttle = 0.0
+	_alt = 60.0
+	await _s(0.35)
+	_throttle = 0.8
+	await _s(1.0)
+	_out("pool")
+
+
+const POOL_SLOPE := 0.42
+const LAND_BEFORE := 32.0    # m before the bush
+const DIVE_SLOPE := 0.55     # m forward for each m down
+
+## Down onto a round bush, and off it.
+func _shot_b_bush() -> void:
+	await _bounce_ready()
+	var green := _green_map()
+	var found: Array = []
+	for k: Vector2i in green:
+		var wide := 0
+		for d: Vector2i in [Vector2i(4, 0), Vector2i(-4, 0), Vector2i(0, 4), Vector2i(0, -4)]:
+			wide += int(green.has(k + d))
+		if wide > 0 or not (green.has(k + Vector2i(1, 0)) and green.has(k + Vector2i(0, 1))):
+			continue
+		for d: Vector3 in [Vector3.RIGHT, Vector3.LEFT]:
+			if _room_along(Vector3(k.x, 0, k.y) - d * 14.0, d, 30.0):
+				found.append([green[k], Vector3(k.x + 0.5, green[k], k.y + 0.5), d])
+	found.sort_custom(func(a: Array, b: Array) -> bool: return a[0] > b[0])
+	print("[lines] bushes %d %s" % [found.size(), found.slice(0, 3)])
+	var at: Vector3 = found[0][1]
+	var dir: Vector3 = found[0][2]
+	var side := Vector3.BACK
+	_throttle = 0.22
+	await _place(at - dir * 13.0 + Vector3.UP * 6.0, dir, 15.0)
+	_cover = func() -> void:
+		_up_for -= get_process_delta_time()
+		var p := _car().global_position
+		var left := (at - p).dot(dir)
+		_alt = 6.5 if _up_for > 0.0 else (6.0 if left > 6.5 and _hops == 0 else -6.0)
+		var c := p.lerp(at, 0.35)
+		c.y = 1.2 + p.y * 0.25
+		_outside(c + dir * 8.5 + side * 6.5 + Vector3.UP * 2.8, c + Vector3.UP * 0.5, 48.0)
+	_rise = 0.5
+	_hops = 0
+	_in("bush")
+	await _until(func() -> bool: return _hops > 0, 2.0)
+	Engine.time_scale = 0.5
+	await _s(0.9)
+	Engine.time_scale = 1.0
+	await _s(1.1)
+	_out("bush")
+
+
+## Hop after hop along the top of a hedge.
+func _shot_b_hedge() -> void:
+	await _bounce_ready()
+	var green := _green_map()
+	var found: Array = []
+	for k: Vector2i in green:
+		for d: Vector2i in [Vector2i(1, 0), Vector2i(0, 1)]:
+			if green.has(k - d):
+				continue
+			var n := 0
+			while green.has(k + d * n):
+				n += 1
+			if n >= 24 and _room_along(Vector3(k.x, 0, k.y), Vector3(d.x, 0, d.y), n):
+				for to: Vector3 in [Vector3(-d.y, 0, d.x), Vector3(d.y, 0, -d.x)]:   # the camera's side: no trees or lamps in between
+					if _room_along(Vector3(k.x, 0, k.y) + to * 3.5, Vector3(d.x, 0, d.y), n + 8) and _room_along(Vector3(k.x, 0, k.y) + to * 6.5, Vector3(d.x, 0, d.y), n + 8):
+						found.append([n, Vector3(k.x, green[k], k.y), Vector3(d.x, 0, d.y), to])
+	found.sort_custom(func(a: Array, b: Array) -> bool: return a[0] > b[0])
+	print("[lines] hedges %d %s" % [found.size(), found.slice(0, 3)])
+	var at: Vector3 = found[0][1]
+	var dir: Vector3 = found[0][2]
+	var side: Vector3 = found[0][3]
+	_throttle = 0.22
+	await _place(at + dir * 1.0 + Vector3.UP * 4.0, dir, 15.0)
+	_rise = 0.36
+	_cover = func() -> void:
+		_up_for -= get_process_delta_time()
+		_alt = 6.0 if _up_for > 0.0 else -6.0
+		var c := _car().global_position
+		c.y = 1.6 + c.y * 0.25
+		_outside(c + dir * 8.0 + side * 6.0 + Vector3.UP * 3.0, c + Vector3.UP * 0.5, 48.0)
+	_in("hedge")
+	await _s(3.2)
+	_out("hedge")
+
+
+## Into the biggest pool near by, in slow motion, out and in once more.
+func _shot_b_pool() -> void:
+	await _bounce_ready()
+	var c := Vector2i(roundi(_car().global_position.x / World.BLOCK), roundi(_car().global_position.z / World.BLOCK))
+	var best := 0.0
+	var at := Vector3.ZERO
+	var plot := {}
+	for cx in range(c.x - 5, c.x + 6):
+		for cz in range(c.y - 4, c.y + 4):
+			for p: Dictionary in SuburbGen.plots(Vector2i(cx, cz)):
+				var to: Vector3 = (p.house.pos as Vector3) - (p.centre as Vector3)
+				var r := SuburbGen._pool(p, to.dot(p.right), to.dot(p.front), p.house.size.x, p.house.size.z)
+				if minf(r.size.x, r.size.y) > best:
+					best = minf(r.size.x, r.size.y)
+					var m := r.get_center()
+					plot = p
+					at = (p.centre as Vector3) + (p.right as Vector3) * m.x + (p.front as Vector3) * m.y
+	at.y = 0.0
+	print("[pool] %.1f m wide at %s" % [best, at])
+	var dir: Vector3 = plot.right
+	var away: Vector3 = -(plot.front as Vector3)   # behind the house
+	_throttle = 0.0
+	await _place(at - dir * 9.0 + Vector3.UP * 9.0, dir, 11.0, 2.5)
+	_throttle = 0.16
+	_hop = 4.0
+	_rise = 0.45
+	_cover = func() -> void:
+		_hopping()
+		var m := at.lerp(_car().global_position, 0.6)
+		_outside(at + dir * 8.5 + away * 5.0 + Vector3.UP * 3.0, Vector3(m.x, 1.0 + _car().global_position.y * 0.45, m.z), 46.0)
+	_in("pool")
+	await _until(func() -> bool: return _car().global_position.y < 2.2, 4.0)
+	_throttle = 0.0
+	Engine.time_scale = 0.45
+	await _s(2.2)
+	Engine.time_scale = 1.0
+	await _s(3.6)
+	_out("pool")
