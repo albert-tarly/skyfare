@@ -7,7 +7,8 @@ extends CharacterBody3D
 signal crashed(strength: float)      # what into: hit_vehicle, hit_wall
 signal hurt(amount: float)           # a crash took this much % off and the car is still in one piece
 signal scraped(strength: float)      # light contact / sliding along a wall (sparks, no damage)
-signal splashed(strength: float)     # the hull hit the sea (car_fx spray, car_audio splash, self-talk)
+signal brushed(strength: float, green: bool)   # into a lawn, or (green) a hedge or bush: springs off, no harm, a rustle
+signal splashed(strength: float)     # the hull hit the sea or a pool (`water_y`, `water_wide`) (car_fx spray, car_audio splash, self-talk)
 
 var hit_vehicle := false             # the last crash was into another car or a cruiser ...
 var hit_wall := false                # ... or into something upright that stands still (self_talk.gd: "Sorry, wall.")
@@ -17,6 +18,15 @@ const WATER_DRAG := 2.2              # per second: forward / sideways speed lost
 const WATER_POP := 16.0              # m/s: the water throws it back up this fast ...
 const WATER_PUSH := 150.0            # ... pushing this hard (m/s^2)
 var _in_water := false
+## The suburbs' pools (owner, 2027-01-01: "I wanna splash in the pools"): like the sea, smaller.
+const POOL_Y := SuburbGen.GROUND_TOP + 0.05   # the water's surface
+const POOL_TOUCH := POOL_Y + 0.9     # car centre: the hull is in the water
+const POOL_DEEPEST := POOL_Y + 0.1
+const POOL_POP := 14.0               # m/s
+var water_y := World.SEA_LEVEL - 0.5 # the water it splashed into last ...
+var water_wide := INF                # ... and how wide that is, m
+var _pool_on := false                # over a pool, or still climbing out of it: the lawn under it lets the taxi through
+var _pool_lawns: Array = []
 var _ground_ignored := false
 ## Reels and sound demos press actions from code (_unstick_boost must leave them alone).
 var _input_from_code := Array(OS.get_cmdline_user_args()).any(func(a: String) -> bool:
@@ -87,12 +97,17 @@ const BOUNCE_MIN := 4.0     # ... m/s
 const BOUNCE_MAX := 16.0
 const BOUNCE_TIME := 0.45   # s, fading, whatever the keys say
 const HEAD_ON_KEEPS := 0.4  # share of the speed along the wall left after a head-on hit (a glancing one keeps it all)
+const SOFT_BOUNCE := 0.3    # off lawns, hedges and bushes: softer, and nothing breaks (owner, 2027-01-01)
+const SOFT_MIN := 1.5       # m/s
+const SOFT_MAX := 9.0
+const SOFT_FROM := 2.5      # m/s into it: slower just rests on it
 const WARY_TIME := 2.0      # s after it ...
 const WARY_SPEED := 5.0     # ... no faster than this at the same wall (under the 6 m/s that hurts); lasts while they press on it
 const WARY_ROOM := 5.0      # m: only while something is that near ahead (a car it clipped has flown on)
 var _wall := Vector3.ZERO   # the way out of what it hit last
 var _bounce := 0.0
 var _since_hit := INF
+var _last_brush_msec := -1000
 var _last_spark_msec := -1000
 var _plate_labels: Array[Label3D] = []   # rear + front plate text
 var _body: Node3D
@@ -224,19 +239,23 @@ func _physics_process(delta: float) -> void:
 	# The sea: the hull dips in, the water brakes it hard and throws it back out (owner, 2026-12-09:
 	# it used to sit on the ground plane at sea level with the speedometer still showing the dive).
 	var over_sea := global_position.z > World.SEA_Z
-	_ground_off(over_sea)
-	var wet := over_sea and global_position.y < World.SEA_LEVEL + WATER_TOUCH
+	var in_pool := _pools()
+	_ground_off(over_sea or _pool_on)
+	var wet := in_pool or (over_sea and global_position.y < World.SEA_LEVEL + WATER_TOUCH)
 	if wet:   # in the water the stick does nothing up or down: the sea decides
 		var drag := exp(-WATER_DRAG * delta)
 		flat *= drag
 		lateral *= drag
-		vertical = move_toward(vertical, WATER_POP, WATER_PUSH * delta)
+		vertical = move_toward(vertical, POOL_POP if in_pool else WATER_POP, WATER_PUSH * delta)
 		if not _in_water:
 			_in_water = true
+			if not in_pool:
+				water_y = World.SEA_LEVEL - 0.5
+				water_wide = INF
 			splashed.emit(maxf(0.0, -velocity.y) + flat.length() * 0.15)
 	else:
 		vertical = move_toward(vertical, climb_target, vertical_acceleration * delta)
-		if _in_water and global_position.y > World.SEA_LEVEL + WATER_TOUCH + 0.6:
+		if _in_water and global_position.y > (POOL_TOUCH if _pool_on else World.SEA_LEVEL + WATER_TOUCH) + 0.6:
 			_in_water = false
 	velocity = flat + right * lateral + Vector3.UP * vertical
 	if _since_hit < WARY_TIME:
@@ -255,7 +274,7 @@ func _physics_process(delta: float) -> void:
 		if get_slide_collision(i).get_normal().y > 0.7 and velocity.y < 0.0:
 			velocity.y = 0.0
 
-	var lowest := World.SEA_LEVEL + WATER_DEEPEST if over_sea else min_altitude
+	var lowest := World.SEA_LEVEL + WATER_DEEPEST if over_sea else POOL_DEEPEST if _pool_on else min_altitude
 	global_position.y = clampf(global_position.y, lowest, max_altitude)
 	if global_position.y >= max_altitude - 0.01 and velocity.y > 0.0:
 		velocity.y = 0.0
@@ -276,6 +295,29 @@ func _unstick_boost() -> void:
 		if Input.is_joy_button_pressed(pad, JOY_BUTTON_A):
 			return
 	Input.action_release("boost")
+
+
+## Over a pool the lawn under it lets the taxi dip in, until it has climbed out. Whether the hull is in the water.
+func _pools() -> bool:
+	var p := global_position
+	if p.y > POOL_TOUCH + 4.0 and not _pool_on:
+		return false
+	var wide := SuburbGen.pool_at(p)
+	if wide > 0.0 and not _pool_on:
+		_pool_on = true
+		water_y = POOL_Y
+		water_wide = wide
+		for g: Node in get_tree().get_nodes_in_group("lawn"):
+			if g is StaticBody3D:
+				_pool_lawns.append(g)
+				add_collision_exception_with(g)
+	elif _pool_on and wide == 0.0 and (p.y > POOL_TOUCH + 0.1):
+		_pool_on = false
+		for g: Variant in _pool_lawns:
+			if is_instance_valid(g):
+				remove_collision_exception_with(g)
+		_pool_lawns.clear()
+	return _pool_on and p.y < POOL_TOUCH
 
 
 ## Over the sea the ground plane (main.gd, group "ground", at sea level) must not hold the car up.
@@ -375,6 +417,9 @@ func _check_impacts(before: Vector3) -> void:
 		var n := hit.get_normal()
 		var impact := before.dot(-n)  # speed into the obstacle
 		var scrape := (before + n * impact).length()   # speed along it
+		if _soft(hit):
+			_brush(hit, n, before, impact, scrape, now)
+			continue
 		if _since_hit < WARY_TIME and _since_hit > BOUNCE_TIME and n.dot(_wall) > 0.8:
 			_since_hit = BOUNCE_TIME   # (still pressing against it)
 		# Scraping along a wall shouldn't add damage every frame (250 ms between hits).
@@ -405,6 +450,28 @@ func _check_impacts(before: Vector3) -> void:
 			fx.contact(hit.get_position(), n, before, s, false)
 			scraped.emit(s)
 			return
+
+
+## A lawn, a hedge or a bush (CityGen.SOFT), not the road or the driveway laid on the lawn.
+func _soft(hit: KinematicCollision3D) -> bool:
+	var into := hit.get_collider() as Node
+	if into == null or not into.is_in_group("soft"):
+		return false
+	return hit.get_position().y > SuburbGen.GROUND_TOP + 0.15 or not SuburbGen.paved(hit.get_position())
+
+
+func _brush(hit: KinematicCollision3D, n: Vector3, before: Vector3, impact: float, scrape: float, now: int) -> void:
+	var green := hit.get_position().y > SuburbGen.GROUND_TOP + 0.15
+	if impact > WARY_SPEED + 1.0 or (impact > SOFT_FROM and _since_hit >= WARY_TIME):
+		_wall = n
+		_bounce = clampf(impact * SOFT_BOUNCE, SOFT_MIN, SOFT_MAX)
+		_since_hit = 0.0
+		velocity = before + n * (impact + _bounce)
+	elif impact < 1.5 and scrape < 4.0:
+		return
+	if now - _last_brush_msec >= 250:
+		_last_brush_msec = now
+		brushed.emit(clampf((impact + scrape * 0.3) / 30.0, 0.05, 1.0), green)
 
 
 func _tilt_body(throttle: float, strafe: float, lift: float, delta: float) -> void:

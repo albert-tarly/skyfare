@@ -120,7 +120,7 @@ not be immune to the fog, and the smog must not become a layered cloud (both wer
 | Career stats in the pause menu, the careers list and the end screen, counted from 0.7.3 on: rides, damage, repair costs, police, passengers, money (owner, 2026-12-28) | Built, needs playtest |
 | Breathing at the window at home; "critical damage only" repair down to 40 % at the garage, the sonar left alone (owner, 2026-12-26) | Built, needs playtest |
 | **Creative:** 12 rule switches, presets, starting money, editable during play | Built |
-| **Tutorial:** 6 lessons with its own save | Built |
+| **Tutorial:** 7 lessons with its own save (the fifth, messages and the radio: owner, 2027-01-01); the suburbs are closed in it | Built |
 | Retire when you choose (below) | Agreed |
 
 **Retirement.** Today the career ends the moment you have the money. Required: reaching the goal makes the beach ending

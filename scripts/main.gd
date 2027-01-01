@@ -315,6 +315,7 @@ func _ready() -> void:
 	ambience.set("target", car)
 	ambience.set("home", _home)
 	add_child(ambience)
+	World.south_limit = World.TUTORIAL_Z if Career.tutorial else INF
 	if Career.tutorial:   # the tutorial: starts in the air in the Lanes, not in the room
 		if _state.loaded.is_empty():   # a new tutorial (a saved one may have been left at home: the room)
 			_intro = false

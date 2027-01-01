@@ -293,7 +293,7 @@ func _make_offer() -> Dictionary:
 		if pickup.is_empty():
 			return {}
 		_crown_share = Economy.CROWN_DROPOFF_SHARE   # ...but often arrive there
-		if _rng.randf() < _suburb_share:
+		if _rng.randf() < _suburb_share and not Career.tutorial:
 			# A long trip out to the coast: a house somewhere south of roughly the same avenue.
 			var south := Vector3(pickup.pos.x, 0, _rng.randf_range(World.SUBURB_Z + 100.0, World.BEACH_Z - 100.0))
 			dropoff = _find_house_stop(south, 0, 4)
@@ -311,6 +311,8 @@ func _make_offer() -> Dictionary:
 		type = Passengers.pick(_rng, crown, state.hour(), last_type)
 	dropoff = _line_stop(type, pickup, dropoff)
 	b = dropoff.pos
+	if maxf(a.z, b.z) > World.south_limit - World.BLOCK:   # (the tutorial)
+		return {}
 	var trip := _grid_distance(a, b)
 	var mult := maxf(_layer_multiplier(a), _layer_multiplier(b))
 	var price := roundf((Economy.FARE_BASE + trip * Economy.FARE_PER_METRE) * mult)
@@ -1197,7 +1199,7 @@ func _ride_events(delta: float) -> void:
 ## The partier changes their mind once: a new drop-off nearby, paid by the extra distance.
 func _reroute() -> void:
 	var d := _find_stop(car.global_position, 2, 6)
-	if d.is_empty():
+	if d.is_empty() or (d.pos as Vector3).z > World.south_limit - World.BLOCK:
 		return
 	fare.price = roundf(float(fare.price) + _grid_distance(car.global_position, d.pos) * Economy.FARE_PER_METRE)
 	fare.trip = float(fare.trip) + _grid_distance(fare.dropoff, d.pos)

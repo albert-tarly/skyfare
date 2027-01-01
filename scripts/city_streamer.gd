@@ -389,14 +389,20 @@ func _instantiate(data: CityGen.CellData) -> void:
 			mi.visibility_range_end = 230.0
 			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		root.add_child(mi)
-	if not data.faces.is_empty():
+	for group: String in ["", "soft", "lawn"]:
+		var faces: PackedVector3Array = {"": data.faces, "soft": data.soft, "lawn": data.lawn}[group]
+		if faces.is_empty():
+			continue
 		var shape := ConcavePolygonShape3D.new()
 		shape.backface_collision = true
-		shape.set_faces(data.faces)
+		shape.set_faces(faces)
 		var col := CollisionShape3D.new()
 		col.shape = shape
 		var body := StaticBody3D.new()
 		body.collision_layer = World.LAYER_WORLD
+		if group != "":
+			body.add_to_group("soft")   # (Car._soft)
+			body.add_to_group(group)
 		body.add_child(col)
 		root.add_child(body)
 	for l in data.labels:

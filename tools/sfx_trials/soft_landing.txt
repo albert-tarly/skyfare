@@ -1,0 +1,10 @@
+# The taxi springs softly off hedges, bushes and lawns in the suburbs (owner, 2027-01-01). id | seconds | influence | prompt
+## hedge or bush
+bush_a | 1.2 | 0.6 | A large soft object pushes into a dense garden hedge: twigs snapping and crunching, leaves rustling, then springing back. Realistic recording, close, dry, no voices, no music, no metal.
+bush_b | 1.2 | 0.6 | Something brushes fast through a thick leafy bush: a full swish of leaves with a few small branches cracking. Realistic, close, dry, no voices, no music.
+bush_c | 1.0 | 0.7 | A short crunch of several thin dry branches breaking inside a bush, a little leaf rustle after. Realistic, close, dry, no voices, no music.
+bush_d | 1.2 | 0.5 | Soft thick rustle of dense green foliage shaken once, no branches breaking, gentle. Realistic, close, dry, no voices, no music.
+## lawn
+lawn_a | 0.9 | 0.6 | A heavy soft object lands gently on thick grass: one soft muffled thump and a short swish of grass. Realistic, close, dry, no voices, no music, no metal.
+lawn_b | 0.9 | 0.6 | A quick swish of long grass brushed by a passing object, soft and dry. Realistic, close, no voices, no music, no footsteps.
+lawn_c | 0.9 | 0.6 | A springy soft bounce on turf: a dull padded thud and grass blades rustling. Realistic, close, dry, no voices, no music, no cartoon sound.

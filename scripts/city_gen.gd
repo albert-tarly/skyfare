@@ -36,11 +36,15 @@ class Accum:
 	var uv2s := PackedVector2Array()
 
 
+const SOFT := ["lawn", "plant"]   # materials the taxi springs off unhurt (owner, 2027-01-01)
+
 class CellData:
 	var cell: Vector2i
 	var kind: int
 	var surfaces := {}                      # material key -> Accum
 	var faces := PackedVector3Array()       # collision triangles
+	var soft := PackedVector3Array()        # the same for what gives way: lawns, hedges, bushes (SOFT; Car.brushed)
+	var lawn := PackedVector3Array()        # ... the lawn by itself: a pool lets the taxi through it (Car._pools)
 	var labels: Array = []                  # [Transform3D, brand data (StopNames.brand), width, height, neon colour, letters: a number in CityStreamer.SIGN_FONTS]
 	var keep_clear: Array[AABB] = []
 	var rng := RandomNumberGenerator.new()
@@ -81,9 +85,19 @@ class CellData:
 					var q: Vector3 = xform.affine_inverse() * p
 					acc.uvs.append(Vector2(q.z if absf(n.x) > 0.5 else q.x, q.z if absf(n.y) > 0.5 else q.y))
 					acc.uv2s.append(Vector2(h.z if absf(n.x) > 0.5 else h.x, h.z if absf(n.y) > 0.5 else h.y))
-				if solid:
+				if solid and key in SOFT:
+					(lawn if key == "lawn" else soft).append(p)
+				elif solid:
 					faces.append(p)
 		return true
+
+	## Something soft to bump into, without a picture of its own (a bush: its lumps are only drawn).
+	func soften(b: AABB) -> void:
+		for f in FACE_AXES:
+			var c: Vector3 = b.get_center() + (f[0] as Vector3) * b.size / 2.0
+			var u: Vector3 = (f[1] as Vector3) * b.size / 2.0
+			var v: Vector3 = (f[2] as Vector3) * b.size / 2.0
+			soft.append_array([c - u - v, c + u + v, c + u - v, c - u - v, c - u + v, c + u + v])
 
 	## A flat many-cornered face, its corners in order round it, seen from the side `normal` points to.
 	func face(points: Array, normal: Vector3, key: String, solid := false, color := Color.WHITE, uvs := []) -> void:

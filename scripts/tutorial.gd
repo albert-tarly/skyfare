@@ -6,9 +6,10 @@ extends CanvasLayer
 ##   2 Smog       dive under the smog top, sonar, back up
 ##   3 Damage     a scraped hull, why it matters, the way home (H) and repairing it there
 ##   4 Rides      the Farewell phone, taking an offer, pickup, drop-off, pay and stars
-##   5 Driver     fuel, hunger, fatigue, rage: each one low, where to fix it (the phone's Navi app routes to
+##   5 Phone      messages (a welcome from the leasing company) and the radio: stations, the dial, award songs
+##   6 Driver     fuel, hunger, fatigue, rage: each one low, where to fix it (the phone's Navi app routes to
 ##                the nearest fuel; arrow, distance, floor)
-##   6 Police     a patrol pulls you over: pay, bribe or drive off; the smog as the way out
+##   7 Police     a patrol pulls you over: pay, bribe or drive off; the smog as the way out
 ## Then the end screen offers a real career. The card on the left says what to do; info steps go on
 ## with Enter / G. The pause menu can skip a step.
 
@@ -17,6 +18,7 @@ const RING_OUTER := 6.8
 const RING_PASS := 7.0               # metres from the ring centre that count as through it
 const FENCE_CENTRE := Vector2(175.0, -175.0)   # the closed training area (lessons 1-2), x/z ...
 const FENCE_RADIUS := 760.0          # ... this far round it
+const SOUTH_SOFT := 80.0              # m before World.TUTORIAL_Z where the taxi starts to be held back (every lesson)
 const FENCE_TIME := 5.0              # seconds outside it before the taxi is put back
 const START_Y := 1240.0              # floor ~354, in the Lanes, in the street south of the home tower
 
@@ -36,6 +38,7 @@ var _i := -1
 var _ring: MeshInstance3D
 var _ring_pos := Vector3.ZERO
 var _ring_mat: StandardMaterial3D
+var _held_south := false               # told that the tutorial goes no further south
 var _back_to := Transform3D()        # where the fence puts the taxi back (the last ring passed)
 var _outside := 0.0
 var _mark := 0                       # a counter a step started from (sonar pings, rides)
@@ -81,12 +84,12 @@ func _ready() -> void:
 		state.total_minutes = 4.0 * 60.0   # 10:00, a clear morning
 	var lesson := str(_steps[resume].stage)
 	fares.set("offers_enabled", STAGES.find(lesson) >= STAGES.find("ride"))
-	if lesson == "fly":
+	if lesson == "fly" or car.global_position.z > World.TUTORIAL_Z:   # (saved out in the suburbs before 2027)
 		car.call("place", start)
 	_go(resume)
 
 
-const STAGES := ["fly", "smog", "damage", "ride", "needs", "police"]
+const STAGES := ["fly", "smog", "damage", "ride", "apps", "needs", "police"]
 
 
 ## The first step of the lesson step `index` is in.
@@ -137,7 +140,14 @@ func _make_steps() -> void:
 	_add("ride", "PAID", {"info": true})
 	_add("ride", "BANK", {"done": func() -> bool:
 		return str(phone.get("_app")) == "bank" and bool(phone.get("_open"))})
-	# 5 The driver's needs
+	# 5 Messages and the radio (owner, 2027-01-01)
+	_add("apps", "MAIL", {"start": func() -> void:
+			if not state.inbox.any(func(e: Dictionary) -> bool: return e.k == "WELCOME"):
+				state.send("LEASE_NAME", "WELCOME"),
+		"done": func() -> bool: return str(phone.get("_app")) == "messages" and bool(phone.get("_open"))})
+	_add("apps", "RADIO", {"done": func() -> bool: return str(state.radio.on) != ""})
+	_add("apps", "TUNE", {"info": true})
+	# 6 The driver's needs
 	_add("needs", "NAVI", {"start": _need_low.bind("fuel", 18.0),
 		"done": func() -> bool:
 			var st: Dictionary = navigator.get("service")
@@ -153,7 +163,7 @@ func _make_steps() -> void:
 		"done": func() -> bool: return float(needs.get("fatigue")) < 45.0})
 	_add("needs", "RAGE", {"start": _need_low.bind("rage", 88.0),
 		"done": func() -> bool: return float(needs.get("rage")) < 30.0})
-	# 6 Police
+	# 7 Police
 	_add("police", "LANES", {"done": _in_lanes})
 	_add("police", "PATROL", {"info": true, "start": _start_police})
 	_add("police", "STOP", {"start": func() -> void: police.call("tutorial_stop"),
@@ -298,6 +308,7 @@ func _process(delta: float) -> void:
 	if busy or _i >= _steps.size():
 		return
 	var s := _steps[_i]
+	_hold_south()
 	_fence(delta, str(s.stage))
 	if s.has("ring"):
 		_ring_mat.albedo_color = Color(0.35, 0.9, 1.0, 1.0).lerp(Color.WHITE, 0.5 + 0.5 * sin(Time.get_ticks_msec() * 0.006))
@@ -315,6 +326,23 @@ func _process(delta: float) -> void:
 		return
 	if s.has("done") and (s.done as Callable).call():
 		_next()
+
+
+## No way to the suburbs in any lesson: the taxi is slowed down softly and held at World.TUTORIAL_Z.
+func _hold_south() -> void:
+	var left := World.TUTORIAL_Z - car.global_position.z
+	if left > SOUTH_SOFT or bool(car.get("scripted")):
+		if left > SOUTH_SOFT * 2.0:
+			_held_south = false
+		return
+	var most := maxf(left * 1.2, -12.0)   # m/s southwards still allowed here
+	if car.velocity.z > most:
+		car.velocity.z = most
+	if left < 0.0:
+		car.global_position.z = World.TUTORIAL_Z
+	if left < SOUTH_SOFT * 0.5 and not _held_south:
+		_held_south = true
+		state.say(tr("TUT_SOUTH"), "warn", "tut_fence")
 
 
 ## Lessons 1-2 stay in the training area: outside it for a few seconds, the taxi is put back.
@@ -389,7 +417,7 @@ func _place_card() -> void:
 	# Left side, under the career box; pushed up above the phone (bottom left) when it's open.
 	var bottom := vs.y - 20.0
 	if phone.visible:
-		for k in ["_panel", "_bank_panel", "_pill", "_bank_pill"]:
+		for k in ["_panel", "_bank_panel", "_navi_panel", "_radio_panel", "_mail_panel", "_pill", "_bank_pill"]:
 			var c: Control = phone.get(k)
 			if c and c.is_visible_in_tree():
 				bottom = minf(bottom, c.get_global_rect().position.y - 12.0)

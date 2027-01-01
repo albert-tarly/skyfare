@@ -65,13 +65,15 @@ func contact(pos: Vector3, normal: Vector3, velocity: Vector3, strength: float, 
 		_blood_decal(passenger, LAYER_PASSENGER, Vector3(-0.03, 0.0, 0.0))
 
 
-## The hull hits the sea (Car.splashed, strength ~ m/s): three layers, like a real splash:
+## The hull hits the sea or a pool (Car.splashed, strength ~ m/s): three layers, like a real splash:
 ## a crown of fast streaking droplets thrown up around the hull that falls back, a puff of soft spray
 ## mist that swells and drifts, and a white foam ring spreading on the water. Kept close to the car (owner,
 ## 2026-12-11: the first version threw spray ~16 m up and filled the whole screen).
 func splash(strength: float) -> void:
 	var k := clampf(strength / 22.0, 0.45, 1.0)
-	var at := Vector3(car.global_position.x, World.SEA_LEVEL - 0.5, car.global_position.z)
+	var surface: float = car.get("water_y")
+	var wide: float = car.get("water_wide")
+	var at := Vector3(car.global_position.x, surface, car.global_position.z)
 	var world := car.get_parent()
 	# 1. The crown: thin droplets stretched along their flight (align_y), lit and glossy so they catch
 	#    the sky, thrown out of a ring round the hull.
@@ -143,11 +145,11 @@ func splash(strength: float) -> void:
 	ring.mesh = plane
 	ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	world.add_child(ring)
-	ring.global_position = Vector3(at.x, World.SEA_LEVEL - 0.45, at.z)
-	ring.scale = Vector3.ONE * 3.0
+	ring.global_position = Vector3(at.x, surface + 0.05, at.z)
+	ring.scale = Vector3.ONE * minf(3.0, wide * 0.7)
 	ring.transparency = 0.0
 	var tw := ring.create_tween().set_parallel()
-	tw.tween_property(ring, "scale", Vector3.ONE * (5.0 + 2.0 * k), 1.8).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
+	tw.tween_property(ring, "scale", Vector3.ONE * minf(5.0 + 2.0 * k, wide), 1.8).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
 	tw.tween_property(ring, "transparency", 1.0, 1.8).set_ease(Tween.EASE_IN)
 	tw.chain().tween_callback(ring.queue_free)
 

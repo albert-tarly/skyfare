@@ -98,6 +98,43 @@ static func _plot(rng: RandomNumberGenerator, centre: Vector3, half: Vector2, fr
 		"pool": rng.randf() < 0.6, "side": side, "hf": hf, "hr": hr}
 
 
+## Whether `at` (on the ground of a suburb block) is paved: a road, a sidewalk or a driveway, not the lawn.
+static func paved(at: Vector3) -> bool:
+	var cell := Vector2i(roundi(at.x / World.BLOCK), roundi(at.z / World.BLOCK))
+	if maxf(absf(at.x - cell.x * World.BLOCK), absf(at.z - cell.y * World.BLOCK)) > INNER:
+		return true
+	for p in plots(cell):
+		var to: Vector3 = at - (p.door as Vector3)
+		if absf(to.dot(p.right)) < 2.25 and to.dot(p.front) > 0.0 and absf((at - (p.centre as Vector3)).dot(p.front)) < float(p.hf) + 0.1:
+			return true
+	return false
+
+
+static var _pools_cell := Vector2i(1 << 30, 0)
+static var _pools: Array = []    # the last cell asked about: [[plot, its pool], ...] (main thread only)
+
+
+## The pool under `at` (at least `inside` m from its edge): its narrower side, m; 0 = none.
+static func pool_at(at: Vector3, inside := 0.6) -> float:
+	var cell := Vector2i(roundi(at.x / World.BLOCK), roundi(at.z / World.BLOCK))
+	if not World.suburb_cell(cell):
+		return 0.0
+	if cell != _pools_cell:
+		_pools_cell = cell
+		_pools = []
+		for p in plots(cell):
+			var to: Vector3 = (p.house.pos as Vector3) - (p.centre as Vector3)
+			var pool := _pool(p, to.dot(p.right), to.dot(p.front), p.house.size.x, p.house.size.z)
+			if pool.size.x > 0.0:
+				_pools.append([p, pool])
+	for e: Array in _pools:
+		var to: Vector3 = at - (e[0].centre as Vector3)
+		var rect: Rect2 = e[1]
+		if rect.grow(-inside).has_point(Vector2(to.dot(e[0].right), to.dot(e[0].front))):
+			return minf(rect.size.x, rect.size.y)
+	return 0.0
+
+
 ## Box in a plot's own frame: x along `right`, y up, z along `front`.
 static func _pbox(data: CityGen.CellData, p: Dictionary, local: Vector3, size: Vector3, key: String, solid := true, color := Color.WHITE) -> void:
 	var r: Vector3 = p.right
@@ -632,6 +669,7 @@ static func _bush(data: CityGen.CellData, at: Vector3, r: float, rng: RandomNumb
 		var a := rng.randf() * TAU
 		var k := rng.randf_range(0.65, 1.0) * r
 		data.blob(at + Vector3(cos(a), 0, sin(a)) * r * 0.45 + Vector3.UP * k * 0.55, Vector3(k, k * 0.85, k), "plant", color, 0.1, 10, 6)
+	data.soften(AABB(at - Vector3(r, 0.0, r) * 0.9, Vector3(r * 1.8, r * 1.2, r * 1.8)))
 
 
 ## A tree with a crown of a few lumps; some are all in blossom (pink cherry, violet jacaranda, white).

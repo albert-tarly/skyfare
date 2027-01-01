@@ -570,7 +570,7 @@ func _tutorial_block() -> void:
 	elif saved.get("over", false):
 		b = _button(tr("MENU_TUT_REPLAY"), _start_tutorial.bind(true), col)
 	else:
-		b = _button(tr("MENU_TUT_CONTINUE") % [int(saved.get("tutorial_lesson", 1)), 6], _start_tutorial.bind(false), col)
+		b = _button(tr("MENU_TUT_CONTINUE") % [int(saved.get("tutorial_lesson", 1)), 7], _start_tutorial.bind(false), col)
 		_button(tr("MENU_TUT_RESTART"), _start_tutorial.bind(true), col)
 	_follow_mouse(_side_box)
 	b.add_theme_color_override("font_color", ACCENT)

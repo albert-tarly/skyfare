@@ -25,6 +25,11 @@ $effects = [ordered]@{
     "neon_buzz"       = @{ prompt = "A neon tube flickering: three quick soft electrical ticks and a faint buzz cutting in and out. Subtle, recorded from a few metres away, no music."
                            seconds = 1.2; influence = 0.8 }
     # The taxi's hull smacks into the sea and bounces out (car_audio.gd, Car.splashed).
+    # Springing off a lawn and off a hedge or bush (owner's picks lawn_a, bush_d, 2027-01-01; levelled to -20 dB by hand after)
+    "soft_lawn"       = @{ prompt = "A heavy soft object lands gently on thick grass: one soft muffled thump and a short swish of grass. Realistic, close, dry, no voices, no music, no metal."
+                           seconds = 0.9; influence = 0.6 }
+    "soft_bush"       = @{ prompt = "Soft thick rustle of dense green foliage shaken once, no branches breaking, gentle. Realistic, close, dry, no voices, no music."
+                           seconds = 1.2; influence = 0.5 }
     "water_splash"    = @{ prompt = "A small car-sized object slapping hard into calm sea water at speed: one big heavy splash with spray, then water droplets raining back down for a moment. Outdoors, close, no music, no voices, no engine."
                            seconds = 1.6; influence = 0.6 }
     # The driver's room (home.gd): the sliding door to the garage stairs and the walk out to it.

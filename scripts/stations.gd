@@ -153,7 +153,7 @@ static func nearest(type: int, pos: Vector3, radius := 8) -> Dictionary:
 	for dx in range(-radius, radius + 1):
 		for dz in range(-radius, radius + 1):
 			var st := at(c.x + dx, c.y + dz)
-			if st.is_empty() or int(st.type) != type:
+			if st.is_empty() or int(st.type) != type or (st.pos as Vector3).z > World.south_limit:
 				continue
 			var d := pos.distance_to(st.pos)
 			if d < best_d:
@@ -183,7 +183,7 @@ static func nearby(type: int, pos: Vector3, count: int, radius := 8) -> Array[Di
 	for dx in range(-radius, radius + 1):
 		for dz in range(-radius, radius + 1):
 			var st := at(c.x + dx, c.y + dz)
-			if not st.is_empty() and int(st.type) == type:
+			if not st.is_empty() and int(st.type) == type and (st.pos as Vector3).z <= World.south_limit:
 				found.append(st)
 	found.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return way(pos, a.pos) < way(pos, b.pos))
 	return found.slice(0, count)

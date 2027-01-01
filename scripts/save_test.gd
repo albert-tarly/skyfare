@@ -298,6 +298,93 @@ func _case_talks() -> void:
 	_same(said.call(3.0, 40.0, true), "", "once a chase too")
 
 
+## Lawns, hedges and bushes in the suburbs: the taxi springs off, no harm done; the road is as hard as ever.
+func _case_soft() -> void:
+	var cell := Vector2i(roundi(LANES.x / World.BLOCK), roundi((World.SUBURB_Z + 400.0) / World.BLOCK))
+	while not World.suburb_cell(cell):
+		cell.y += 1
+	var p: Dictionary = SuburbGen.plots(cell)[0]
+	var mid: Vector3 = p.centre
+	var side: Vector3 = p.right
+	var back: Vector3 = mid - (p.front as Vector3) * (float(p.hf) - 0.4)
+	await _start(mid + Vector3.UP * 60.0)
+	var got := {"soft": 0, "green": 0, "hard": 0}
+	car.connect("brushed", func(_s: float, green: bool) -> void: got["green" if green else "soft"] += 1)
+	car.connect("crashed", func(_s: float) -> void: got.hard += 1)
+	var road := Vector3(cell.x * World.BLOCK + World.BLOCK / 2.0 - 2.0, 0.0, cell.y * World.BLOCK)
+	var lawn := Vector3.INF
+	for k in 400:   # (an open piece of lawn: nothing above it, no paving)
+		var q := mid + side * (float(p.hr) - 3.5) * sin(k * 1.7) + (p.front as Vector3) * (float(p.hf) - 3.5) * cos(k * 2.9)
+		await _frames(1) if k % 40 == 0 else null
+		var hit := car.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(q + Vector3.UP * 30.0, q, World.LAYER_WORLD))
+		if not hit.is_empty() and (hit.position as Vector3).y < 0.5 and not SuburbGen.paved(hit.position):
+			lawn = hit.position
+			break
+	_check(lawn != Vector3.INF, "an open lawn found")
+	for what: Array in [["the lawn", lawn, "soft"], ["the hedge", back, "green"], ["the road", road, "hard"]]:
+		car.call("place", Transform3D(Basis(Vector3.UP, atan2(side.x, side.z) + PI / 2.0), (what[1] as Vector3) + Vector3.UP * 9.0))
+		car.set("damage", 0.0)
+		car.set("_since_hit", INF)
+		for k: String in got:
+			got[k] = 0
+		await _frames(2)
+		var rose := 0.0
+		var heard := {}
+		for i in 60:
+			if int(got.soft) + int(got.green) + int(got.hard) == 0:
+				car.velocity = Vector3.DOWN * 22.0
+			rose = maxf(rose, car.velocity.y)
+			await get_tree().physics_frame
+			for q: AudioStreamPlayer in Sfx.find_children("*", "AudioStreamPlayer", true, false):
+				if q.playing and q.stream and q.stream.resource_path.get_file().begins_with("soft_"):
+					heard[q.stream.resource_path.get_file()] = true
+		print("[soft] %s: %s, rose %.1f m/s, damage %.1f" % [what[0], got, rose, car.get("damage")])
+		_check(int(got[what[2]]) > 0, "%s: what it was" % what[0])
+		_same(float(car.get("damage")) > 0.0, what[2] == "hard", "%s: damage only from the road" % what[0])
+		_check(rose > 1.0, "%s: springs up" % what[0])
+		if what[2] != "soft" or heard.size() < 2:   # (a hedge may be brushed next to the lawn)
+			_check({"soft": "soft_lawn.mp3", "green": "soft_bush.mp3"}.get(what[2], "") in heard or what[2] == "hard", "%s: its sound (%s)" % [what[0], heard.keys()])
+
+
+## A pool: in with a splash, no harm done, back out by itself; then the lawn holds the taxi again.
+func _case_pool() -> void:
+	var at := Vector3.INF
+	var cell := Vector2i(roundi(LANES.x / World.BLOCK), roundi((World.SUBURB_Z + 400.0) / World.BLOCK))
+	for k in 20:
+		for x in range(-28, 29):
+			for z in range(-28, 29):
+				var q := Vector3((cell.x + k) * World.BLOCK + x, 0.0, cell.y * World.BLOCK + z)
+				if at == Vector3.INF and SuburbGen.pool_at(q, 2.0) > 0.0:
+					at = q
+	_check(at != Vector3.INF, "a pool found")
+	await _start(at + Vector3.UP * 40.0)
+	car.set("damage", 0.0)
+	var got := {"splash": 0, "hit": 0, "lawn": 0}
+	car.connect("splashed", func(_s: float) -> void: got.splash += 1)
+	car.connect("crashed", func(_s: float) -> void: got.hit += 1)
+	car.connect("brushed", func(_s: float, _g: bool) -> void: got.lawn += 1)
+	car.call("place", Transform3D(Basis(), at + Vector3.UP * 9.0))
+	var low := INF
+	var out := 0.0
+	for i in 150:
+		if got.splash == 0:
+			car.velocity = Vector3.DOWN * 22.0
+		await get_tree().physics_frame
+		low = minf(low, car.global_position.y)
+		if got.splash > 0:
+			out = maxf(out, car.global_position.y)
+	print("[pool] %s, lowest %.2f, back up to %.2f, damage %.1f" % [got, low, out, car.get("damage")])
+	_check(got.splash >= 1 and got.hit == 0, "splash, no crash")
+	_check(low < 1.0 and out > 1.9, "in and out again")
+	_same(float(car.get("damage")), 0.0, "no damage")
+	car.call("place", Transform3D(Basis(), at + Vector3.UP * 20.0))
+	await _frames(20)
+	_same([car.get("_pool_on"), (car.get("_pool_lawns") as Array).size() > 0], [true, true] if SuburbGen.pool_at(car.global_position) > 0.0 and car.global_position.y < 5.0 else [car.get("_pool_on"), car.get("_pool_on")], "the lawn's state")
+	car.call("place", Transform3D(Basis(), at + Vector3(40, 30, 0)))
+	await _frames(10)
+	_same([car.get("_pool_on"), car.get_collision_exceptions().filter(func(n: Node) -> bool: return n.is_in_group("lawn")).size()], [false, 0], "away from it: the lawn is solid again")
+
+
 ## What the driver says after a bang: "Sorry, wall." to walls only, its own lines to other cars.
 func _case_bumps() -> void:
 	await _start()

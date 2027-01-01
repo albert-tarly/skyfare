@@ -46,6 +46,7 @@ func _ready() -> void:
 	car.connect("crashed", _on_crashed)
 	car.connect("scraped", _on_scraped)
 	car.connect("splashed", _on_splashed)
+	car.connect("brushed", _on_brushed)
 	_prev_pos = car.global_position
 
 
@@ -169,6 +170,11 @@ func _on_crashed(strength: float) -> void:
 func _on_splashed(strength: float) -> void:
 	var k := clampf(strength / 30.0, 0.0, 1.0)
 	Sfx.play("el/water_splash", lerpf(-14.0, -3.0, k), randf_range(0.95, 1.08) - k * 0.1)
+
+
+## Off a hedge or a bush (branches) or a lawn (grass), nothing else to hear.
+func _on_brushed(strength: float, green: bool) -> void:
+	Sfx.play("el/soft_bush" if green else "el/soft_lawn", lerpf(-16.0, -3.0, sqrt(strength)), randf_range(0.9, 1.12))
 
 
 func _on_scraped(strength: float) -> void:

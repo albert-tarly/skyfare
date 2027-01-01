@@ -57,6 +57,12 @@ void vertex() {
 	world_pos = wp;
 }
 
+// How far from the camera (m, along its view) the solid thing at `uv` is.
+float seen_at(vec2 uv, mat4 inv_projection) {
+	vec4 v = inv_projection * vec4(uv * 2.0 - 1.0, texture(depth_tex, uv).r, 1.0);
+	return -v.z / v.w;
+}
+
 void fragment() {
 	if (wave_amp <= 0.0 && near_half > 0.0) {
 		vec2 rel = abs(world_pos.xz - near_centre);
@@ -65,11 +71,22 @@ void fragment() {
 		}
 	}
 	// Water thickness along the view ray, from the depth buffer.
-	float d = texture(depth_tex, SCREEN_UV).r;
-	vec4 v = INV_PROJECTION_MATRIX * vec4(SCREEN_UV * 2.0 - 1.0, d, 1.0);
-	v.xyz /= v.w;
 	float surface = -VERTEX.z;
-	float thick = max(-v.z - surface, 0.0);
+	float thick = seen_at(SCREEN_UV, INV_PROJECTION_MATRIX) - surface;
+	// On the smoothed edge of a car in front of the water the depth is the car's, not the ground's: that
+	// was a white border of foam round it (owner, 2027-01-01). Look just past the edge.
+	if (thick < -0.05) {
+		vec2 px = 2.0 / vec2(textureSize(depth_tex, 0));
+		thick = -1.0;
+		thick = max(thick, seen_at(SCREEN_UV + px, INV_PROJECTION_MATRIX) - surface);
+		thick = max(thick, seen_at(SCREEN_UV - px, INV_PROJECTION_MATRIX) - surface);
+		thick = max(thick, seen_at(SCREEN_UV + vec2(px.x, -px.y), INV_PROJECTION_MATRIX) - surface);
+		thick = max(thick, seen_at(SCREEN_UV + vec2(-px.x, px.y), INV_PROJECTION_MATRIX) - surface);
+		if (thick < 0.0) {
+			thick = 14.0;   // (something thicker in front on every side: plain water)
+		}
+	}
+	thick = max(thick, 0.0);
 
 	float fn = texture(foam_noise, world_pos.xz * 0.06 + vec2(TIME * 0.02, 0.0)).r;
 	float shore_foam = 1.0 - smoothstep(0.0, 0.8 + fn * 1.6, thick);
